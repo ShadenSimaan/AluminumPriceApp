@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { customerUnitFromSupplierCost, isOpenAreaRate, lineTotal, lineUnitPrice, quoteMoney } from "../pricing";
+import {
+  customerUnitFromSupplierCost,
+  isOpenAreaRate,
+  lineSubAddons,
+  lineTotal,
+  lineUnitPrice,
+  parseMoneyInput,
+  quoteMoney,
+  subAddonSum,
+} from "../pricing";
 import {
   applyProfileToLineItem,
   collectQuoteProfileSources,
@@ -9,6 +18,52 @@ import {
 } from "../windowLine";
 import { toCustomerPdfItem } from "../customerPayload";
 import type { LineItem, Profile } from "../../types";
+
+describe("per-line add-ons", () => {
+  const line = {
+    widthCm: "100",
+    heightCm: "100",
+    qty: "3",
+    unitPrice: "1000",
+    addons: [
+      { price: "200", checked: true },
+      { price: "150", checked: true, custom: true },
+      { price: "999", checked: false, custom: true },
+    ],
+  };
+
+  it("lists only checked custom add-ons as sub-rows", () => {
+    expect(lineSubAddons(line).map((a) => a.price)).toEqual(["150"]);
+    expect(subAddonSum(line)).toBe(150);
+  });
+
+  it("keeps the add-on in the line total, so the main row plus its sub-rows equals the line", () => {
+    expect(lineUnitPrice(line)).toBe(1000 + 200 + 150);
+    const mainRow = (lineUnitPrice(line) - subAddonSum(line)) * 3;
+    const subRows = 150 * 3;
+    expect(mainRow + subRows).toBe(lineTotal(line));
+    expect(quoteMoney({ lines: [line], taxPercentText: "0" }).sub).toBe(lineTotal(line));
+  });
+
+  it("passes the custom flag to the customer PDF payload", () => {
+    const item: LineItem = {
+      id: "x",
+      widthCm: "100",
+      heightCm: "100",
+      qty: "1",
+      unitPrice: "1000",
+      addons: [
+        { id: "g", name: "מנוע", price: "800", checked: true },
+        { id: "c", name: "רשת", price: "150", checked: true, custom: true },
+      ],
+      subtotal: 0,
+    };
+    expect(toCustomerPdfItem(item).addons).toEqual([
+      { name: "מנוע", price: "800", checked: true },
+      { name: "רשת", price: "150", checked: true, custom: true },
+    ]);
+  });
+});
 
 describe("customer prices", () => {
   it("applies markup on cost before VAT", () => {
@@ -64,6 +119,47 @@ describe("customer prices", () => {
     expect(money.discount).toBe(100);
     expect(money.tax).toBe(162);
     expect(money.grand).toBe(1062);
+  });
+
+  const thousand = [{ qty: "1", manualUnitPrice: "1000", priceBasis: "per_unit" as const, addons: [] }];
+
+  it("derives the discount from a final price before VAT", () => {
+    const money = quoteMoney({ lines: thousand, taxPercentText: "18", discountMode: "final_net", discountFinalText: "850" });
+    expect(money.discount).toBe(150);
+    expect(money.discountRate).toBeCloseTo(0.15, 12);
+    expect(money.net).toBe(850);
+    expect(money.tax).toBe(153);
+    expect(money.grand).toBe(1003);
+  });
+
+  it("hits a final price including VAT exactly, even when it does not divide evenly", () => {
+    const money = quoteMoney({ lines: thousand, taxPercentText: "18", discountMode: "final_gross", discountFinalText: "1,000" });
+    expect(money.grand).toBe(1000);
+    expect(money.net).toBe(847.46);
+    expect(money.tax).toBe(152.54);
+    expect(money.discount).toBe(152.54);
+  });
+
+  it("reads thousands separators in a typed final price", () => {
+    expect(parseMoneyInput("12,500")).toBe(12500);
+    expect(parseMoneyInput("₪ 1,234,567.5")).toBe(1234567.5);
+    expect(parseMoneyInput("12,5")).toBe(12.5);
+    expect(parseMoneyInput("9800")).toBe(9800);
+  });
+
+  it("ignores the percent field in final-price mode and the final price in percent mode", () => {
+    const final = quoteMoney({ lines: thousand, taxPercentText: "18", discountMode: "final_net", discountFinalText: "900", discountPercentText: "50" });
+    expect(final.discount).toBe(100);
+    const percent = quoteMoney({ lines: thousand, taxPercentText: "18", discountMode: "percent", discountFinalText: "900", discountPercentText: "5" });
+    expect(percent.discount).toBe(50);
+  });
+
+  it("never turns a final price above the total, or an empty one, into a markup", () => {
+    for (const [mode, text] of [["final_net", "1200"], ["final_gross", "1180"], ["final_net", ""], ["final_gross", "0"]] as const) {
+      const money = quoteMoney({ lines: thousand, taxPercentText: "18", discountMode: mode, discountFinalText: text });
+      expect(money.discount).toBe(0);
+      expect(money.grand).toBe(1180);
+    }
   });
 
   it("lists a whole profile at its square-metre rate without changing the total", () => {

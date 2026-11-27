@@ -5,13 +5,16 @@ import { exportQuotePdf, openPdfSaveFolder, printQuotePdf } from "./pdfExporter"
 import { AppCurrentState, AppState, Customer, LineItem, Profile, FreeFormAddition, Addon, Quote, documentTypeLabel, normalizeDocumentType } from "./types";
 import { readStateFromFile, writeStateToFile, isTauri, getDataFilePath } from "./storage";
 import QuotePage from "./QuotePage";
-import CompanyLogo from "./brand/CompanyLogo";
+import AppSidebar from "./shell/AppSidebar";
+import DashboardPage from "./pages/DashboardPage";
+import QuotesPage from "./pages/QuotesPage";
+import type { QuoteStatus } from "./quote/status";
 import CustomersPage from "./CustomersPage";
 import type { RfqSlice } from "./rfq/rfqState";
 import { DEFAULT_STATE, normalizeState, uuid } from "./appState";
 import { confirmDestructive } from "./confirmDialog";
 import { applyCustomerImport, type DraftRow } from "./customers/customerImport";
-import { quoteMoney } from "./quote/pricing";
+import { normalizeDiscountMode, parseMoneyInput, quoteMoney } from "./quote/pricing";
 import { duplicateLineItem, lineAfterProfileSync, remapQuoteItems, withSubtotal } from "./quote/windowLine";
 import { toCustomerPdfPayload } from "./quote/customerPayload";
 import { defaultSeriesAppendix, normalizeSeriesAppendix } from "./quote/series/settings";
@@ -32,6 +35,8 @@ import type { MarketCacheEntry, MarketLineInputs } from "./market/types";
 const LS_KEY = "aluminum-quote-app:new-mobile-style-v1";
 
 const RfqPage = React.lazy(() => import("./rfq/RfqPage"));
+const ProductionPage = React.lazy(() => import("./production/ProductionPage"));
+const CostCatalogPage = React.lazy(() => import("./production/CostCatalogPage"));
 
 function parseLooseNumber(s: string): number {
   if (!s || !s.trim()) return 0;
@@ -88,12 +93,16 @@ function emptyCurrentState(): AppCurrentState {
     notes: "",
     taxPercentText: "18",
     discountPercentText: "",
+    discountMode: "percent",
+    discountFinalText: "",
     validityText: "",
     paymentTerms: "",
     installationTerms: "",
     showTotals: true,
     includeProductDetails: true,
     seriesAppendix: defaultSeriesAppendix(),
+    glassOptionsSection: true,
+    originalHardwareNote: true,
   };
 }
 
@@ -200,6 +209,7 @@ function normalizeLineItemForCompare(it: LineItem) {
       name: a.name,
       price: a.price,
       checked: a.checked,
+      custom: Boolean(a.custom),
     })),
   };
 }
@@ -235,6 +245,8 @@ function buildQuoteContentSnapshotFromCurrent(current: AppCurrentState) {
     freeFormAdditions: current.freeFormAdditions.map(normalizeFreeFormAdditionForCompare),
     taxPercent: parseLooseNumber(current.taxPercentText ?? "18"),
     discountPercent: parseLooseNumber(current.discountPercentText ?? ""),
+    discountMode: normalizeDiscountMode(current.discountMode),
+    discountFinalPrice: parseMoneyInput(current.discountFinalText),
     validityText: current.validityText ?? "",
     paymentTerms: current.paymentTerms ?? "",
     installationTerms: current.installationTerms ?? "",
@@ -242,6 +254,8 @@ function buildQuoteContentSnapshotFromCurrent(current: AppCurrentState) {
     showTotals: current.showTotals !== false,
     includeProductDetails: current.includeProductDetails !== false,
     seriesAppendix: normalizeSeriesAppendix(current.seriesAppendix),
+    glassOptionsSection: current.glassOptionsSection !== false,
+    originalHardwareNote: current.originalHardwareNote !== false,
   };
 }
 
@@ -258,6 +272,8 @@ function buildQuoteContentSnapshotFromQuote(q: Quote) {
     freeFormAdditions: (q.freeFormAdditions ?? []).map(normalizeFreeFormAdditionForCompare),
     taxPercent: q.taxPercent,
     discountPercent: q.discountPercent ?? 0,
+    discountMode: normalizeDiscountMode(q.discountMode),
+    discountFinalPrice: q.discountFinalPrice ?? 0,
     validityText: q.validityText ?? "",
     paymentTerms: q.paymentTerms ?? "",
     installationTerms: q.installationTerms ?? "",
@@ -265,6 +281,8 @@ function buildQuoteContentSnapshotFromQuote(q: Quote) {
     showTotals: q.showTotals !== false,
     includeProductDetails: q.includeProductDetails !== false,
     seriesAppendix: normalizeSeriesAppendix(q.seriesAppendix),
+    glassOptionsSection: q.glassOptionsSection !== false,
+    originalHardwareNote: q.originalHardwareNote !== false,
   };
 }
 
@@ -308,6 +326,8 @@ function saveQuoteToState(
     freeForm: withCustomer.current.freeFormAdditions,
     taxPercentText: withCustomer.current.taxPercentText ?? "18",
     discountPercentText: withCustomer.current.discountPercentText,
+    discountMode: withCustomer.current.discountMode,
+    discountFinalText: withCustomer.current.discountFinalText,
   });
   const totals = { sub: money.sub, tax: money.tax, grand: money.grand };
   const currentQuoteId = withCustomer.current.quoteId;
@@ -382,6 +402,8 @@ function saveQuoteToState(
     freeFormAdditions: withCustomer.current.freeFormAdditions,
     taxPercent: parseLooseNumber(withCustomer.current.taxPercentText ?? "18"),
     discountPercent: parseLooseNumber(withCustomer.current.discountPercentText ?? ""),
+    discountMode: normalizeDiscountMode(withCustomer.current.discountMode),
+    discountFinalPrice: parseMoneyInput(withCustomer.current.discountFinalText),
     validityText: withCustomer.current.validityText,
     paymentTerms: withCustomer.current.paymentTerms,
     installationTerms: withCustomer.current.installationTerms,
@@ -389,7 +411,11 @@ function saveQuoteToState(
     showTotals: withCustomer.current.showTotals,
     includeProductDetails: withCustomer.current.includeProductDetails,
     seriesAppendix: normalizeSeriesAppendix(withCustomer.current.seriesAppendix),
+    glassOptionsSection: withCustomer.current.glassOptionsSection !== false,
+    originalHardwareNote: withCustomer.current.originalHardwareNote !== false,
     totals,
+    status: existingQuote?.status,
+    statusChangedAt: existingQuote?.statusChangedAt,
   };
 
   const nextState: AppState = {
@@ -600,7 +626,47 @@ export default function App() {
   }
 
   /** Swap profiles across the whole quotation; prices recalculate from the target catalog rates. */
-  function remapQuoteProfiles(mapping: Record<string, string>) {
+  function remapQuoteProfiles(mapping: Record<string, string>, opts?: { asCopy?: boolean }) {
+    if (opts?.asCopy) {
+      const saved = saveQuoteToState(state);
+      if (saved.error) {
+        showToast(saved.error, "error");
+        return;
+      }
+      const original = saved.nextState;
+      const items = remapQuoteItems(original.current.items, mapping, original.profiles).map((it) => ({
+        ...it,
+        id: uuid(),
+      }));
+      const copy: AppState = {
+        ...original,
+        current: {
+          ...original.current,
+          // A fresh id keeps the save from matching (and overwriting) the original by content.
+          quoteId: uuid(),
+          quoteNumber: undefined,
+          documentNumber: undefined,
+          items,
+          freeFormAdditions: original.current.freeFormAdditions.map((add) => ({ ...add, id: uuid() })),
+        },
+      };
+      const result = saveQuoteToState(copy);
+      if (result.error || !result.quote) {
+        showToast(result.error ?? "שכפול ההצעה נכשל", "error");
+        return;
+      }
+      setState(result.nextState);
+      const originalGrand = saved.quote?.totals.grand ?? 0;
+      const diff = result.quote.totals.grand - originalGrand;
+      const label = (n?: number) => (n ? ` מס׳ ${String(n).padStart(4, "0")}` : "");
+      showToast(
+        `נוצרה הצעה חדשה${label(result.quote.quoteNumber)} עם הפרופילים החדשים. ההצעה המקורית${label(
+          saved.quote?.quoteNumber
+        )} נשמרה ללא שינוי. הפרש בסה״כ: ${diff > 0 ? "+" : ""}${fmtCurrency.format(diff)}`,
+        "success"
+      );
+      return;
+    }
     setState((s) => {
       const items = remapQuoteItems(s.current.items, mapping, s.profiles);
       return { ...s, current: { ...s.current, items } };
@@ -795,12 +861,12 @@ export default function App() {
   }
 
   // Completely new empty quote: auto-save current quote to system (if has customer), then clear
-  function startNewEmptyQuote() {
+  function startNewEmptyQuote(tab: AppState["ui"]["tab"] = "quote") {
     setState((s) => {
       const { nextState } = saveQuoteToState(s);
       return {
         ...nextState,
-        ui: { ...nextState.ui, tab: "quote" as const },
+        ui: { ...nextState.ui, tab },
         current: emptyCurrentState(),
       };
     });
@@ -810,7 +876,7 @@ export default function App() {
 
   // ✅ On app load: ALWAYS start with a fresh new quote (not old one)
   useEffect(() => {
-    startNewEmptyQuote();
+    startNewEmptyQuote("dashboard");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -920,13 +986,16 @@ export default function App() {
         customerPhone: q.customerPhone ?? customer.phone ?? "",
         customerEmail: q.customerEmail ?? customer.email ?? "",
         customerNotes: customer.notes ?? "",
-        items: q.items.map((it) => ({ ...it, id: uuid() })), // clone
+        // Line ids stay stable so production choices (template, glass, cutting) keep pointing at their lines.
+        items: q.items.map((it) => ({ ...it, id: it.id || uuid() })),
         title: q.title || documentTypeLabel(q.documentType),
         documentType: normalizeDocumentType(q.documentType),
         documentNumber: q.documentNumber,
         freeFormAdditions: (q.freeFormAdditions ?? []).map((add) => ({ ...add, id: uuid() })),
         taxPercentText: String(q.taxPercent ?? "18"),
         discountPercentText: q.discountPercent != null ? String(q.discountPercent) : "",
+        discountMode: normalizeDiscountMode(q.discountMode),
+        discountFinalText: q.discountFinalPrice ? String(q.discountFinalPrice) : "",
         validityText: q.validityText ?? "",
         paymentTerms: q.paymentTerms ?? "",
         installationTerms: q.installationTerms ?? "",
@@ -935,10 +1004,27 @@ export default function App() {
         showTotals: q.showTotals !== false,
         includeProductDetails: q.includeProductDetails !== false,
         seriesAppendix: normalizeSeriesAppendix(q.seriesAppendix),
+        glassOptionsSection: q.glassOptionsSection !== false,
+        originalHardwareNote: q.originalHardwareNote !== false,
       },
       };
     });
     clearCurrentForm();
+  }
+
+  /** Opens the internal production page (costs, glass, hardware, cutting) for a saved quotation. */
+  function openProduction(quoteId?: string) {
+    setState((s) => {
+      // The open document is saved first so the production page works on its latest version.
+      const saved = !quoteId || quoteId === s.current.quoteId ? saveQuoteToState(s).nextState : s;
+      const id = quoteId ?? saved.current.quoteId;
+      return { ...saved, ui: { ...saved.ui, tab: "production", productionQuoteId: id ?? saved.ui.productionQuoteId } };
+    });
+    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+  }
+
+  function updateProduction(fn: (p: AppState["production"]) => AppState["production"]) {
+    setState((s) => ({ ...s, production: fn(s.production) }));
   }
 
   async function deleteQuote(quoteId: string) {
@@ -992,6 +1078,8 @@ export default function App() {
         typeof s.nextPaymentRequestNumber === "number" && s.nextPaymentRequestNumber > 0
           ? Math.floor(s.nextPaymentRequestNumber)
           : 1;
+      let nextQuoteNum =
+        typeof s.nextQuoteNumber === "number" && s.nextQuoteNumber > 0 ? Math.floor(s.nextQuoteNumber) : 1;
       const clonedQuotes = s.quotes
         .filter((q) => q.customerId === src.id)
         .map((q) => {
@@ -1001,13 +1089,17 @@ export default function App() {
             nextNum += 1;
             return cloneQuoteForNewCustomer(q, created.id, { documentNumber: assigned });
           }
-          return cloneQuoteForNewCustomer(q, created.id);
+          // Each copied quote gets its own number so no two quotes share one.
+          const quoteNumber = nextQuoteNum;
+          nextQuoteNum += 1;
+          return { ...cloneQuoteForNewCustomer(q, created.id), quoteNumber };
         });
       return {
         ...s,
         customers: [...s.customers, created],
         quotes: [...s.quotes, ...clonedQuotes],
         nextPaymentRequestNumber: nextNum,
+        nextQuoteNumber: nextQuoteNum,
       };
     });
     showToast(
@@ -1016,6 +1108,40 @@ export default function App() {
         : "הלקוח שוכפל (לא נמצאו הצעות שמורות ללקוח המקורי)",
       "success"
     );
+  }
+
+  /** Copy one saved quote under the same customer, with a fresh number and today's date. */
+  function duplicateQuote(quoteId: string) {
+    const src = state.quotes.find((q) => q.id === quoteId);
+    if (!src) return;
+    const label = documentTypeLabel(src.documentType);
+    setState((s) => {
+      const q = s.quotes.find((x) => x.id === quoteId);
+      if (!q) return s;
+      const documentType = normalizeDocumentType(q.documentType);
+      let nextQuoteNumber =
+        typeof s.nextQuoteNumber === "number" && s.nextQuoteNumber > 0 ? Math.floor(s.nextQuoteNumber) : 1;
+      let nextPaymentRequestNumber =
+        typeof s.nextPaymentRequestNumber === "number" && s.nextPaymentRequestNumber > 0
+          ? Math.floor(s.nextPaymentRequestNumber)
+          : 1;
+      const base = cloneQuoteForNewCustomer(q, q.customerId);
+      let copy: Quote;
+      if (documentType === "payment_request") {
+        copy = { ...base, date: Date.now(), documentNumber: nextPaymentRequestNumber };
+        nextPaymentRequestNumber += 1;
+      } else {
+        copy = { ...base, date: Date.now(), quoteNumber: nextQuoteNumber };
+        nextQuoteNumber += 1;
+      }
+      return {
+        ...s,
+        quotes: [...s.quotes, copy],
+        nextQuoteNumber,
+        nextPaymentRequestNumber,
+      };
+    });
+    showToast(`ה${label} שוכפלה`, "success");
   }
 
   function importCustomers(rows: DraftRow[]) {
@@ -1053,6 +1179,7 @@ export default function App() {
           quoteUnchanged: quoteUnchanged === true,
           profiles: nextState.profiles,
           manufacturers: nextState.manufacturers,
+          glassTypes: nextState.production.settings.glassTypes,
         })
       );
 
@@ -1093,6 +1220,7 @@ export default function App() {
           pdfDateMs: quote?.date,
           profiles: nextState.profiles,
           manufacturers: nextState.manufacturers,
+          glassTypes: nextState.production.settings.glassTypes,
         })
       );
 
@@ -1174,17 +1302,27 @@ export default function App() {
   const [editingAddonCell, setEditingAddonCell] = useState<{ id: string; field: "name" | "price" } | null>(null);
   const [editingAddonValue, setEditingAddonValue] = useState("");
 
-  function openSettings() {
-    setState((s) => ({ ...s, ui: { ...s.ui, settingsOpen: true } }));
+  /** Move a saved document along: draft → sent → approved / rejected. */
+  function setQuoteStatus(quoteId: string, status: QuoteStatus) {
+    setState((s) => ({
+      ...s,
+      quotes: s.quotes.map((q) => (q.id === quoteId ? { ...q, status, statusChangedAt: Date.now() } : q)),
+    }));
+    if (status === "approved") showToast("ההצעה אושרה — ב\"ייצור ועלויות\" מפיקים חיתוך, הזמנת זכוכית ופרזול", "info");
+  }
+
+  function navigateTo(tab: AppState["ui"]["tab"]) {
+    setState((s) => ({ ...s, ui: { ...s.ui, tab, settingsOpen: false, profilesSettingsOpen: false } }));
+    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   }
   function closeSettings() {
-    setState((s) => ({ ...s, ui: { ...s.ui, settingsOpen: false } }));
+    navigateTo("quote");
   }
   function openProfilesSettings() {
-    setState((s) => ({ ...s, ui: { ...s.ui, profilesSettingsOpen: true } }));
+    navigateTo("catalog");
   }
   function closeProfilesSettings() {
-    setState((s) => ({ ...s, ui: { ...s.ui, profilesSettingsOpen: false } }));
+    navigateTo("quote");
     setProfileDraft({ name: "", unitPrice: "" });
     setAddonDraft({ name: "", price: "" });
     setEditingProfileCell(null);
@@ -1504,89 +1642,41 @@ export default function App() {
 
   /** ======= UI ========= */
   return (
-    <div className="container-app">
-      <main className="w-full min-w-0 max-w-[1160px] flex flex-col gap-4 px-2">
-        {/* Top Bar */}
-        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 w-full min-w-0">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0 max-w-full">
-            <CompanyLogo size="header" />
-            <h1 className="text-xl sm:text-3xl font-semibold min-w-0 leading-tight">
-              אלום סמעאן סאמי
-            </h1>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
-            <button
-              className="hidden sm:inline-flex px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-sm hover:opacity-95"
-              onClick={startNewEmptyQuote}
-            >
-              הצעה חדשה
-            </button>
-            <nav className="flex flex-wrap gap-1 sm:gap-2 rounded-xl p-1 bg-white/70 shadow max-w-full">
-              <button
-                className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-sm ${
-                  state.ui.tab === "quote"
-                    ? "bg-sky-500 text-white"
-                    : "hover:bg-slate-100"
-                }`}
-                onClick={() =>
-                  setState((s) => ({ ...s, ui: { ...s.ui, tab: "quote" } }))
-                }
-              >
-                הצעה
-              </button>
-              <button
-                className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-sm ${
-                  state.ui.tab === "customers"
-                    ? "bg-sky-500 text-white"
-                    : "hover:bg-slate-100"
-                }`}
-                onClick={() =>
-                  setState((s) => ({
-                    ...s,
-                    ui: { ...s.ui, tab: "customers" },
-                  }))
-                }
-              >
-                לקוחות
-              </button>
-              <button
-                className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-sm ${
-                  state.ui.tab === "rfq"
-                    ? "bg-sky-500 text-white"
-                    : "hover:bg-slate-100"
-                }`}
-                onClick={() =>
-                  setState((s) => ({ ...s, ui: { ...s.ui, tab: "rfq" } }))
-                }
-                title="בקשה להצעת מחיר מספק — Supplier Request for Quotation"
-              >
-                בקשה לספק
-              </button>
-            </nav>
-            <button
-              className="inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-700 hover:bg-sky-100 text-sm font-medium shadow-sm"
-              onClick={openSettings}
-              title="הגדרות"
-              aria-label="הגדרות"
-            >
-              <Settings className="w-4 h-4 shrink-0" aria-hidden />
-              <span>הגדרות</span>
-            </button>
-          </div>
-        </header>
-
-        {/* "הצעה חדשה" button for mobile */}
-        <div className="sm:hidden">
-          <button
-            className="w-full rounded-lg bg-emerald-600 text-white text-sm py-2 mb-1"
-            onClick={startNewEmptyQuote}
-          >
-            הצעה חדשה
-          </button>
-        </div>
-
+    <div className="app-shell">
+      <AppSidebar
+        tab={state.ui.tab}
+        onNavigate={navigateTo}
+        onNewQuote={() => startNewEmptyQuote()}
+        customerCount={state.customers.length}
+        quoteCount={state.quotes.length}
+      />
+      <main className="app-main">
         {/* Pages */}
-        {state.ui.tab === "quote" ? (
+        {state.ui.tab === "dashboard" ? (
+          <DashboardPage
+            quotes={state.quotes}
+            customers={state.customers}
+            supplierRequests={state.supplierRequests}
+            onOpenQuote={openQuote}
+            onSetStatus={setQuoteStatus}
+            onNewQuote={() => startNewEmptyQuote()}
+            onGoTo={navigateTo}
+          />
+        ) : state.ui.tab === "quotes" ? (
+          <QuotesPage
+            quotes={state.quotes}
+            customers={state.customers}
+            profiles={state.profiles}
+            manufacturers={state.manufacturers}
+            openQuoteId={state.current.quoteId}
+            onOpenQuote={openQuote}
+            onDuplicateQuote={duplicateQuote}
+            onDeleteQuote={deleteQuote}
+            onSetStatus={setQuoteStatus}
+            onNewQuote={() => startNewEmptyQuote()}
+            onOpenProduction={openProduction}
+          />
+        ) : state.ui.tab === "quote" ? (
           <QuotePage
             state={state}
             itemEditor={itemEditor}
@@ -1595,7 +1685,7 @@ export default function App() {
             setItemEditor={setItemEditor}
             setActiveProfileId={setActiveProfileId}
             openProfilesSettings={openProfilesSettings}
-            onAddItem={() => addItem(itemEditor)}
+            onAddItem={(draft) => addItem(draft ?? itemEditor)}
             onResetItemEditor={resetItemEditor}
             onRemoveItem={removeItem}
             onEditItem={editItem}
@@ -1613,7 +1703,6 @@ export default function App() {
             onPrintPdf={handlePrintPdf}
             showPdfFolderControl={isTauri()}
             pdfSaveFolder={state.pdfSaveFolder}
-            onSelectPdfFolder={selectPdfSaveFolder}
             onOpenPdfFolder={handleOpenPdfFolder}
             dimensionUnit={state.dimensionUnit ?? "cm"}
             onAddProfileQuick={addProfileQuick}
@@ -1623,6 +1712,9 @@ export default function App() {
             onRemapQuoteProfiles={remapQuoteProfiles}
             onMarketUpdates={applyMarketUpdates}
             onMarketInputs={updateLineMarketInputs}
+            savedQuote={state.quotes.find((q) => q.id === state.current.quoteId)}
+            onSetQuoteStatus={setQuoteStatus}
+            onOpenProduction={() => openProduction()}
           />
         ) : state.ui.tab === "rfq" ? (
           <React.Suspense fallback={<div className="card p-6 text-center text-slate-500">…</div>}>
@@ -1635,24 +1727,49 @@ export default function App() {
               onConvertToCustomerQuote={convertRfqToCustomerQuote}
             />
           </React.Suspense>
-        ) : (
+        ) : state.ui.tab === "customers" ? (
           <CustomersPage
             customers={state.customers}
             quotes={state.quotes}
+            profiles={state.profiles}
+            manufacturers={state.manufacturers}
             openQuoteId={state.current.quoteId}
             onOpenLast={openLastQuoteForCustomer}
             onOpenQuote={openQuote}
             onDeleteQuote={deleteQuote}
+            onDuplicateQuote={duplicateQuote}
             onOpenPdfFolder={isTauri() ? handleOpenPdfFolder : undefined}
             onDeleteCustomer={deleteCustomer}
             onDuplicateCustomer={duplicateCustomer}
             onImportCustomers={importCustomers}
           />
-        )}
+        ) : state.ui.tab === "production" ? (
+          <React.Suspense fallback={<div className="card p-6 text-center text-slate-500">…</div>}>
+            <ProductionPage
+              state={state}
+              quoteId={state.ui.productionQuoteId}
+              unsavedForQuote={state.current.quoteId === state.ui.productionQuoteId && hasUnsavedChanges}
+              onSelectQuote={(id) => setState((s) => ({ ...s, ui: { ...s.ui, productionQuoteId: id } }))}
+              onUpdateProduction={updateProduction}
+              onOpenQuote={openQuote}
+              onSetStatus={setQuoteStatus}
+              onGoToCatalog={() => navigateTo("costCatalog")}
+              showToast={showToast}
+            />
+          </React.Suspense>
+        ) : state.ui.tab === "costCatalog" ? (
+          <React.Suspense fallback={<div className="card p-6 text-center text-slate-500">…</div>}>
+            <CostCatalogPage
+              production={state.production}
+              onUpdate={updateProduction}
+              onBack={state.ui.productionQuoteId ? () => navigateTo("production") : undefined}
+            />
+          </React.Suspense>
+        ) : null}
 
         {/* App Settings Dialog (top bar) – PDF folder, dimension unit, data file */}
-        {state.ui.settingsOpen && (
-          <Modal
+        {state.ui.tab === "settings" && (
+          <PageView
             onClose={closeSettings}
             title={
               <>
@@ -1679,17 +1796,34 @@ export default function App() {
                           {state.pdfSaveFolder}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="px-4 py-2 rounded-lg bg-white border text-sm hover:bg-slate-50"
-                        onClick={selectPdfSaveFolder}
-                      >
-                        שינוי תיקייה
-                      </button>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          className="px-4 py-2 rounded-lg bg-white border text-sm hover:bg-slate-50"
+                          onClick={selectPdfSaveFolder}
+                        >
+                          שינוי תיקייה
+                        </button>
+                        <button
+                          type="button"
+                          className="px-4 py-2 rounded-lg bg-white border text-sm hover:bg-slate-50"
+                          onClick={handleOpenPdfFolder}
+                        >
+                          פתח תיקייה
+                        </button>
+                        <button
+                          type="button"
+                          className="px-4 py-2 rounded-lg bg-white border text-sm text-slate-600 hover:bg-slate-50"
+                          onClick={clearPdfSaveFolder}
+                          title="חזרה לשמירה בשולחן העבודה"
+                        >
+                          איפוס
+                        </button>
+                      </div>
                     </div>
                   ) : (
                     <div className="flex flex-col sm:flex-row gap-2 items-start sm:items-center">
-                      <span className="text-sm text-slate-600">לא נבחרה תיקייה</span>
+                      <span className="text-sm text-slate-600">לא נבחרה תיקייה — הקבצים נשמרים בשולחן העבודה</span>
                       <button
                         type="button"
                         className="px-4 py-2 rounded-lg bg-sky-500 text-white text-sm hover:opacity-95"
@@ -1747,17 +1881,17 @@ export default function App() {
                 שמירה ויציאה
               </button>
             </div>
-          </Modal>
+          </PageView>
         )}
 
         {/* Profiles & Addons Settings Dialog (beside מחשבון פריט) */}
-        {state.ui.profilesSettingsOpen && (
-          <Modal
+        {state.ui.tab === "catalog" && (
+          <PageView
             onClose={closeProfilesSettings}
             title={
               <>
                 <Settings className="w-5 h-5 shrink-0 text-sky-600" aria-hidden />
-                הגדרות — ניהול פרופילים ותוספות
+                קטלוג — חברות, פרופילים ותוספות
               </>
             }
           >
@@ -2187,7 +2321,7 @@ export default function App() {
                 שמירה ויציאה
               </button>
             </div>
-          </Modal>
+          </PageView>
         )}
       </main>
 
@@ -2275,8 +2409,8 @@ function DataFileLocation() {
   );
 }
 
-/** Modal */
-function Modal({
+/** A full page inside the main area (settings, catalog) — same header style as the other pages. */
+function PageView({
   title,
   onClose,
   children,
@@ -2285,32 +2419,16 @@ function Modal({
   onClose: () => void;
   children: React.ReactNode;
 }) {
-  useEffect(() => {
-    const onEsc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onEsc);
-    return () => window.removeEventListener("keydown", onEsc);
-  }, [onClose]);
-
   return (
-    <div
-      className="modal-overlay"
-      role="dialog"
-      aria-modal="true"
-      onClick={onClose}
-    >
-      <div className="modal-panel card" onClick={(e) => e.stopPropagation()}>
-        <div className="px-4 py-3 border-b flex items-center justify-between">
-          <h3 className="text-base font-semibold flex items-center gap-2">{title}</h3>
-          <button
-            className="px-3 py-1.5 rounded-md bg-white border hover:bg-slate-50"
-            onClick={onClose}
-            aria-label="סגירה"
-          >
-            ✕
-          </button>
-        </div>
-        {children}
+    <section className="card page-view w-full">
+      <div className="px-4 sm:px-5 py-3 border-b flex items-center justify-between gap-2">
+        <h2 className="text-xl font-semibold flex items-center gap-2">{title}</h2>
+        <button type="button" className="btn btn-ghost" onClick={onClose}>
+          חזרה להצעה
+        </button>
       </div>
-    </div>
+      {children}
+    </section>
   );
 }
+

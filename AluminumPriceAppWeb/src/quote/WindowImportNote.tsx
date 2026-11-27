@@ -29,7 +29,9 @@ export default function WindowImportNote({
   const sample = windowImportSampleCsv(profileNames, addonNames);
 
   return (
-    <div className="mb-3 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm">
+    <details className="mb-3 rounded-lg border border-sky-200 bg-sky-50 text-sm group">
+      <summary className="cursor-pointer select-none px-3 py-2 text-sky-800">איך מכינים קובץ Excel / CSV לייבוא חלונות?</summary>
+      <div className="px-3 pb-3">
       <div className="flex items-start justify-between gap-2 flex-wrap">
         <p className="text-slate-800">
           לפני בחירת הקובץ: השורה הראשונה היא הכותרת, וכל שורה אחריה היא חלון או דלת. הרוחב והגובה בס״מ.
@@ -53,6 +55,7 @@ export default function WindowImportNote({
       <p className="mt-2 text-xs text-slate-600">
         ההעתקה מבקשת קובץ CSV להורדה על שם הלקוח, כולל הפרופילים והתוספות מהמחירון. עמודת הפרטים נשארת ריקה. הדבק אותה בצ׳אט, ואחריה את הרשימה הגולמית.
       </p>
-    </div>
+      </div>
+    </details>
   );
 }

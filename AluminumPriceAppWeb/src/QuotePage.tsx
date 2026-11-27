@@ -1,6 +1,6 @@
 // FILE: src/QuotePage.tsx
 import React, { useMemo } from "react";
-import { Pencil, Save, Search, Settings } from "lucide-react";
+import { Calculator, FileDown, FolderOpen, Pencil, Printer, Save, Search, Settings } from "lucide-react";
 import {
   AppState,
   LineItem,
@@ -9,13 +9,25 @@ import {
   DOCUMENT_TYPE_LABELS,
   ADDITION_PROFILE_LABEL,
 } from "./types";
-import { isOpenAreaRate, lineTotal, lineUnitPrice, quoteMoney } from "./quote/pricing";
+import { isOpenAreaRate, lineSubAddons, lineTotal, lineUnitPrice, parseMoneyInput, quoteMoney, subAddonSum, type DiscountMode } from "./quote/pricing";
+
+const SUB_ADDON_PROFILE_LABEL = `↳ ${ADDITION_PROFILE_LABEL}`;
 import {
   applyProfileToLineItem,
   cloneConfiguration,
   collectQuoteProfileSources,
   withSubtotal,
+  withSyncedConfiguration,
 } from "./quote/windowLine";
+import WindowTypeSelector, { nextWindowReference } from "./quote/WindowTypeSelector";
+import QuoteStatusSelect from "./pages/QuoteStatusSelect";
+import type { QuoteStatus } from "./quote/status";
+import type { Quote } from "./types";
+import { buildDiagram } from "./rfq/diagram";
+import { DiagramSvg } from "./rfq/RfqDiagram";
+import { dict as rfqDict } from "./rfq/i18n";
+import { createRfqItem } from "./rfq/presets";
+import type { RfqOpeningType } from "./rfq/types";
 import QuoteProductList from "./quote/QuoteProductList";
 import ManufacturerBadge from "./quote/ManufacturerBadge";
 import { CompanySelect, ProfileOptions } from "./quote/ProfileOptions";
@@ -26,7 +38,6 @@ import DocumentHeader from "./brand/DocumentHeader";
 import WindowImportNote from "./quote/WindowImportNote";
 import WindowImportPreview from "./quote/WindowImportPreview";
 import type { WindowImportResult } from "./quote/windowImport";
-import WindowPicker from "./quote/WindowPicker";
 import { importWindowsFromFile, quoteLineFromWindow } from "./quote/windowImport";
 import RfqItemEditor from "./rfq/RfqItemEditor";
 import RfqImportDialog from "./rfq/RfqImportDialog";
@@ -86,6 +97,25 @@ function buildLineItemFromItemEditor(draft: LineItem, id: string): LineItem {
   });
 }
 
+/** Small drawing for a table row; cached per configuration object. */
+const thumbCache = new WeakMap<object, ReturnType<typeof buildDiagram>>();
+function tableThumb(cfg: NonNullable<LineItem["configuration"]>) {
+  let spec = thumbCache.get(cfg);
+  if (!spec) {
+    spec = buildDiagram(cfg, { width: 120, height: 90, customPlaceholder: "?", showDimensions: false, showReference: false });
+    thumbCache.set(cfg, spec);
+  }
+  return spec;
+}
+
+type QuoteSection = "customer" | "items" | "terms" | "series";
+const QUOTE_SECTIONS: { key: QuoteSection; label: string }[] = [
+  { key: "customer", label: "לקוח ומסמך" },
+  { key: "items", label: "פריטים" },
+  { key: "terms", label: "תנאים והערות" },
+  { key: "series", label: "דפי סדרות" },
+];
+
 type QuotePageProps = {
   state: AppState;
   itemEditor: LineItem;
@@ -97,7 +127,7 @@ type QuotePageProps = {
   setItemEditor: React.Dispatch<React.SetStateAction<LineItem>>;
   setActiveProfileId: React.Dispatch<React.SetStateAction<string | undefined>>;
   openProfilesSettings: () => void;
-  onAddItem: () => void;
+  onAddItem: (draft?: LineItem) => void;
   onResetItemEditor?: () => void;
   onRemoveItem: (id: string) => void;
   onEditItem: (id: string) => void;
@@ -117,7 +147,6 @@ type QuotePageProps = {
   /** When true, show PDF save folder control beside export button (Tauri only) */
   showPdfFolderControl?: boolean;
   pdfSaveFolder?: string;
-  onSelectPdfFolder?: () => void;
   /** Open the folder where PDFs are saved (Tauri only) */
   onOpenPdfFolder?: () => void;
   dimensionUnit?: "cm" | "mm";
@@ -126,10 +155,15 @@ type QuotePageProps = {
   onAddConfiguredLines?: (items: LineItem[]) => void;
   onDuplicateItem?: (id: string) => void;
   /** Map source profile keys → target catalog profile ids for the whole quotation. */
-  onRemapQuoteProfiles?: (mapping: Record<string, string>) => void;
+  onRemapQuoteProfiles?: (mapping: Record<string, string>, opts?: { asCopy?: boolean }) => void;
   /** Internal market comparison: merge results into the lines (never changes prices). */
   onMarketUpdates?: (updates: MarketUpdate[], cache?: MarketCacheEntry) => void;
   onMarketInputs?: (lineId: string, inputs: MarketLineInputs) => void;
+  /** Saved copy of the open document (for its status). */
+  savedQuote?: Quote;
+  onSetQuoteStatus?: (quoteId: string, status: QuoteStatus) => void;
+  /** Saves the document and opens internal costing / supplier orders / cutting for it. */
+  onOpenProduction?: () => void;
 };
 
 const noMarketUpdates = () => {};
@@ -299,7 +333,6 @@ const QuotePage: React.FC<QuotePageProps> = ({
   onPrintPdf,
   showPdfFolderControl,
   pdfSaveFolder,
-  onSelectPdfFolder,
   onOpenPdfFolder,
   dimensionUnit = "cm",
   onAddProfileQuick,
@@ -309,6 +342,9 @@ const QuotePage: React.FC<QuotePageProps> = ({
   onRemapQuoteProfiles,
   onMarketUpdates,
   onMarketInputs,
+  savedQuote,
+  onSetQuoteStatus,
+  onOpenProduction,
 }) => {
   const [editingItemId, setEditingItemId] = React.useState<string | null>(null);
   const [showAddProfileModal, setShowAddProfileModal] = React.useState(false);
@@ -316,6 +352,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
   /** sourceKey → target profile id; empty / missing means leave unchanged */
   const [remapDraft, setRemapDraft] = React.useState<Record<string, string>>({});
   const [remapApplyAllId, setRemapApplyAllId] = React.useState<string>("");
+  const [remapAsCopy, setRemapAsCopy] = React.useState(true);
   const [remapModalContentEl, setRemapModalContentEl] = React.useState<HTMLElement | null>(null);
   /** When set, the profile popup is editing this existing profile; when null, it is add-new mode. */
   const [profileModalEditId, setProfileModalEditId] = React.useState<string | null>(null);
@@ -330,6 +367,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
   const [addItemModalEditingId, setAddItemModalEditingId] = React.useState<string | null>(null);
   const [addItemModalContentEl, setAddItemModalContentEl] = React.useState<HTMLDivElement | null>(null);
   const [editItemModalContentEl, setEditItemModalContentEl] = React.useState<HTMLDivElement | null>(null);
+  const [customAddonDraft, setCustomAddonDraft] = React.useState<{ name: string; price: string }>({ name: "", price: "" });
   const [showFreeFormInput, setShowFreeFormInput] = React.useState(false);
   const [newFreeFormDraft, setNewFreeFormDraft] = React.useState<{ name: string; price: string; qty: string }>({
     name: "",
@@ -349,7 +387,24 @@ const QuotePage: React.FC<QuotePageProps> = ({
     label: string;
   } | null>(null);
   const [dragPreviewPos, setDragPreviewPos] = React.useState<{ x: number; y: number } | null>(null);
-  const [windowPickerOpen, setWindowPickerOpen] = React.useState(false);
+  const [calcDrawingOpen, setCalcDrawingOpen] = React.useState(false);
+  const [itemsView, setItemsView] = React.useState<"table" | "cards">(() => {
+    try {
+      return localStorage.getItem("aluprice:itemsView") === "cards" ? "cards" : "table";
+    } catch {
+      return "table";
+    }
+  });
+  const changeItemsView = (view: "table" | "cards") => {
+    setItemsView(view);
+    try {
+      localStorage.setItem("aluprice:itemsView", view);
+    } catch {
+      /* remembered per device only */
+    }
+  };
+  const customerDisplayName = state.current.customerName.replace(/^לכבוד\s+/, "").trim();
+  const [section, setSection] = React.useState<QuoteSection>(() => (customerDisplayName ? "items" : "customer"));
   const [drawingEditId, setDrawingEditId] = React.useState<string | null>(null);
   const windowFileRef = React.useRef<HTMLInputElement>(null);
   const [windowImportNote, setWindowImportNote] = React.useState<{ text: string; tone: "ok" | "warn" | "error" } | null>(null);
@@ -375,6 +430,8 @@ const QuotePage: React.FC<QuotePageProps> = ({
     () => collectQuoteProfileSources(state.current.items),
     [state.current.items]
   );
+
+  const canRemapAsCopy = Boolean(state.current.customerName.trim());
 
   function openRemapProfilesModal() {
     const initial: Record<string, string> = {};
@@ -402,7 +459,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
       closeRemapProfilesModal();
       return;
     }
-    onRemapQuoteProfiles(mapping);
+    onRemapQuoteProfiles(mapping, { asCopy: remapAsCopy && canRemapAsCopy });
     closeRemapProfilesModal();
   }
 
@@ -446,9 +503,71 @@ const QuotePage: React.FC<QuotePageProps> = ({
 
   function closeAddItemModal() {
     setShowAddItemModal(false);
+    setCalcDrawingOpen(false);
     setAddItemModalEditingId(null);
     closeProfileModal();
+    setCustomAddonDraft({ name: "", price: "" });
     onResetItemEditor?.();
+  }
+
+  function addCustomAddonToEditor() {
+    const name = customAddonDraft.name.trim();
+    if (!name) return;
+    setItemEditor({
+      ...itemEditor,
+      addons: [
+        ...itemEditor.addons,
+        { id: uuid(), name, price: customAddonDraft.price.trim() || "0", checked: true, custom: true },
+      ],
+    });
+    setCustomAddonDraft({ name: "", price: "" });
+  }
+
+  function updateCustomAddonInEditor(id: string, patch: { name?: string; price?: string }) {
+    setItemEditor({
+      ...itemEditor,
+      addons: itemEditor.addons.map((a) => (a.id === id ? { ...a, ...patch } : a)),
+    });
+  }
+
+  function removeCustomAddonFromEditor(id: string) {
+    setItemEditor({ ...itemEditor, addons: itemEditor.addons.filter((a) => a.id !== id) });
+  }
+
+  /** References already used by other windows in this quote (the line being edited is excluded). */
+  function otherWindowReferences(): string[] {
+    return state.current.items.flatMap((item) =>
+      item.id !== addItemModalEditingId && item.configuration?.reference ? [item.configuration.reference] : []
+    );
+  }
+
+  /** Pick the window / door type in the calculator: the line gets a drawing like the ones in "מוצרים בהצעה". */
+  function chooseEditorOpeningType(type: RfqOpeningType | null) {
+    if (!type) {
+      setItemEditor({ ...itemEditor, configuration: undefined, configurationNeedsReview: undefined });
+      return;
+    }
+    const prev = itemEditor.configuration;
+    if (prev?.openingType === type) return;
+    const prevRef = prev?.reference?.trim() ?? "";
+    const sameKind = prevRef !== "" && prevRef.startsWith(type.includes("door") ? "D" : "W");
+    const cfg = createRfqItem({
+      id: uuid(),
+      openingType: type,
+      unit: dimensionUnit,
+      reference: sameKind ? prevRef : nextWindowReference(type, otherWindowReferences()),
+      withDefaultSize: true,
+    });
+    const hasWidth = parseLooseNumber(itemEditor.widthCm) > 0;
+    const hasHeight = parseLooseNumber(itemEditor.heightCm) > 0;
+    const next: LineItem = {
+      ...itemEditor,
+      widthCm: hasWidth ? itemEditor.widthCm : cfg.widthCm != null ? String(cfg.widthCm) : "",
+      heightCm: hasHeight ? itemEditor.heightCm : cfg.heightCm != null ? String(cfg.heightCm) : "",
+      configuration: cfg,
+      configurationNeedsReview: false,
+    };
+    setItemEditor(withSyncedConfiguration(next));
   }
 
   React.useEffect(() => {
@@ -588,8 +707,17 @@ const QuotePage: React.FC<QuotePageProps> = ({
         freeForm: state.current.freeFormAdditions,
         taxPercentText: state.current.taxPercentText ?? "18",
         discountPercentText: state.current.discountPercentText,
+        discountMode: state.current.discountMode,
+        discountFinalText: state.current.discountFinalText,
       }),
-    [state.current.items, state.current.freeFormAdditions, state.current.taxPercentText, state.current.discountPercentText]
+    [
+      state.current.items,
+      state.current.freeFormAdditions,
+      state.current.taxPercentText,
+      state.current.discountPercentText,
+      state.current.discountMode,
+      state.current.discountFinalText,
+    ]
   );
   const totalSubTotal = priced.sub;
 
@@ -639,30 +767,36 @@ const QuotePage: React.FC<QuotePageProps> = ({
 
   const itemsColumnContent = useMemo<ItemsColumnContent>(() => {
     const items = state.current.items;
-    const rows = items.map((it) => {
+    const rows = items.flatMap((it) => {
       const w = parseLooseNumber(it.widthCm);
       const h = parseLooseNumber(it.heightCm);
-      const addonsSum = it.addons.reduce((s, a) => s + (a.checked ? parseLooseNumber(a.price) : 0), 0);
-      const manual = (it.manualUnitPrice ?? "").trim();
-      const perItem = manual
-        ? parseLooseNumber(manual) + addonsSum
-        : ((w * h) / 10000) * parseLooseNumber(it.unitPrice) + addonsSum;
+      const perItem = lineUnitPrice(it) - subAddonSum(it);
       const qty = Math.max(0, parseLooseNumber(it.qty));
       const addonsText = it.addons
-        .filter((a) => a.checked)
+        .filter((a) => a.checked && !a.custom)
         .map((a) => `${a.name} (${fmtCurrency.format(parseLooseNumber(a.price))})`)
         .join(" • ");
-      return {
-        dims:
-          dimensionUnit === "mm"
-            ? `${fmtNumber.format(Math.round(cmToDisplay(w, dimensionUnit)))}×${fmtNumber.format(Math.round(cmToDisplay(h, dimensionUnit)))}`
-            : `${fmtNumber.format(w)}×${fmtNumber.format(h)}`,
-        perItem,
-        qty,
-        profile: it.profileName || "",
-        location: it.location || "",
-        details: it.configuration ? addonsText : [it.details, addonsText].filter(Boolean).join(" — "),
-      };
+      return [
+        {
+          dims:
+            dimensionUnit === "mm"
+              ? `${fmtNumber.format(Math.round(cmToDisplay(w, dimensionUnit)))}×${fmtNumber.format(Math.round(cmToDisplay(h, dimensionUnit)))}`
+              : `${fmtNumber.format(w)}×${fmtNumber.format(h)}`,
+          perItem,
+          qty,
+          profile: it.profileName || "",
+          location: it.location || "",
+          details: it.configuration ? addonsText : [it.details, addonsText].filter(Boolean).join(" — "),
+        },
+        ...lineSubAddons(it).map((a) => ({
+          dims: "",
+          perItem: parseLooseNumber(a.price),
+          qty,
+          profile: SUB_ADDON_PROFILE_LABEL,
+          location: "",
+          details: a.name,
+        })),
+      ];
     });
     state.current.freeFormAdditions.forEach((add) => {
       rows.push({
@@ -714,111 +848,1013 @@ const QuotePage: React.FC<QuotePageProps> = ({
           {dragState.label} — גרור לסידור
         </div>
       )}
-      {/* Document type */}
-      <section className="card p-4 w-full">
-        <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
-          <DocumentHeader
-            title={DOCUMENT_TYPE_LABELS[state.current.documentType ?? "quote"]}
-            subtitle={
-              state.current.documentType !== "payment_request" && state.current.quoteNumber
-                ? `הצעה מס׳ ${String(state.current.quoteNumber).padStart(4, "0")}`
-                : "סוג מסמך"
-            }
-          />
-          <SaveQuoteControl onSave={onSaveQuote} isSaved={isSaved} hasUnsavedChanges={hasUnsavedChanges} />
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-          <div className="grid gap-1.5">
-            <label className="text-sm font-medium text-slate-700">סוג הקובץ</label>
-            <Select
-              value={state.current.documentType ?? "quote"}
-              onValueChange={(v) =>
-                updateCurrent("documentType", (v === "payment_request" ? "payment_request" : "quote") as DocumentType)
-              }
-            >
-              <SelectTrigger className="w-full bg-white">
-                <SelectValue placeholder="בחר סוג מסמך" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="quote">{DOCUMENT_TYPE_LABELS.quote}</SelectItem>
-                <SelectItem value="payment_request">
-                  {DOCUMENT_TYPE_LABELS.payment_request}
-                </SelectItem>
-              </SelectContent>
-            </Select>
+      {/* Workspace header — the document, its customer and the main actions stay on screen */}
+      <div className="quote-toolbar lg:sticky lg:top-0 z-30 px-3 sm:px-4 py-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-sm flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-1">
+          <div className="text-xs text-slate-500">
+            {DOCUMENT_TYPE_LABELS[state.current.documentType ?? "quote"]}
+            {state.current.documentType !== "payment_request" && state.current.quoteNumber
+              ? ` · מס׳ ${String(state.current.quoteNumber).padStart(4, "0")}`
+              : state.current.documentType === "payment_request" && state.current.documentNumber
+              ? ` · מס׳ ${String(state.current.documentNumber).padStart(4, "0")}`
+              : ""}
           </div>
-          {state.current.documentType === "payment_request" && (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-              {state.current.documentNumber != null && state.current.documentNumber > 0 ? (
-                <>
-                  מספר חשבון עסקה:{" "}
-                  <span className="font-semibold tabular-nums">
-                    {String(state.current.documentNumber).padStart(4, "0")}
-                  </span>
-                </>
-              ) : (
-                <>מספר רץ יוקצה אוטומטית בשמירה / ייצוא</>
-              )}
-            </div>
+          {customerDisplayName ? (
+            <div className="text-lg font-semibold truncate">{customerDisplayName}</div>
+          ) : (
+            <button type="button" className="text-lg font-semibold text-amber-700 hover:underline" onClick={() => setSection("customer")}>
+              הזן/י שם לקוח
+            </button>
           )}
         </div>
-      </section>
+        {savedQuote && onSetQuoteStatus && (
+          <QuoteStatusSelect quote={savedQuote} onChange={(status) => onSetQuoteStatus(savedQuote.id, status)} />
+        )}
+        <SaveQuoteControl onSave={onSaveQuote} isSaved={isSaved} hasUnsavedChanges={hasUnsavedChanges} />
+        {onOpenProduction && state.current.items.length > 0 && state.current.documentType !== "payment_request" && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={onOpenProduction}
+            disabled={!customerDisplayName}
+            title={
+              customerDisplayName
+                ? "חישוב עלויות ורווחיות, הזמנת זכוכית, הזמנת פרזול ורשימת חיתוך (פנימי — לא מופיע ללקוח)"
+                : "יש להזין שם לקוח ולשמור את ההצעה"
+            }
+          >
+            <Calculator className="w-4 h-4 shrink-0" aria-hidden />
+            חישוב עלויות
+            <span className="hidden xl:inline text-slate-400">· זכוכית · חיתוך</span>
+          </button>
+        )}
+        {onPrintPdf && (
+          <button type="button" className="btn btn-secondary" onClick={onPrintPdf} title="פתיחת ה-PDF בצופה להדפסה ובחירת מדפסת">
+            <Printer className="w-4 h-4 shrink-0" aria-hidden />
+            הדפסה
+          </button>
+        )}
+        <button type="button" className="btn btn-primary" onClick={onExportPdf}>
+          <FileDown className="w-4 h-4 shrink-0" aria-hidden />
+          ייצוא PDF
+        </button>
+        {showPdfFolderControl && onOpenPdfFolder && (
+          <button
+            type="button"
+            className="btn btn-ghost px-2"
+            onClick={onOpenPdfFolder}
+            title={pdfSaveFolder ? `פתח את תיקיית ה-PDF: ${pdfSaveFolder}` : "פתח את תיקיית ה-PDF (משנים אותה בהגדרות)"}
+            aria-label="פתח תיקיית PDF"
+          >
+            <FolderOpen className="w-4 h-4" aria-hidden />
+          </button>
+        )}
+      </div>
 
-      {/* Customer inline form */}
-      <section className="card p-4 w-full">
-        <h2 className="text-xl font-semibold mb-3">פרטי לקוח</h2>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <LabeledInput
-            label="שם לקוח* (לכבוד)"
-            placeholder="חובה - יופיע 'לכבוד' אוטומטית"
-            value={state.current.customerName.startsWith("לכבוד ") 
-              ? state.current.customerName.replace(/^לכבוד\s+/, "")
-              : state.current.customerName}
-            onChange={(v) => {
-              // Always add "לכבוד" prefix if not already present
-              // Preserve ALL spaces in the name (allows multiple names with spaces)
-              // Remove "לכבוד " prefix if user typed it
-              let namePart = v.replace(/^לכבוד\s+/, "");
+      {/* Sections of the document */}
+      <nav className="flex gap-1 border-b border-slate-200 overflow-x-auto" aria-label="חלקי המסמך">
+        {QUOTE_SECTIONS.map((entry) => {
+          const active = section === entry.key;
+          const count = entry.key === "items" ? state.current.items.length + (state.current.freeFormAdditions?.length ?? 0) : 0;
+          return (
+            <button
+              key={entry.key}
+              type="button"
+              aria-current={active ? "page" : undefined}
+              className={`px-3 sm:px-4 py-2 text-sm whitespace-nowrap border-b-2 -mb-px transition-colors ${
+                active ? "border-sky-600 text-sky-700" : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
+              onClick={() => setSection(entry.key)}
+            >
+              {entry.label}
+              {count > 0 && <span className="ms-1.5 rounded-full bg-slate-100 text-slate-600 text-xs px-1.5">{count}</span>}
+              {entry.key === "customer" && !customerDisplayName && <span className="ms-1.5 text-amber-600" aria-label="חסר">●</span>}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px] items-start">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 min-w-0">
+          {section === "customer" && (
+            <>
+            {/* Document type */}
+            <section className="card p-4 w-full">
+              <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
+                <DocumentHeader
+                  title={DOCUMENT_TYPE_LABELS[state.current.documentType ?? "quote"]}
+                  subtitle={
+                    state.current.documentType !== "payment_request" && state.current.quoteNumber
+                      ? `הצעה מס׳ ${String(state.current.quoteNumber).padStart(4, "0")}`
+                      : "סוג מסמך"
+                  }
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                <div className="grid gap-1.5">
+                  <label className="text-sm font-medium text-slate-700">סוג הקובץ</label>
+                  <Select
+                    value={state.current.documentType ?? "quote"}
+                    onValueChange={(v) =>
+                      updateCurrent("documentType", (v === "payment_request" ? "payment_request" : "quote") as DocumentType)
+                    }
+                  >
+                    <SelectTrigger className="w-full bg-white">
+                      <SelectValue placeholder="בחר סוג מסמך" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="quote">{DOCUMENT_TYPE_LABELS.quote}</SelectItem>
+                      <SelectItem value="payment_request">
+                        {DOCUMENT_TYPE_LABELS.payment_request}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {state.current.documentType === "payment_request" && (
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                    {state.current.documentNumber != null && state.current.documentNumber > 0 ? (
+                      <>
+                        מספר חשבון עסקה:{" "}
+                        <span className="font-semibold tabular-nums">
+                          {String(state.current.documentNumber).padStart(4, "0")}
+                        </span>
+                      </>
+                    ) : (
+                      <>מספר רץ יוקצה אוטומטית בשמירה / ייצוא</>
+                    )}
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Customer inline form */}
+            <section className="card p-4 w-full">
+              <h2 className="text-xl font-semibold mb-3">פרטי לקוח</h2>
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                <LabeledInput
+                  label="שם לקוח* (לכבוד)"
+                  placeholder="חובה - יופיע 'לכבוד' אוטומטית"
+                  value={state.current.customerName.startsWith("לכבוד ") 
+                    ? state.current.customerName.replace(/^לכבוד\s+/, "")
+                    : state.current.customerName}
+                  onChange={(v) => {
+                    // Always add "לכבוד" prefix if not already present
+                    // Preserve ALL spaces in the name (allows multiple names with spaces)
+                    // Remove "לכבוד " prefix if user typed it
+                    let namePart = v.replace(/^לכבוד\s+/, "");
               
-              // Check if empty (only trim for the check, don't modify the actual value)
-              const isEmpty = !namePart.trim();
+                    // Check if empty (only trim for the check, don't modify the actual value)
+                    const isEmpty = !namePart.trim();
               
-              if (isEmpty) {
-                updateCurrent("customerName", "");
-              } else {
-                // Preserve ALL spaces - don't trim! Only remove leading spaces from the beginning
-                // This allows users to type "John Smith" or "John  Smith" with spaces
-                const withoutLeadingSpaces = namePart.replace(/^\s+/, "");
+                    if (isEmpty) {
+                      updateCurrent("customerName", "");
+                    } else {
+                      // Preserve ALL spaces - don't trim! Only remove leading spaces from the beginning
+                      // This allows users to type "John Smith" or "John  Smith" with spaces
+                      const withoutLeadingSpaces = namePart.replace(/^\s+/, "");
                 
-                // Add "לכבוד" prefix with the name (ALL spaces preserved, including trailing)
-                updateCurrent("customerName", `לכבוד ${withoutLeadingSpaces}`);
-              }
-            }}
-          />
-          <LabeledInput
-            label="טלפון"
-            placeholder="אופציונלי"
-            value={state.current.customerPhone}
-            onChange={(v) => updateCurrent("customerPhone", v)}
-            inputMode="tel"
-          />
-          <LabeledInput
-            label="אימייל"
-            placeholder="אופציונלי"
-            value={state.current.customerEmail}
-            onChange={(v) => updateCurrent("customerEmail", v)}
-            inputMode="email"
-          />
-          <LabeledInput
-            label="הערות ללקוח (לא חובה)"
-            placeholder=""
-            value={state.current.customerNotes}
-            onChange={(v) => updateCurrent("customerNotes", v)}
-            multiline
-            rows={3}
-          />
+                      // Add "לכבוד" prefix with the name (ALL spaces preserved, including trailing)
+                      updateCurrent("customerName", `לכבוד ${withoutLeadingSpaces}`);
+                    }
+                  }}
+                />
+                <LabeledInput
+                  label="טלפון"
+                  placeholder="אופציונלי"
+                  value={state.current.customerPhone}
+                  onChange={(v) => updateCurrent("customerPhone", v)}
+                  inputMode="tel"
+                />
+                <LabeledInput
+                  label="אימייל"
+                  placeholder="אופציונלי"
+                  value={state.current.customerEmail}
+                  onChange={(v) => updateCurrent("customerEmail", v)}
+                  inputMode="email"
+                />
+                <LabeledInput
+                  label="הערות ללקוח (לא חובה)"
+                  placeholder=""
+                  value={state.current.customerNotes}
+                  onChange={(v) => updateCurrent("customerNotes", v)}
+                  multiline
+                  rows={3}
+                />
+              </div>
+            </section>
+            </>
+          )}
+          {section === "items" && (
+            <>
+            {/* Items Table + totals + save/export */}
+            <section className="card p-4 w-full">
+              <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-xl font-semibold">
+                    {state.current.documentType === "payment_request" ? "פריטי החשבון" : "פריטי ההצעה"}
+                  </h2>
+                  <input
+                    ref={windowFileRef}
+                    type="file"
+                    accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    className="hidden"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = "";
+                      if (!file) return;
+                      void (async () => {
+                        const result = importWindowsFromFile({
+                          fileName: file.name,
+                          bytes: new Uint8Array(await file.arrayBuffer()),
+                          profiles: state.profiles,
+                          addons: state.addons,
+                          existingReferences: state.current.items.flatMap((item) => (item.configuration?.reference ? [item.configuration.reference] : [])),
+                          dimensionUnit,
+                        });
+                        if (result.lines.length) {
+                          setWindowImportPreview({ result, mode: "append" });
+                          setWindowImportReview(null);
+                        } else if (result.needsReview) {
+                          setWindowImportReview({ file, unit: result.unit ?? dimensionUnit });
+                        } else {
+                          setWindowImportReview(null);
+                        }
+                        const tone = result.lines.length === 0 ? "error" : result.skipped.length || result.message.includes("בלי פרופיל") ? "warn" : "ok";
+                        setWindowImportNote({ text: result.message, tone });
+                      })();
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="px-3 py-1.5 rounded-lg border border-sky-300 bg-sky-50 text-sky-800 text-sm hover:bg-sky-100"
+                    onClick={() => windowFileRef.current?.click()}
+                  >
+                    ייבוא חלונות מ-Excel / CSV
+                  </button>
+                </div>
+                <div className="flex items-center gap-3 flex-wrap">
+                  <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-sm" role="group" aria-label="תצוגת פריטים">
+                    {([["table", "טבלה"], ["cards", "כרטיסים עם שרטוט"]] as const).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={itemsView === key}
+                        className={`px-3 py-1 rounded-md ${itemsView === key ? "bg-sky-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                        onClick={() => changeItemsView(key)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="flex items-center gap-2 text-sm cursor-pointer" title="שרטוט ומפרט לכל חלון ודלת — אחרי טבלת הפריטים ב-PDF">
+                    <input
+                      type="checkbox"
+                      className="w-4 h-4"
+                      checked={state.current.includeProductDetails !== false}
+                      onChange={(e) => updateCurrent("includeProductDetails", e.target.checked)}
+                    />
+                    <span>שרטוטים ב-PDF</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-sm cursor-pointer" title="הסבר קצר על זכוכית שקופה, אנטי סאן ו-Low-E בסוף ה-PDF (ללא מחירים)">
+                    <input
+                      type="checkbox"
+                      className="w-4 h-4"
+                      checked={state.current.glassOptionsSection !== false}
+                      onChange={(e) => updateCurrent("glassOptionsSection", e.target.checked)}
+                    />
+                    <span>אפשרויות זכוכית ב-PDF</span>
+                  </label>
+                  <label
+                    className="flex items-center gap-2 text-sm cursor-pointer"
+                    title="כל מוצרי הפרזול והאביזרים המסופקים במסגרת הצעת המחיר הינם מוצרים מקוריים של קליל ו/או הספקים המקוריים של המערכות הרלוונטיות."
+                  >
+                    <input
+                      type="checkbox"
+                      className="w-4 h-4"
+                      checked={state.current.originalHardwareNote !== false}
+                      onChange={(e) => updateCurrent("originalHardwareNote", e.target.checked)}
+                    />
+                    <span>הערת פרזול מקורי</span>
+                  </label>
+                  {onRemapQuoteProfiles && state.current.items.length > 0 && (
+                    <button
+                      type="button"
+                      className="px-4 py-2 rounded-lg bg-white border border-slate-300 text-slate-800 text-sm hover:bg-slate-50"
+                      onClick={openRemapProfilesModal}
+                      title="החלף פרופיל לכל הפריטים בהצעה ובדוק איך המחיר משתנה"
+                    >
+                      החלף פרופיל בהצעה
+                    </button>
+                  )}
+                  {state.current.items.length > 0 && (
+                    <button
+                      type="button"
+                      className="px-4 py-2 rounded-lg bg-white border border-slate-400 text-slate-800 text-sm hover:bg-slate-50 inline-flex items-center gap-1.5"
+                      onClick={() => {
+                        setMarketVisible(true);
+                        void market.runAll();
+                      }}
+                      title="השוואת מחירי המכירה שלנו למחירי שוק עדכניים בישראל — פנימי, לא משנה את ההצעה"
+                    >
+                      <Search className="w-4 h-4" aria-hidden />
+                      בדיקת מחירי שוק
+                      {market.running.size > 0 && <span className="text-xs text-slate-500">({market.running.size} בבדיקה…)</span>}
+                    </button>
+                  )}
+                </div>
+              </div>
+              <WindowImportNote
+                profileNames={state.profiles.map((profile) => profile.name)}
+                addonNames={state.addons.map((addon) => addon.name)}
+                customerName={state.current.customerName}
+              />
+              {usedManufacturers.length > 0 && (
+                <div className="flex flex-wrap items-center gap-4 mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                  <span className="text-sm text-slate-600">
+                    {usedManufacturers.length > 1 ? "מערכות אלומיניום בהצעה:" : "מערכת אלומיניום בהצעה:"}
+                  </span>
+                  {usedManufacturers.map((m) => (
+                    <ManufacturerBadge key={m.id} manufacturer={m} className="h-7" />
+                  ))}
+                </div>
+              )}
+              {windowImportNote && (
+                <p
+                  className={`text-sm mb-3 ${windowImportNote.tone === "error" ? "text-rose-700" : windowImportNote.tone === "warn" ? "text-amber-800" : "text-emerald-800"}`}
+                  role="status"
+                >
+                  {windowImportNote.text}
+                </p>
+              )}
+              {marketVisible && state.current.items.length > 0 && (
+                <MarketSummaryCard
+                  summary={marketSummary}
+                  banner={market.banner}
+                  runningCount={market.running.size}
+                  hasFixture={state.current.items.some((it) => it.marketCheck?.source === "fixture")}
+                  hasCache={state.current.items.some((it) => it.marketCheck?.source === "cache")}
+                  onHide={() => setMarketVisible(false)}
+                />
+              )}
+              {itemsView === "cards" ? (
+                <QuoteProductList
+                  items={state.current.items}
+                  profiles={state.profiles}
+                  manufacturers={state.manufacturers}
+                  onEditDrawing={(id) => {
+                    const item = state.current.items.find((line) => line.id === id);
+                    if (item?.configuration) setDrawingEditId(id);
+                  }}
+                  onEditItem={openExistingLineInAddItemModal}
+                  onDuplicate={(id) => onDuplicateItem?.(id)}
+                  onRemove={onRemoveItem}
+                  onMoveUp={onMoveItemUp}
+                  onMoveDown={onMoveItemDown}
+                />
+              ) : (
+              <div className="table-scroll" ref={itemsColumns.containerRef}>
+                <table
+                  className="table-inner-min table-quote-items w-full text-sm"
+                  style={{ minWidth: itemsColumns.totalWidth }}
+                >
+                  <colgroup>
+                    {ITEMS_COL_ORDER.map((k) => (
+                      <col key={k} style={{ width: itemsColumns.widths[k] }} />
+                    ))}
+                  </colgroup>
+                  <thead>
+                    <tr className="border-b bg-slate-50">
+                      <Th>מס׳</Th>
+                      <Th className="td-wrap-col">פרופיל</Th>
+                      <Th className="td-nowrap-col">{dimensionUnit === "mm" ? "מידות (מ״מ)" : "מידות (ס״מ)"}</Th>
+                      <Th className="td-wrap-col">מיקום</Th>
+                      <Th className="td-details-col">פרטים</Th>
+                      <Th>מחיר ליח׳</Th>
+                      <Th>כמות</Th>
+                      <Th>סה״כ</Th>
+                      <Th>פעולות</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {state.current.items.length === 0 && state.current.freeFormAdditions.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={9}
+                          className="text-center py-6 text-slate-500"
+                        >
+                          אין פריטים עדיין
+                        </td>
+                      </tr>
+                    ) : (
+                      state.current.items.map((it, idx) => {
+                        const w = parseLooseNumber(it.widthCm);
+                        const h = parseLooseNumber(it.heightCm);
+                        const addonsSum = it.addons.reduce(
+                          (s, a) => s + (a.checked ? parseLooseNumber(a.price) : 0),
+                          0
+                        );
+                        const subAddons = lineSubAddons(it);
+                        const subSum = subAddonSum(it);
+                        const rateOnly = isOpenAreaRate(it);
+                        const perItem = rateOnly ? parseLooseNumber(it.unitPrice) : lineUnitPrice(it) - subSum;
+                        const qty = Math.max(0, parseLooseNumber(it.qty));
+                        const total = lineTotal(it) - subSum * qty;
+                        const totalWithVat = total * (1 + taxDecimal);
+
+                        const addonsText = it.addons
+                          .filter((a) => a.checked && !a.custom)
+                          .map((a) =>
+                            `${a.name} (${fmtCurrency.format(
+                              parseLooseNumber(a.price)
+                            )})`
+                          )
+                          .join(" • ");
+
+                        return (
+                          <React.Fragment key={it.id}>
+                          <tr
+                            data-drag-row="item"
+                            data-item-id={it.id}
+                            className={`border-b ${dragState?.type === "item" && dragState?.id === it.id ? "opacity-50" : ""}`}
+                          >
+                            <Td>
+                              <div
+                                className="flex items-center gap-2 cursor-grab active:cursor-grabbing select-none"
+                                title="גרור לסידור מחדש"
+                                  onPointerDown={(e) => {
+                                    if (e.button !== 0) return;
+                                    setDragState({ type: "item", id: it.id, label: it.profileName || `פריט ${idx + 1}` });
+                                    setDragPreviewPos({ x: e.clientX, y: e.clientY });
+                                  }}
+                              >
+                                <span className="text-slate-400 hover:text-slate-600">⋮⋮</span>
+                                <span>{idx + 1}</span>
+                              </div>
+                            </Td>
+                            <Td className="td-wrap-col">
+                              <div className="flex items-start justify-end gap-1 w-full min-w-0">
+                                <Select
+                                  value={state.profiles.some((p) => p.id === it.profileId) ? it.profileId : undefined}
+                                  onValueChange={(id) => {
+                                    const profile = state.profiles.find((p) => p.id === id);
+                                    if (!profile) return;
+                                    onUpdateItem(it.id, applyProfileToLineItem(it, profile));
+                                  }}
+                                >
+                                  <SelectTrigger
+                                    className="h-auto min-h-8 flex-1 min-w-0 border-0 bg-transparent px-1 py-0.5 shadow-none whitespace-normal hover:bg-slate-100 [&>span]:line-clamp-none [&>span]:whitespace-normal"
+                                    aria-label={`פרופיל שורה ${idx + 1}`}
+                                    title="בחר פרופיל"
+                                  >
+                                    <SelectValue placeholder={it.profileName || "בחר פרופיל"} />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <ProfileOptions profiles={state.profiles} manufacturers={state.manufacturers} />
+                                  </SelectContent>
+                                </Select>
+                                <button
+                                  type="button"
+                                  className="shrink-0 mt-0.5 p-1 rounded-md text-sky-700 hover:bg-sky-100 border border-transparent hover:border-sky-200"
+                                  title="עריכת פריט"
+                                  aria-label="עריכת פריט"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openExistingLineInAddItemModal(it.id);
+                                  }}
+                                >
+                                  <Pencil className="w-4 h-4" aria-hidden />
+                                </button>
+                              </div>
+                              {usedManufacturers.length > 0 && (
+                                <div className="px-1 mt-0.5">
+                                  <ManufacturerBadge
+                                    manufacturer={lineManufacturer(it, state.profiles, state.manufacturers)}
+                                    className="h-4"
+                                  />
+                                </div>
+                              )}
+                              {it.configuration && (
+                                <button
+                                  type="button"
+                                  className="mt-1 flex items-center gap-2 rounded-md px-1 py-0.5 text-xs text-slate-600 hover:bg-sky-50 hover:text-sky-800"
+                                  title="עריכת שרטוט"
+                                  onClick={() => setDrawingEditId(it.id)}
+                                >
+                                  <DiagramSvg spec={tableThumb(it.configuration)} className="w-14 h-auto shrink-0 rounded border border-slate-200 bg-white" />
+                                  <bdi className="font-semibold">{it.configuration.reference}</bdi>
+                                </button>
+                              )}
+                            </Td>
+                            <Td className="td-nowrap-col">
+                              {editingCell?.itemId === it.id && editingCell?.field === "dims" ? (
+                                <EditableCellInput
+                                  value={editingValue}
+                                  onChange={setEditingValue}
+                                  onCommit={() => {
+                                    const parts = editingValue.split(/[×xX]/).map((s) => parseLooseNumber(s.trim()));
+                                    const displayW = parts[0] ?? cmToDisplay(w, dimensionUnit);
+                                    const displayH = parts[1] ?? cmToDisplay(h, dimensionUnit);
+                                    const nw = displayToCm(displayW, dimensionUnit);
+                                    const nh = displayToCm(displayH, dimensionUnit);
+                                    const next = { ...it, widthCm: String(nw), heightCm: String(nh) };
+                                    onUpdateItem(it.id, { ...next, subtotal: lineTotal(next) });
+                                    setEditingCell(null);
+                                    setEditingValue("");
+                                  }}
+                                  onCancel={() => { setEditingCell(null); setEditingValue(""); }}
+                                />
+                              ) : (
+                                <EditableCellButton
+                                  onClick={() => {
+                                    setEditingCell({ itemId: it.id, field: "dims" });
+                                    const dw = cmToDisplay(w, dimensionUnit);
+                                    const dh = cmToDisplay(h, dimensionUnit);
+                                    setEditingValue(dimensionUnit === "mm" ? `${Math.round(dw)}×${Math.round(dh)}` : `${w}×${h}`);
+                                  }}
+                                  title={dimensionUnit === "mm" ? "לחץ לעריכה (רוחב×גובה במ״מ)" : "לחץ לעריכה (רוחב×גובה)"}
+                                >
+                                  {rateOnly
+                                    ? "—"
+                                    : dimensionUnit === "mm"
+                                    ? `${fmtNumber.format(Math.round(cmToDisplay(w, dimensionUnit)))}×${fmtNumber.format(Math.round(cmToDisplay(h, dimensionUnit)))}`
+                                    : `${fmtNumber.format(w)}×${fmtNumber.format(h)}`}
+                                </EditableCellButton>
+                              )}
+                            </Td>
+                            <Td className="td-wrap-col">
+                              {editingCell?.itemId === it.id && editingCell?.field === "location" ? (
+                                <EditableCellInput
+                                  value={editingValue}
+                                  onChange={setEditingValue}
+                                  onCommit={() => {
+                                    onUpdateItem(it.id, { ...it, location: editingValue.trim() });
+                                    setEditingCell(null);
+                                    setEditingValue("");
+                                  }}
+                                  onCancel={() => { setEditingCell(null); setEditingValue(""); }}
+                                />
+                              ) : (
+                                <EditableCellButton
+                                  onClick={() => { setEditingCell({ itemId: it.id, field: "location" }); setEditingValue(it.location || ""); }}
+                                  title="לחץ לעריכה"
+                                >
+                                  {it.location || ""}
+                                </EditableCellButton>
+                              )}
+                            </Td>
+                            <Td className="td-details-col">
+                              {editingCell?.itemId === it.id && editingCell?.field === "details" ? (
+                                <EditableCellInput
+                                  value={editingValue}
+                                  onChange={setEditingValue}
+                                  onCommit={() => {
+                                    onUpdateItem(it.id, { ...it, details: editingValue.trim() });
+                                    setEditingCell(null);
+                                    setEditingValue("");
+                                  }}
+                                  onCancel={() => { setEditingCell(null); setEditingValue(""); }}
+                                />
+                              ) : (
+                                <EditableCellButton
+                                  onClick={() => { setEditingCell({ itemId: it.id, field: "details" }); setEditingValue(it.details || ""); }}
+                                  title="לחץ לעריכה"
+                                >
+                                  {it.configuration ? addonsText : [it.details, addonsText].filter(Boolean).join(" — ")}
+                                </EditableCellButton>
+                              )}
+                            </Td>
+                            <Td className="td-keep-together">
+                              {editingCell?.itemId === it.id && editingCell?.field === "unitPrice" ? (
+                                <EditableCellInput
+                                  value={editingValue}
+                                  onChange={setEditingValue}
+                                  inputMode="numeric"
+                                  onCommit={() => {
+                                    if (!editingValue.trim()) { setEditingCell(null); setEditingValue(""); return; }
+                                    const num = parseLooseNumber(editingValue);
+                                    if (rateOnly) {
+                                      onUpdateItem(it.id, { ...it, unitPrice: String(Math.max(0, num)), manualUnitPrice: "" });
+                                    } else {
+                                      const newManual = Math.max(0, num - (addonsSum - subSum));
+                                      const newSubtotal = (num + subSum) * qty;
+                                      onUpdateItem(it.id, {
+                                        ...it,
+                                        manualUnitPrice: String(newManual),
+                                        subtotal: newSubtotal,
+                                      });
+                                    }
+                                    setEditingCell(null);
+                                    setEditingValue("");
+                                  }}
+                                  onCancel={() => { setEditingCell(null); setEditingValue(""); }}
+                                />
+                              ) : (
+                                <EditableCellButton
+                                  onClick={() => {
+                                    setEditingCell({ itemId: it.id, field: "unitPrice" });
+                                    setEditingValue(perItem % 1 === 0 ? String(Math.round(perItem)) : String(perItem));
+                                  }}
+                                  title="לחץ לעריכת מחיר ליחידה"
+                                >
+                                  {rateOnly ? `${fmtCurrency.format(perItem)} למ״ר` : fmtCurrency.format(perItem)}
+                                </EditableCellButton>
+                              )}
+                            </Td>
+                            <Td className="td-keep-together">
+                              {editingCell?.itemId === it.id && editingCell?.field === "qty" ? (
+                                <EditableCellInput
+                                  value={editingValue}
+                                  onChange={setEditingValue}
+                                  inputMode="numeric"
+                                  onCommit={() => {
+                                    const nq = Math.max(0, parseLooseNumber(editingValue));
+                                    const newSubtotal = lineUnitPrice(it) * nq;
+                                    onUpdateItem(it.id, {
+                                      ...it,
+                                      qty: String(nq),
+                                      subtotal: newSubtotal,
+                                    });
+                                    setEditingCell(null);
+                                    setEditingValue("");
+                                  }}
+                                  onCancel={() => { setEditingCell(null); setEditingValue(""); }}
+                                />
+                              ) : (
+                                <EditableCellButton
+                                  onClick={() => { setEditingCell({ itemId: it.id, field: "qty" }); setEditingValue(it.qty || ""); }}
+                                  title="לחץ לעריכה"
+                                >
+                                  {fmtNumber.format(qty)}
+                                </EditableCellButton>
+                              )}
+                            </Td>
+                            <Td className="font-medium td-keep-together">
+                              <div className="flex flex-col items-end gap-0.5">
+                                <span>{rateOnly ? "—" : fmtCurrency.format(total)}</span>
+                                {!rateOnly && !state.current.showTotals && (
+                                  <span className="text-xs text-slate-500 whitespace-normal">
+                                    סה״כ עם מע״מ: {fmtCurrency.format(totalWithVat)}
+                                  </span>
+                                )}
+                              </div>
+                            </Td>
+                            <Td className="td-keep-together">
+                              <button
+                                className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-sm font-medium text-red-600 hover:bg-red-100"
+                                onClick={() => onRemoveItem(it.id)}
+                                aria-label="מחק פריט"
+                                title="מחק"
+                              >
+                                מחיקה
+                              </button>
+                            </Td>
+                          </tr>
+                          {subAddons.map((a) => {
+                            const price = parseLooseNumber(a.price);
+                            const subTotal = price * qty;
+                            return (
+                              <tr key={`${it.id}-${a.id}`} className="border-b bg-sky-50/40">
+                                <Td>{null}</Td>
+                                <Td className="td-wrap-col">
+                                  <span className="inline-block rounded-md border border-sky-200 bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">
+                                    {SUB_ADDON_PROFILE_LABEL}
+                                  </span>
+                                </Td>
+                                <Td className="td-nowrap-col">{null}</Td>
+                                <Td className="td-wrap-col">{null}</Td>
+                                <Td className="td-details-col">{a.name}</Td>
+                                <Td className="td-keep-together">{fmtCurrency.format(price)}</Td>
+                                <Td className="td-keep-together">{fmtNumber.format(qty)}</Td>
+                                <Td className="font-medium td-keep-together">
+                                  <div className="flex flex-col items-end gap-0.5">
+                                    <span>{fmtCurrency.format(subTotal)}</span>
+                                    {!state.current.showTotals && (
+                                      <span className="text-xs text-slate-500 whitespace-normal">
+                                        סה״כ עם מע״מ: {fmtCurrency.format(subTotal * (1 + taxDecimal))}
+                                      </span>
+                                    )}
+                                  </div>
+                                </Td>
+                                <Td>
+                                  <button
+                                    type="button"
+                                    className="px-2 py-1 rounded-lg border border-red-200 text-red-600 text-xs hover:bg-red-50"
+                                    onClick={() =>
+                                      onUpdateItem(
+                                        it.id,
+                                        withSubtotal({ ...it, addons: it.addons.filter((x) => x.id !== a.id) })
+                                      )
+                                    }
+                                    aria-label={`הסר תוספת ${a.name}`}
+                                    title="הסר תוספת"
+                                  >
+                                    הסר
+                                  </button>
+                                </Td>
+                              </tr>
+                            );
+                          })}
+                          {marketVisible && (
+                            <tr data-drag-row="item" data-item-id={it.id} className="border-b">
+                              <td colSpan={9} className="px-1 pt-0 pb-2">
+                                <MarketLinePanel
+                                  line={it}
+                                  index={idx}
+                                  comparison={marketComparisons[idx]}
+                                  build={marketBuilds.get(it.id)!}
+                                  running={market.running.has(it.id)}
+                                  discountPercent={priced.discountRate * 100}
+                                  onRefresh={() => void market.refreshLine(it.id)}
+                                  onInputs={(inputs) => onMarketInputs?.(it.id, inputs)}
+                                />
+                              </td>
+                            </tr>
+                          )}
+                          </React.Fragment>
+                        );
+                      })
+                    )}
+                    {state.current.freeFormAdditions.map((add, addIdx) => {
+                      const price = parseLooseNumber(add.price);
+                      const qty = Math.max(0, parseLooseNumber(add.qty));
+                      const total = price * qty;
+                      const totalWithVat = total * (1 + taxDecimal);
+                      const isEditing = (f: "name" | "price" | "qty") =>
+                        editingFreeFormCell?.id === add.id && editingFreeFormCell?.field === f;
+                      const startEdit = (field: "name" | "price" | "qty") => {
+                        setEditingFreeFormCell({ id: add.id, field });
+                        setEditingFreeFormValue(add[field] || "");
+                      };
+                      const commitFreeForm = (field: "name" | "price" | "qty") => {
+                        if (!editingFreeFormCell || editingFreeFormCell.id !== add.id || editingFreeFormCell.field !== field) return;
+                        onUpdateFreeFormAddition(add.id, { ...add, [field]: editingFreeFormValue });
+                        setEditingFreeFormCell(null);
+                      };
+                      return (
+                        <tr
+                          key={add.id}
+                          data-drag-row="freeform"
+                          data-freeform-id={add.id}
+                          className={`border-b bg-amber-50/40 ${dragState?.type === "freeform" && dragState?.id === add.id ? "opacity-50" : ""}`}
+                        >
+                          <Td>
+                            <div
+                              className="flex items-center gap-2 cursor-grab active:cursor-grabbing select-none"
+                              title="גרור לסידור מחדש (בין התוספות)"
+                              onPointerDown={(e) => {
+                                if (e.button !== 0) return;
+                                setDragState({ type: "freeform", id: add.id, label: add.name || `תוספת ${addIdx + 1}` });
+                                setDragPreviewPos({ x: e.clientX, y: e.clientY });
+                              }}
+                            >
+                              <span className="text-slate-400 hover:text-slate-600">⋮⋮</span>
+                              <span>{state.current.items.length + addIdx + 1}</span>
+                            </div>
+                          </Td>
+                          <Td className="td-wrap-col">
+                            <span className="inline-block rounded-md border border-amber-200 bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                              {ADDITION_PROFILE_LABEL}
+                            </span>
+                          </Td>
+                          <Td className="td-nowrap-col">{null}</Td>
+                          <Td className="td-wrap-col">{null}</Td>
+                          <Td className="td-details-col">
+                            {isEditing("name") ? (
+                              <EditableCellInput
+                                value={editingFreeFormValue}
+                                onChange={setEditingFreeFormValue}
+                                onCommit={() => commitFreeForm("name")}
+                                onCancel={() => setEditingFreeFormCell(null)}
+                              />
+                            ) : (
+                              <EditableCellButton onClick={() => startEdit("name")} title="לחץ לעריכה">
+                                {add.name}
+                              </EditableCellButton>
+                            )}
+                          </Td>
+                          <Td className="td-keep-together">
+                            {isEditing("price") ? (
+                              <EditableCellInput
+                                value={editingFreeFormValue}
+                                onChange={setEditingFreeFormValue}
+                                onCommit={() => commitFreeForm("price")}
+                                onCancel={() => setEditingFreeFormCell(null)}
+                                inputMode="numeric"
+                              />
+                            ) : (
+                              <EditableCellButton onClick={() => startEdit("price")} title="לחץ לעריכה">
+                                {fmtCurrency.format(price)}
+                              </EditableCellButton>
+                            )}
+                          </Td>
+                          <Td className="td-keep-together">
+                            {isEditing("qty") ? (
+                              <EditableCellInput
+                                value={editingFreeFormValue}
+                                onChange={setEditingFreeFormValue}
+                                onCommit={() => commitFreeForm("qty")}
+                                onCancel={() => setEditingFreeFormCell(null)}
+                                inputMode="numeric"
+                              />
+                            ) : (
+                              <EditableCellButton onClick={() => startEdit("qty")} title="לחץ לעריכה">
+                                {fmtNumber.format(qty)}
+                              </EditableCellButton>
+                            )}
+                          </Td>
+                          <Td className="font-medium td-keep-together">
+                            <div className="flex flex-col items-end gap-0.5">
+                              <span>{fmtCurrency.format(total)}</span>
+                              {!state.current.showTotals && (
+                                <span className="text-xs text-slate-500 whitespace-normal">
+                                  סה״כ עם מע״מ: {fmtCurrency.format(totalWithVat)}
+                                </span>
+                              )}
+                            </div>
+                          </Td>
+                          <Td className="td-keep-together">
+                            <button
+                              className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-sm font-medium text-red-600 hover:bg-red-100"
+                              onClick={() => onRemoveFreeFormAddition(add.id)}
+                              aria-label="מחק תוספת"
+                              title="מחק"
+                            >
+                              מחיקה
+                            </button>
+                          </Td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              )}
+              <div className="mt-3 flex justify-end gap-2 flex-wrap">
+                <button
+                  type="button"
+                  className="px-4 py-2 rounded-lg bg-sky-500 text-white hover:opacity-95 inline-flex items-center gap-2 text-sm font-medium"
+                  onClick={() => {
+                    setAddItemModalEditingId(null);
+                    setShowAddItemModal(true);
+                  }}
+                  aria-label="הוסף פריט"
+                >
+                  <span className="text-lg leading-none">+</span>
+                  הוסף פריט
+                </button>
+                <button
+                  type="button"
+                  className="px-4 py-2 rounded-lg bg-amber-500 text-white hover:opacity-95 inline-flex items-center gap-2 text-sm font-medium"
+                  onClick={() => setShowFreeFormInput(true)}
+                  title="הוסף תוספת חופשית"
+                  aria-label="הוסף תוספת"
+                >
+                  <span className="text-lg leading-none">+</span>
+                  הוסף תוספת
+                </button>
+              </div>
+            </section>
+
+            </>
+          )}
+          {section === "terms" && (
+            <section className="card p-4 w-full">
+              <h2 className="text-xl font-semibold mb-3">תנאים והערות למסמך</h2>
+              {/* Footer notes - moved above date */}
+              <div className="grid gap-3">
+                <div className="grid sm:grid-cols-3 gap-3">
+                  <LabeledInput label="תוקף ההצעה" value={state.current.validityText} onChange={(v) => updateCurrent("validityText", v)} placeholder="למשל 14 יום" />
+                  <LabeledInput label="תנאי תשלום" value={state.current.paymentTerms} onChange={(v) => updateCurrent("paymentTerms", v)} />
+                  <LabeledInput label="התקנה" value={state.current.installationTerms} onChange={(v) => updateCurrent("installationTerms", v)} />
+                </div>
+                <LabeledInput
+                  label="הערות למסמך (יופיעו ב-PDF)"
+                  value={state.current.notes}
+                  onChange={(v) => updateCurrent("notes", v)}
+                  multiline
+                  rows={4}
+                />
+              </div>
+            </section>
+          )}
+          {section === "series" && (
+            <>
+            <SeriesAppendixControls
+              items={state.current.items}
+              profiles={state.profiles}
+              manufacturers={state.manufacturers}
+              settings={normalizeSeriesAppendix(state.current.seriesAppendix ?? defaultSeriesAppendix())}
+              onChangeSettings={(next) => updateCurrent("seriesAppendix", next)}
+              onMapItemSeries={(itemId, seriesKeys) => {
+                const item = state.current.items.find((line) => line.id === itemId);
+                if (!item) return;
+                const next = { ...item };
+                if (seriesKeys === undefined) delete next.seriesRefs;
+                else next.seriesRefs = seriesKeys;
+                onUpdateItem(itemId, withSubtotal(next));
+              }}
+            />
+            </>
+          )}
         </div>
-      </section>
+
+        {/* Totals panel — stays beside the document while editing */}
+        <aside className="grid gap-3 lg:sticky lg:top-20 min-w-0">
+          <section className="card p-4 w-full">
+            <h2 className="text-lg font-semibold mb-3">סיכום</h2>
+            {/* Totals row + toggle — compact layout; money stays LTR so ₪ fits inside each card */}
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-col items-stretch gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="text-sm" htmlFor="discount-mode">הנחה:</label>
+                    <select
+                      id="discount-mode"
+                      className="rounded-md bg-white border border-slate-300 px-2 py-1.5 text-sm"
+                      value={state.current.discountMode}
+                      onChange={(e) => {
+                        const mode = e.target.value as DiscountMode;
+                        // Switching mode keeps the discount already given.
+                        if (priced.discount > 0 && mode !== "percent") {
+                          updateCurrent("discountFinalText", String(mode === "final_gross" ? priced.grand : priced.net));
+                        }
+                        updateCurrent("discountMode", mode);
+                      }}
+                    >
+                      <option value="percent">באחוזים (%)</option>
+                      <option value="final_net">מחיר סופי לפני מע״מ</option>
+                      <option value="final_gross">מחיר סופי כולל מע״מ</option>
+                    </select>
+                    {state.current.discountMode === "percent" ? (
+                      <>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          aria-label="אחוז הנחה לפני מע״מ"
+                          className="w-20 rounded-md bg-white border border-slate-300 px-2 py-1.5"
+                          value={state.current.discountPercentText}
+                          onChange={(e) => updateCurrent("discountPercentText", e.target.value)}
+                        />
+                        <span className="text-sm">% לפני מע״מ</span>
+                      </>
+                    ) : (
+                      <>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          aria-label={state.current.discountMode === "final_gross" ? "מחיר סופי כולל מע״מ" : "מחיר סופי לפני מע״מ"}
+                          className="w-28 rounded-md bg-white border border-slate-300 px-2 py-1.5"
+                          value={state.current.discountFinalText}
+                          onChange={(e) => updateCurrent("discountFinalText", e.target.value)}
+                        />
+                        <span className="text-sm">₪</span>
+                        {priced.discount > 0 ? (
+                          <span className="text-xs text-slate-600" dir="rtl">
+                            הנחה {fmtCurrency.format(priced.discount)} ({fmtNumber.format(priced.discountRate * 100)}%)
+                          </span>
+                        ) : (
+                          parseMoneyInput(state.current.discountFinalText) > 0 && (
+                            <span className="text-xs text-amber-700">המחיר שהוזן אינו נמוך מהמחיר ללא הנחה — לא תחושב הנחה</span>
+                          )
+                        )}
+                      </>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label className="text-sm">מע״מ (% או עשרוני):</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      className="w-28 rounded-md bg-white border border-slate-300 px-2 py-1.5"
+                      value={state.current.taxPercentText}
+                      onChange={(e) => updateCurrent("taxPercentText", e.target.value)}
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 text-sm cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="w-4 h-4"
+                      checked={state.current.showTotals}
+                      onChange={(e) => updateCurrent("showTotals", e.target.checked)}
+                    />
+                    <span>חשב והצג סיכום כללי (מחיר, מע״מ, סה״כ)</span>
+                  </label>
+                </div>
+                {state.current.showTotals && (
+                  <div
+                    className="grid gap-1.5 text-sm"
+                  >
+                    <Stat row label="מחיר" amount={totalSubTotal} />
+                    {priced.discount > 0 && <Stat row label="הנחה" amount={priced.discount} />}
+                    <Stat row label="מע״מ" amount={taxValue} />
+                    <Stat row label="סה״כ לתשלום" amount={grandTotal} highlight />
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        </aside>
+      </div>
 
       {/* Remap profiles for the whole quotation */}
       {showRemapProfilesModal && onRemapQuoteProfiles && (
@@ -937,6 +1973,28 @@ const QuotePage: React.FC<QuotePageProps> = ({
                 <p className="text-xs text-slate-500">
                   מחיר ידני ליחידה (אם הוגדר) יוסר כדי שהמחיר החדש למ״ר ייכנס לחישוב.
                 </p>
+
+                <label
+                  className={`flex items-start gap-2 rounded-lg border p-3 ${
+                    canRemapAsCopy ? "border-sky-200 bg-sky-50 cursor-pointer" : "border-slate-200 bg-slate-50 opacity-70"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4"
+                    checked={remapAsCopy && canRemapAsCopy}
+                    disabled={!canRemapAsCopy}
+                    onChange={(e) => setRemapAsCopy(e.target.checked)}
+                  />
+                  <span className="text-sm text-slate-800">
+                    שכפל את ההצעה — שמור את ההצעה הנוכחית כמו שהיא וצור הצעה חדשה לאותו לקוח עם הפרופילים החדשים
+                    <span className="block text-xs text-slate-500 mt-0.5">
+                      {canRemapAsCopy
+                        ? "שתי ההצעות יופיעו בלשונית לקוחות, כך שאפשר להשוות ביניהן."
+                        : "יש להזין שם לקוח כדי לשכפל את ההצעה."}
+                    </span>
+                  </span>
+                </label>
               </div>
             )}
 
@@ -957,7 +2015,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                   !Object.values(remapDraft).some((id) => Boolean(id))
                 }
               >
-                החלף ועדכן מחירים
+                {remapAsCopy && canRemapAsCopy ? "צור הצעה חדשה עם הפרופילים" : "החלף ועדכן מחירים"}
               </button>
             </div>
           </div>
@@ -1024,15 +2082,15 @@ const QuotePage: React.FC<QuotePageProps> = ({
       {/* Add Item modal — מחשבון פריט popup (add-profile step shown inside when chosen) */}
       {showAddItemModal && (
         <div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 overflow-y-auto"
+          className="fixed inset-0 bg-slate-900/40 flex justify-start z-50"
           onClick={closeAddItemModal}
         >
           <div
             ref={(el) => el && setAddItemModalContentEl(el)}
-            className="bg-white rounded-xl shadow-xl max-w-2xl w-full my-8 max-h-[90vh] overflow-y-auto"
+            className="side-panel bg-white shadow-2xl w-full max-w-2xl h-full overflow-y-auto overflow-x-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-4 border-b flex items-center justify-between sticky top-0 bg-white rounded-t-xl">
+            <div className="p-4 border-b flex items-center justify-between sticky top-0 z-10 bg-white">
               <h2 className="text-xl font-semibold">
                 {showAddProfileModal
                   ? profileModalEditId
@@ -1048,10 +2106,10 @@ const QuotePage: React.FC<QuotePageProps> = ({
                     type="button"
                     className="px-3 py-1.5 rounded-xl bg-sky-100 border border-sky-300 text-sky-800 hover:bg-sky-200 text-sm inline-flex items-center gap-1.5"
                     onClick={openProfilesSettings}
-                    title="הגדרות פרופילים ותוספות"
+                    title="ניהול פרופילים, תוספות וחברות בקטלוג"
                   >
                     <Settings className="w-4 h-4 shrink-0" aria-hidden />
-                    הגדרות
+                    קטלוג
                   </button>
                 )}
                 <button
@@ -1116,6 +2174,45 @@ const QuotePage: React.FC<QuotePageProps> = ({
                 </>
               ) : (
                 <>
+              <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="text-sm font-medium text-slate-800">סוג הפריט</div>
+                  <span className="text-xs text-slate-500">פריט עם שרטוט יופיע גם ב&quot;מוצרים בהצעה&quot; וב-PDF</span>
+                </div>
+                <WindowTypeSelector
+                  value={itemEditor.configuration?.openingType ?? null}
+                  onChange={chooseEditorOpeningType}
+                />
+                {itemEditor.configuration && (() => {
+                  const cfg = withSyncedConfiguration(itemEditor).configuration!;
+                  const spec = buildDiagram(cfg, { width: 260, height: 190, customPlaceholder: "שרטוט מצורף", showDivisionDims: cfg.openingType !== "custom" });
+                  return (
+                    <div className="grid sm:grid-cols-[240px_1fr] gap-3 items-start">
+                      <div className="rounded border border-slate-200 bg-white">
+                        <DiagramSvg spec={spec} className="w-full h-auto" title={cfg.reference || "שרטוט"} />
+                        <p className="text-center text-[11px] text-slate-500 pb-1">מבט חזית מחוץ למבנה</p>
+                      </div>
+                      <div className="grid gap-2 text-sm">
+                        <div>
+                          <bdi className="font-semibold">{cfg.reference}</bdi> · {rfqDict("he").openingType[cfg.openingType]}
+                        </div>
+                        <p className="text-xs text-slate-600">
+                          הרוחב, הגובה, הכמות והמיקום שמוזנים למטה מתעדכנים בשרטוט. לכנפיים, כיווני פתיחה, זכוכית ותריס — עריכת שרטוט מפורט.
+                        </p>
+                        <div>
+                          <button
+                            type="button"
+                            className="px-3 py-1.5 rounded-lg bg-sky-600 text-white text-sm hover:opacity-95"
+                            onClick={() => setCalcDrawingOpen(true)}
+                          >
+                            עריכת שרטוט מפורט
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <LabeledInput
                   label={dimensionUnit === "mm" ? "רוחב (מ״מ)" : "רוחב (ס״מ)"}
@@ -1265,6 +2362,82 @@ const QuotePage: React.FC<QuotePageProps> = ({
                     );
                   })}
                 </div>
+                <div className="mt-3 rounded-lg border border-sky-200 bg-sky-50/60 p-3 space-y-2">
+                  <div className="text-sm font-medium text-slate-800">תוספת לפריט זה</div>
+                  <p className="text-xs text-slate-600">
+                    לא נשמרת בהגדרות. תופיע בהצעה כשורה מתחת לפריט, באותה כמות כמו הפריט.
+                  </p>
+                  {itemEditor.addons
+                    .filter((a) => a.custom)
+                    .map((a) => (
+                      <div key={a.id} className="flex items-center gap-2">
+                        <span className="text-sky-700 text-sm shrink-0" aria-hidden>↳</span>
+                        <input
+                          className="flex-1 min-w-0 rounded-md bg-white border border-slate-300 px-2 py-1 text-sm"
+                          type="text"
+                          aria-label="שם התוספת"
+                          value={a.name}
+                          onChange={(e) => updateCustomAddonInEditor(a.id, { name: e.target.value })}
+                        />
+                        <input
+                          className="w-24 rounded-md bg-white border border-slate-300 px-2 py-1 text-sm"
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="₪ ליח׳"
+                          aria-label="מחיר ליחידה"
+                          value={a.price}
+                          onChange={(e) => updateCustomAddonInEditor(a.id, { price: e.target.value })}
+                        />
+                        <button
+                          type="button"
+                          className="shrink-0 px-2 py-1 rounded-md border border-red-200 text-red-600 text-xs hover:bg-red-50"
+                          onClick={() => removeCustomAddonFromEditor(a.id)}
+                          aria-label={`הסר תוספת ${a.name}`}
+                        >
+                          הסר
+                        </button>
+                      </div>
+                    ))}
+                  <div className="flex items-center gap-2">
+                    <input
+                      className="flex-1 min-w-0 rounded-md bg-white border border-slate-300 px-2 py-1 text-sm"
+                      type="text"
+                      placeholder="שם התוספת, למשל רשת נגד יתושים"
+                      aria-label="שם תוספת חדשה"
+                      value={customAddonDraft.name}
+                      onChange={(e) => setCustomAddonDraft((d) => ({ ...d, name: e.target.value }))}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          addCustomAddonToEditor();
+                        }
+                      }}
+                    />
+                    <input
+                      className="w-24 rounded-md bg-white border border-slate-300 px-2 py-1 text-sm"
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="₪ ליח׳"
+                      aria-label="מחיר תוספת חדשה ליחידה"
+                      value={customAddonDraft.price}
+                      onChange={(e) => setCustomAddonDraft((d) => ({ ...d, price: e.target.value }))}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          addCustomAddonToEditor();
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="shrink-0 px-3 py-1 rounded-md bg-sky-500 text-white text-sm hover:opacity-95 disabled:opacity-50"
+                      disabled={!customAddonDraft.name.trim()}
+                      onClick={addCustomAddonToEditor}
+                    >
+                      הוסף תוספת
+                    </button>
+                  </div>
+                </div>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 text-sm">
                 <Stat label="שטח (מ״ר)" value={fmtNumber.format(liveArea)} />
@@ -1277,13 +2450,20 @@ const QuotePage: React.FC<QuotePageProps> = ({
                 <button
                   className="px-4 py-2 rounded-lg bg-sky-500 text-white hover:opacity-95"
                   onClick={() => {
+                    const pendingName = customAddonDraft.name.trim();
+                    const draft: LineItem = pendingName
+                      ? {
+                          ...itemEditor,
+                          addons: [
+                            ...itemEditor.addons,
+                            { id: uuid(), name: pendingName, price: customAddonDraft.price.trim() || "0", checked: true, custom: true },
+                          ],
+                        }
+                      : itemEditor;
                     if (addItemModalEditingId) {
-                      onUpdateItem(
-                        addItemModalEditingId,
-                        buildLineItemFromItemEditor(itemEditor, addItemModalEditingId)
-                      );
+                      onUpdateItem(addItemModalEditingId, buildLineItemFromItemEditor(draft, addItemModalEditingId));
                     } else {
-                      onAddItem();
+                      onAddItem(draft);
                     }
                     closeAddItemModal();
                   }}
@@ -1426,19 +2606,33 @@ const QuotePage: React.FC<QuotePageProps> = ({
           }}
         />
       )}
-      {windowPickerOpen && (
-        <WindowPicker
-          quoteItems={state.current.items}
-          requests={state.supplierRequests}
-          profiles={state.profiles}
-          addons={state.addons}
-          onClose={() => setWindowPickerOpen(false)}
-          onAdd={(items) => {
-            if (onAddConfiguredLines) onAddConfiguredLines(items);
-            else updateCurrent("items", [...state.current.items, ...items]);
-            setWindowPickerOpen(false);
-          }}
-        />
+      {showAddItemModal && calcDrawingOpen && itemEditor.configuration && (
+        <div className="fixed inset-0 z-[60] bg-white overflow-auto p-4" dir="rtl">
+          <RfqItemEditor
+            initial={withSyncedConfiguration(itemEditor).configuration!}
+            isNew={false}
+            lang="he"
+            otherReferences={otherWindowReferences()}
+            profile={undefined}
+            askedKeys={[]}
+            confirm={async (message) => window.confirm(message)}
+            saveLabel="חזרה למחשבון"
+            onCancel={() => setCalcDrawingOpen(false)}
+            onSave={(configuration) => {
+              setItemEditor({
+                ...itemEditor,
+                configuration: cloneConfiguration(configuration),
+                widthCm: configuration.widthCm != null ? String(configuration.widthCm) : itemEditor.widthCm,
+                heightCm: configuration.heightCm != null ? String(configuration.heightCm) : itemEditor.heightCm,
+                qty: String(configuration.quantity || itemEditor.qty),
+                location: configuration.location,
+                customerDescription: configuration.customDescription || itemEditor.customerDescription,
+                configurationNeedsReview: configuration.openingType === "custom" && Boolean(configuration.referenceImage),
+              });
+              setCalcDrawingOpen(false);
+            }}
+          />
+        </div>
       )}
       {drawingEditId && state.current.items.some((item) => item.id === drawingEditId && item.configuration) && (
         <div className="fixed inset-0 z-50 bg-white overflow-auto p-4" dir="rtl">
@@ -1473,739 +2667,10 @@ const QuotePage: React.FC<QuotePageProps> = ({
         </div>
       )}
 
-      {/* Items Table + totals + save/export */}
-      <section className="card p-4 w-full">
-        <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-xl font-semibold">
-              {state.current.documentType === "payment_request" ? "פריטי החשבון" : "פריטי ההצעה"}
-            </h2>
-            <input
-              ref={windowFileRef}
-              type="file"
-              accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-              className="hidden"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
-                if (!file) return;
-                void (async () => {
-                  const result = importWindowsFromFile({
-                    fileName: file.name,
-                    bytes: new Uint8Array(await file.arrayBuffer()),
-                    profiles: state.profiles,
-                    addons: state.addons,
-                    existingReferences: state.current.items.flatMap((item) => (item.configuration?.reference ? [item.configuration.reference] : [])),
-                    dimensionUnit,
-                  });
-                  if (result.lines.length) {
-                    setWindowImportPreview({ result, mode: "append" });
-                    setWindowImportReview(null);
-                  } else if (result.needsReview) {
-                    setWindowImportReview({ file, unit: result.unit ?? dimensionUnit });
-                  } else {
-                    setWindowImportReview(null);
-                  }
-                  const tone = result.lines.length === 0 ? "error" : result.skipped.length || result.message.includes("בלי פרופיל") ? "warn" : "ok";
-                  setWindowImportNote({ text: result.message, tone });
-                })();
-              }}
-            />
-            <button
-              type="button"
-              className="px-3 py-1.5 rounded-lg border border-sky-300 bg-sky-50 text-sky-800 text-sm hover:bg-sky-100"
-              onClick={() => windowFileRef.current?.click()}
-            >
-              ייבוא חלונות מ-Excel / CSV
-            </button>
-          </div>
-          <div className="flex items-center gap-3 flex-wrap">
-            <span className="text-sm text-slate-600 hidden sm:inline">
-              הטבלה נגללת אופקית במסכים קטנים
-            </span>
-            {onRemapQuoteProfiles && state.current.items.length > 0 && (
-              <button
-                type="button"
-                className="px-4 py-2 rounded-lg bg-white border border-slate-300 text-slate-800 text-sm hover:bg-slate-50"
-                onClick={openRemapProfilesModal}
-                title="החלף פרופיל לכל הפריטים בהצעה ובדוק איך המחיר משתנה"
-              >
-                החלף פרופיל בהצעה
-              </button>
-            )}
-            {state.current.items.length > 0 && (
-              <button
-                type="button"
-                className="px-4 py-2 rounded-lg bg-white border border-slate-400 text-slate-800 text-sm hover:bg-slate-50 inline-flex items-center gap-1.5"
-                onClick={() => {
-                  setMarketVisible(true);
-                  void market.runAll();
-                }}
-                title="השוואת מחירי המכירה שלנו למחירי שוק עדכניים בישראל — פנימי, לא משנה את ההצעה"
-              >
-                <Search className="w-4 h-4" aria-hidden />
-                בדיקת מחירי שוק
-                {market.running.size > 0 && <span className="text-xs text-slate-500">({market.running.size} בבדיקה…)</span>}
-              </button>
-            )}
-            <button type="button" className="px-4 py-2 rounded-lg bg-sky-600 text-white text-sm" onClick={() => setWindowPickerOpen(true)}>
-              בחר או הגדר חלון / דלת
-            </button>
-          </div>
-        </div>
-        <WindowImportNote
-          profileNames={state.profiles.map((profile) => profile.name)}
-          addonNames={state.addons.map((addon) => addon.name)}
-          customerName={state.current.customerName}
-        />
-        {usedManufacturers.length > 0 && (
-          <div className="flex flex-wrap items-center gap-4 mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-            <span className="text-sm text-slate-600">
-              {usedManufacturers.length > 1 ? "מערכות אלומיניום בהצעה:" : "מערכת אלומיניום בהצעה:"}
-            </span>
-            {usedManufacturers.map((m) => (
-              <ManufacturerBadge key={m.id} manufacturer={m} className="h-7" />
-            ))}
-          </div>
-        )}
-        {windowImportNote && (
-          <p
-            className={`text-sm mb-3 ${windowImportNote.tone === "error" ? "text-rose-700" : windowImportNote.tone === "warn" ? "text-amber-800" : "text-emerald-800"}`}
-            role="status"
-          >
-            {windowImportNote.text}
-          </p>
-        )}
-        {marketVisible && state.current.items.length > 0 && (
-          <MarketSummaryCard
-            summary={marketSummary}
-            banner={market.banner}
-            runningCount={market.running.size}
-            hasFixture={state.current.items.some((it) => it.marketCheck?.source === "fixture")}
-            hasCache={state.current.items.some((it) => it.marketCheck?.source === "cache")}
-            onHide={() => setMarketVisible(false)}
-          />
-        )}
-        <div className="table-scroll" ref={itemsColumns.containerRef}>
-          <table
-            className="table-inner-min table-quote-items w-full text-sm"
-            style={{ minWidth: itemsColumns.totalWidth }}
-          >
-            <colgroup>
-              {ITEMS_COL_ORDER.map((k) => (
-                <col key={k} style={{ width: itemsColumns.widths[k] }} />
-              ))}
-            </colgroup>
-            <thead>
-              <tr className="border-b bg-slate-50">
-                <Th>מס׳</Th>
-                <Th className="td-wrap-col">פרופיל</Th>
-                <Th className="td-nowrap-col">{dimensionUnit === "mm" ? "מידות (מ״מ)" : "מידות (ס״מ)"}</Th>
-                <Th className="td-wrap-col">מיקום</Th>
-                <Th className="td-details-col">פרטים</Th>
-                <Th>מחיר ליח׳</Th>
-                <Th>כמות</Th>
-                <Th>סה״כ</Th>
-                <Th>פעולות</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {state.current.items.length === 0 && state.current.freeFormAdditions.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={9}
-                    className="text-center py-6 text-slate-500"
-                  >
-                    אין פריטים עדיין
-                  </td>
-                </tr>
-              ) : (
-                state.current.items.map((it, idx) => {
-                  const w = parseLooseNumber(it.widthCm);
-                  const h = parseLooseNumber(it.heightCm);
-                  const addonsSum = it.addons.reduce(
-                    (s, a) => s + (a.checked ? parseLooseNumber(a.price) : 0),
-                    0
-                  );
-                  const rateOnly = isOpenAreaRate(it);
-                  const perItem = rateOnly ? parseLooseNumber(it.unitPrice) : lineUnitPrice(it);
-                  const qty = Math.max(0, parseLooseNumber(it.qty));
-                  const total = lineTotal(it);
-                  const totalWithVat = total * (1 + taxDecimal);
-
-                  const addonsText = it.addons
-                    .filter((a) => a.checked)
-                    .map((a) =>
-                      `${a.name} (${fmtCurrency.format(
-                        parseLooseNumber(a.price)
-                      )})`
-                    )
-                    .join(" • ");
-
-                  return (
-                    <React.Fragment key={it.id}>
-                    <tr
-                      data-drag-row="item"
-                      data-item-id={it.id}
-                      className={`border-b ${dragState?.type === "item" && dragState?.id === it.id ? "opacity-50" : ""}`}
-                    >
-                      <Td>
-                        <div
-                          className="flex items-center gap-2 cursor-grab active:cursor-grabbing select-none"
-                          title="גרור לסידור מחדש"
-                            onPointerDown={(e) => {
-                              if (e.button !== 0) return;
-                              setDragState({ type: "item", id: it.id, label: it.profileName || `פריט ${idx + 1}` });
-                              setDragPreviewPos({ x: e.clientX, y: e.clientY });
-                            }}
-                        >
-                          <span className="text-slate-400 hover:text-slate-600">⋮⋮</span>
-                          <span>{idx + 1}</span>
-                        </div>
-                      </Td>
-                      <Td className="td-wrap-col">
-                        <div className="flex items-start justify-end gap-1 w-full min-w-0">
-                          <Select
-                            value={state.profiles.some((p) => p.id === it.profileId) ? it.profileId : undefined}
-                            onValueChange={(id) => {
-                              const profile = state.profiles.find((p) => p.id === id);
-                              if (!profile) return;
-                              onUpdateItem(it.id, applyProfileToLineItem(it, profile));
-                            }}
-                          >
-                            <SelectTrigger
-                              className="h-auto min-h-8 flex-1 min-w-0 border-0 bg-transparent px-1 py-0.5 shadow-none whitespace-normal hover:bg-slate-100 [&>span]:line-clamp-none [&>span]:whitespace-normal"
-                              aria-label={`פרופיל שורה ${idx + 1}`}
-                              title="בחר פרופיל"
-                            >
-                              <SelectValue placeholder={it.profileName || "בחר פרופיל"} />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <ProfileOptions profiles={state.profiles} manufacturers={state.manufacturers} />
-                            </SelectContent>
-                          </Select>
-                          <button
-                            type="button"
-                            className="shrink-0 mt-0.5 p-1 rounded-md text-sky-700 hover:bg-sky-100 border border-transparent hover:border-sky-200"
-                            title="עריכת פריט"
-                            aria-label="עריכת פריט"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openExistingLineInAddItemModal(it.id);
-                            }}
-                          >
-                            <Pencil className="w-4 h-4" aria-hidden />
-                          </button>
-                        </div>
-                        {usedManufacturers.length > 0 && (
-                          <div className="px-1 mt-0.5">
-                            <ManufacturerBadge
-                              manufacturer={lineManufacturer(it, state.profiles, state.manufacturers)}
-                              className="h-4"
-                            />
-                          </div>
-                        )}
-                      </Td>
-                      <Td className="td-nowrap-col">
-                        {editingCell?.itemId === it.id && editingCell?.field === "dims" ? (
-                          <EditableCellInput
-                            value={editingValue}
-                            onChange={setEditingValue}
-                            onCommit={() => {
-                              const parts = editingValue.split(/[×xX]/).map((s) => parseLooseNumber(s.trim()));
-                              const displayW = parts[0] ?? cmToDisplay(w, dimensionUnit);
-                              const displayH = parts[1] ?? cmToDisplay(h, dimensionUnit);
-                              const nw = displayToCm(displayW, dimensionUnit);
-                              const nh = displayToCm(displayH, dimensionUnit);
-                              const next = { ...it, widthCm: String(nw), heightCm: String(nh) };
-                              onUpdateItem(it.id, { ...next, subtotal: lineTotal(next) });
-                              setEditingCell(null);
-                              setEditingValue("");
-                            }}
-                            onCancel={() => { setEditingCell(null); setEditingValue(""); }}
-                          />
-                        ) : (
-                          <EditableCellButton
-                            onClick={() => {
-                              setEditingCell({ itemId: it.id, field: "dims" });
-                              const dw = cmToDisplay(w, dimensionUnit);
-                              const dh = cmToDisplay(h, dimensionUnit);
-                              setEditingValue(dimensionUnit === "mm" ? `${Math.round(dw)}×${Math.round(dh)}` : `${w}×${h}`);
-                            }}
-                            title={dimensionUnit === "mm" ? "לחץ לעריכה (רוחב×גובה במ״מ)" : "לחץ לעריכה (רוחב×גובה)"}
-                          >
-                            {rateOnly
-                              ? "—"
-                              : dimensionUnit === "mm"
-                              ? `${fmtNumber.format(Math.round(cmToDisplay(w, dimensionUnit)))}×${fmtNumber.format(Math.round(cmToDisplay(h, dimensionUnit)))}`
-                              : `${fmtNumber.format(w)}×${fmtNumber.format(h)}`}
-                          </EditableCellButton>
-                        )}
-                      </Td>
-                      <Td className="td-wrap-col">
-                        {editingCell?.itemId === it.id && editingCell?.field === "location" ? (
-                          <EditableCellInput
-                            value={editingValue}
-                            onChange={setEditingValue}
-                            onCommit={() => {
-                              onUpdateItem(it.id, { ...it, location: editingValue.trim() });
-                              setEditingCell(null);
-                              setEditingValue("");
-                            }}
-                            onCancel={() => { setEditingCell(null); setEditingValue(""); }}
-                          />
-                        ) : (
-                          <EditableCellButton
-                            onClick={() => { setEditingCell({ itemId: it.id, field: "location" }); setEditingValue(it.location || ""); }}
-                            title="לחץ לעריכה"
-                          >
-                            {it.location || ""}
-                          </EditableCellButton>
-                        )}
-                      </Td>
-                      <Td className="td-details-col">
-                        {editingCell?.itemId === it.id && editingCell?.field === "details" ? (
-                          <EditableCellInput
-                            value={editingValue}
-                            onChange={setEditingValue}
-                            onCommit={() => {
-                              onUpdateItem(it.id, { ...it, details: editingValue.trim() });
-                              setEditingCell(null);
-                              setEditingValue("");
-                            }}
-                            onCancel={() => { setEditingCell(null); setEditingValue(""); }}
-                          />
-                        ) : (
-                          <EditableCellButton
-                            onClick={() => { setEditingCell({ itemId: it.id, field: "details" }); setEditingValue(it.details || ""); }}
-                            title="לחץ לעריכה"
-                          >
-                            {it.configuration ? addonsText : [it.details, addonsText].filter(Boolean).join(" — ")}
-                          </EditableCellButton>
-                        )}
-                      </Td>
-                      <Td className="td-keep-together">
-                        {editingCell?.itemId === it.id && editingCell?.field === "unitPrice" ? (
-                          <EditableCellInput
-                            value={editingValue}
-                            onChange={setEditingValue}
-                            inputMode="numeric"
-                            onCommit={() => {
-                              if (!editingValue.trim()) { setEditingCell(null); setEditingValue(""); return; }
-                              const num = parseLooseNumber(editingValue);
-                              if (rateOnly) {
-                                onUpdateItem(it.id, { ...it, unitPrice: String(Math.max(0, num)), manualUnitPrice: "" });
-                              } else {
-                                const newManual = Math.max(0, num - addonsSum);
-                                const newSubtotal = num * qty;
-                                onUpdateItem(it.id, {
-                                  ...it,
-                                  manualUnitPrice: String(newManual),
-                                  subtotal: newSubtotal,
-                                });
-                              }
-                              setEditingCell(null);
-                              setEditingValue("");
-                            }}
-                            onCancel={() => { setEditingCell(null); setEditingValue(""); }}
-                          />
-                        ) : (
-                          <EditableCellButton
-                            onClick={() => {
-                              setEditingCell({ itemId: it.id, field: "unitPrice" });
-                              setEditingValue(perItem % 1 === 0 ? String(Math.round(perItem)) : String(perItem));
-                            }}
-                            title="לחץ לעריכת מחיר ליחידה"
-                          >
-                            {rateOnly ? `${fmtCurrency.format(perItem)} למ״ר` : fmtCurrency.format(perItem)}
-                          </EditableCellButton>
-                        )}
-                      </Td>
-                      <Td className="td-keep-together">
-                        {editingCell?.itemId === it.id && editingCell?.field === "qty" ? (
-                          <EditableCellInput
-                            value={editingValue}
-                            onChange={setEditingValue}
-                            inputMode="numeric"
-                            onCommit={() => {
-                              const nq = Math.max(0, parseLooseNumber(editingValue));
-                              const newSubtotal = perItem * nq;
-                              onUpdateItem(it.id, {
-                                ...it,
-                                qty: String(nq),
-                                subtotal: newSubtotal,
-                              });
-                              setEditingCell(null);
-                              setEditingValue("");
-                            }}
-                            onCancel={() => { setEditingCell(null); setEditingValue(""); }}
-                          />
-                        ) : (
-                          <EditableCellButton
-                            onClick={() => { setEditingCell({ itemId: it.id, field: "qty" }); setEditingValue(it.qty || ""); }}
-                            title="לחץ לעריכה"
-                          >
-                            {fmtNumber.format(qty)}
-                          </EditableCellButton>
-                        )}
-                      </Td>
-                      <Td className="font-medium td-keep-together">
-                        <div className="flex flex-col items-end gap-0.5">
-                          <span>{rateOnly ? "—" : fmtCurrency.format(total)}</span>
-                          {!rateOnly && !state.current.showTotals && (
-                            <span className="text-xs text-slate-500 whitespace-normal">
-                              סה״כ עם מע״מ: {fmtCurrency.format(totalWithVat)}
-                            </span>
-                          )}
-                        </div>
-                      </Td>
-                      <Td className="td-keep-together">
-                        <button
-                          className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-sm font-medium text-red-600 hover:bg-red-100"
-                          onClick={() => onRemoveItem(it.id)}
-                          aria-label="מחק פריט"
-                          title="מחק"
-                        >
-                          מחיקה
-                        </button>
-                      </Td>
-                    </tr>
-                    {marketVisible && (
-                      <tr data-drag-row="item" data-item-id={it.id} className="border-b">
-                        <td colSpan={9} className="px-1 pt-0 pb-2">
-                          <MarketLinePanel
-                            line={it}
-                            index={idx}
-                            comparison={marketComparisons[idx]}
-                            build={marketBuilds.get(it.id)!}
-                            running={market.running.has(it.id)}
-                            discountPercent={priced.discountRate * 100}
-                            onRefresh={() => void market.refreshLine(it.id)}
-                            onInputs={(inputs) => onMarketInputs?.(it.id, inputs)}
-                          />
-                        </td>
-                      </tr>
-                    )}
-                    </React.Fragment>
-                  );
-                })
-              )}
-              {state.current.freeFormAdditions.map((add, addIdx) => {
-                const price = parseLooseNumber(add.price);
-                const qty = Math.max(0, parseLooseNumber(add.qty));
-                const total = price * qty;
-                const totalWithVat = total * (1 + taxDecimal);
-                const isEditing = (f: "name" | "price" | "qty") =>
-                  editingFreeFormCell?.id === add.id && editingFreeFormCell?.field === f;
-                const startEdit = (field: "name" | "price" | "qty") => {
-                  setEditingFreeFormCell({ id: add.id, field });
-                  setEditingFreeFormValue(add[field] || "");
-                };
-                const commitFreeForm = (field: "name" | "price" | "qty") => {
-                  if (!editingFreeFormCell || editingFreeFormCell.id !== add.id || editingFreeFormCell.field !== field) return;
-                  onUpdateFreeFormAddition(add.id, { ...add, [field]: editingFreeFormValue });
-                  setEditingFreeFormCell(null);
-                };
-                return (
-                  <tr
-                    key={add.id}
-                    data-drag-row="freeform"
-                    data-freeform-id={add.id}
-                    className={`border-b bg-amber-50/40 ${dragState?.type === "freeform" && dragState?.id === add.id ? "opacity-50" : ""}`}
-                  >
-                    <Td>
-                      <div
-                        className="flex items-center gap-2 cursor-grab active:cursor-grabbing select-none"
-                        title="גרור לסידור מחדש (בין התוספות)"
-                        onPointerDown={(e) => {
-                          if (e.button !== 0) return;
-                          setDragState({ type: "freeform", id: add.id, label: add.name || `תוספת ${addIdx + 1}` });
-                          setDragPreviewPos({ x: e.clientX, y: e.clientY });
-                        }}
-                      >
-                        <span className="text-slate-400 hover:text-slate-600">⋮⋮</span>
-                        <span>{state.current.items.length + addIdx + 1}</span>
-                      </div>
-                    </Td>
-                    <Td className="td-wrap-col">
-                      <span className="inline-block rounded-md border border-amber-200 bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
-                        {ADDITION_PROFILE_LABEL}
-                      </span>
-                    </Td>
-                    <Td className="td-nowrap-col">{null}</Td>
-                    <Td className="td-wrap-col">{null}</Td>
-                    <Td className="td-details-col">
-                      {isEditing("name") ? (
-                        <EditableCellInput
-                          value={editingFreeFormValue}
-                          onChange={setEditingFreeFormValue}
-                          onCommit={() => commitFreeForm("name")}
-                          onCancel={() => setEditingFreeFormCell(null)}
-                        />
-                      ) : (
-                        <EditableCellButton onClick={() => startEdit("name")} title="לחץ לעריכה">
-                          {add.name}
-                        </EditableCellButton>
-                      )}
-                    </Td>
-                    <Td className="td-keep-together">
-                      {isEditing("price") ? (
-                        <EditableCellInput
-                          value={editingFreeFormValue}
-                          onChange={setEditingFreeFormValue}
-                          onCommit={() => commitFreeForm("price")}
-                          onCancel={() => setEditingFreeFormCell(null)}
-                          inputMode="numeric"
-                        />
-                      ) : (
-                        <EditableCellButton onClick={() => startEdit("price")} title="לחץ לעריכה">
-                          {fmtCurrency.format(price)}
-                        </EditableCellButton>
-                      )}
-                    </Td>
-                    <Td className="td-keep-together">
-                      {isEditing("qty") ? (
-                        <EditableCellInput
-                          value={editingFreeFormValue}
-                          onChange={setEditingFreeFormValue}
-                          onCommit={() => commitFreeForm("qty")}
-                          onCancel={() => setEditingFreeFormCell(null)}
-                          inputMode="numeric"
-                        />
-                      ) : (
-                        <EditableCellButton onClick={() => startEdit("qty")} title="לחץ לעריכה">
-                          {fmtNumber.format(qty)}
-                        </EditableCellButton>
-                      )}
-                    </Td>
-                    <Td className="font-medium td-keep-together">
-                      <div className="flex flex-col items-end gap-0.5">
-                        <span>{fmtCurrency.format(total)}</span>
-                        {!state.current.showTotals && (
-                          <span className="text-xs text-slate-500 whitespace-normal">
-                            סה״כ עם מע״מ: {fmtCurrency.format(totalWithVat)}
-                          </span>
-                        )}
-                      </div>
-                    </Td>
-                    <Td className="td-keep-together">
-                      <button
-                        className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-sm font-medium text-red-600 hover:bg-red-100"
-                        onClick={() => onRemoveFreeFormAddition(add.id)}
-                        aria-label="מחק תוספת"
-                        title="מחק"
-                      >
-                        מחיקה
-                      </button>
-                    </Td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <div className="mt-3 flex justify-end gap-2 flex-wrap">
-          <button
-            type="button"
-            className="px-4 py-2 rounded-lg bg-sky-500 text-white hover:opacity-95 inline-flex items-center gap-2 text-sm font-medium"
-            onClick={() => {
-              setAddItemModalEditingId(null);
-              setShowAddItemModal(true);
-            }}
-            aria-label="הוסף פריט"
-          >
-            <span className="text-lg leading-none">+</span>
-            הוסף פריט
-          </button>
-          <button
-            type="button"
-            className="px-4 py-2 rounded-lg bg-amber-500 text-white hover:opacity-95 inline-flex items-center gap-2 text-sm font-medium"
-            onClick={() => setShowFreeFormInput(true)}
-            title="הוסף תוספת חופשית"
-            aria-label="הוסף תוספת"
-          >
-            <span className="text-lg leading-none">+</span>
-            הוסף תוספת
-          </button>
-        </div>
-
-        {/* Totals row + toggle — compact layout; money stays LTR so ₪ fits inside each card */}
-        <div className="mt-4 flex flex-col gap-3">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2">
-                <label className="text-sm">הנחה % לפני מע״מ:</label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  className="w-20 rounded-md bg-white border border-slate-300 px-2 py-1.5"
-                  value={state.current.discountPercentText}
-                  onChange={(e) => updateCurrent("discountPercentText", e.target.value)}
-                />
-              </div>
-              <div className="flex items-center gap-2">
-                <label className="text-sm">מע״מ (% או עשרוני):</label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  className="w-28 rounded-md bg-white border border-slate-300 px-2 py-1.5"
-                  value={state.current.taxPercentText}
-                  onChange={(e) => updateCurrent("taxPercentText", e.target.value)}
-                />
-              </div>
-              <label className="flex items-center gap-2 text-sm cursor-pointer">
-                <input
-                  type="checkbox"
-                  className="w-4 h-4"
-                  checked={state.current.showTotals}
-                  onChange={(e) => updateCurrent("showTotals", e.target.checked)}
-                />
-                <span>חשב והצג סיכום כללי (מחיר, מע״מ, סה״כ)</span>
-              </label>
-            </div>
-            {state.current.showTotals && (
-              <div
-                className={`grid gap-3 text-sm shrink-0 ${
-                  priced.discount > 0 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"
-                }`}
-              >
-                <Stat label="מחיר" amount={totalSubTotal} />
-                {priced.discount > 0 && <Stat label="הנחה" amount={priced.discount} />}
-                <Stat label="מע״מ" amount={taxValue} />
-                <Stat label="סה״כ לתשלום" amount={grandTotal} highlight />
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Footer notes - moved above date */}
-        <div className="mt-4 grid gap-3">
-          <div className="grid sm:grid-cols-3 gap-3">
-            <LabeledInput label="תוקף ההצעה" value={state.current.validityText} onChange={(v) => updateCurrent("validityText", v)} placeholder="למשל 14 יום" />
-            <LabeledInput label="תנאי תשלום" value={state.current.paymentTerms} onChange={(v) => updateCurrent("paymentTerms", v)} />
-            <LabeledInput label="התקנה" value={state.current.installationTerms} onChange={(v) => updateCurrent("installationTerms", v)} />
-          </div>
-          <LabeledInput
-            label="הערות למסמך (יופיעו ב-PDF)"
-            value={state.current.notes}
-            onChange={(v) => updateCurrent("notes", v)}
-            multiline
-            rows={4}
-          />
-        </div>
-
-        {/* Final actions: save / export / print + PDF folder (when in Tauri); keep buttons on the right in RTL */}
-        <div className="mt-4 flex flex-col gap-2">
-          <div className="flex flex-wrap gap-2 items-center justify-start">
-            <SaveQuoteControl onSave={onSaveQuote} isSaved={isSaved} hasUnsavedChanges={hasUnsavedChanges} />
-            <button
-              className="px-4 py-2 rounded-lg bg-emerald-600 text-white hover:opacity-95"
-              onClick={onExportPdf}
-            >
-              ייצוא ל-PDF
-            </button>
-            {onPrintPdf && (
-              <button
-                type="button"
-                className="px-4 py-2 rounded-lg bg-sky-600 text-white hover:opacity-95"
-                onClick={onPrintPdf}
-                title="פתיחת ה-PDF בצופה להדפסה ובחירת מדפסת"
-              >
-                הדפסה
-              </button>
-            )}
-            {showPdfFolderControl && onSelectPdfFolder && (
-              <>
-                <button
-                  type="button"
-                  className="px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm"
-                  onClick={onSelectPdfFolder}
-                  title={pdfSaveFolder ? "שינוי תיקייה" : "בחר תיקייה"}
-                >
-                  תיקיית שמירה ל-PDF
-                </button>
-                <span className="text-sm text-slate-600" title={pdfSaveFolder || undefined}>
-                  {pdfSaveFolder ? (
-                    <>הקבצים יישמרו ב: <span className="text-slate-800 font-medium truncate max-w-[240px] sm:max-w-[320px] inline-block align-bottom" dir="ltr">{pdfSaveFolder}</span></>
-                  ) : (
-                    <>טרם נבחרה תיקייה — לחץ על &quot;תיקיית שמירה ל-PDF&quot; לבחירה</>
-                  )}
-                </span>
-              </>
-            )}
-          </div>
-          {showPdfFolderControl && onOpenPdfFolder && (
-            <div className="flex justify-start">
-              <button
-                type="button"
-                className="px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm"
-                onClick={onOpenPdfFolder}
-                title="פתח את התיקייה שבה נשמרים קבצי ה-PDF"
-              >
-                פתח תיקייה
-              </button>
-            </div>
-          )}
-        </div>
-      </section>
-
-      <section className="card p-4 w-full">
-        <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
-          <div className="min-w-0">
-            <h2 className="text-xl font-semibold">מוצרים בהצעה</h2>
-            <span className="text-sm text-slate-600">
-              שרטוט ומפרט לכל חלון ודלת — אחרי טבלת הפריטים ב-PDF
-            </span>
-          </div>
-          <label className="flex items-center gap-2 text-sm cursor-pointer shrink-0">
-            <input
-              type="checkbox"
-              className="w-4 h-4"
-              checked={state.current.includeProductDetails !== false}
-              onChange={(e) => updateCurrent("includeProductDetails", e.target.checked)}
-            />
-            <span>כלול שרטוט ומפרט ב-PDF</span>
-          </label>
-        </div>
-        <QuoteProductList
-          items={state.current.items}
-          profiles={state.profiles}
-          manufacturers={state.manufacturers}
-          onEditDrawing={(id) => {
-            const item = state.current.items.find((line) => line.id === id);
-            if (!item?.configuration) {
-              setWindowPickerOpen(true);
-              return;
-            }
-            setDrawingEditId(id);
-          }}
-          onDuplicate={(id) => onDuplicateItem?.(id)}
-          onRemove={onRemoveItem}
-          onMoveUp={onMoveItemUp}
-          onMoveDown={onMoveItemDown}
-        />
-      </section>
-
-      <SeriesAppendixControls
-        items={state.current.items}
-        profiles={state.profiles}
-        manufacturers={state.manufacturers}
-        settings={normalizeSeriesAppendix(state.current.seriesAppendix ?? defaultSeriesAppendix())}
-        onChangeSettings={(next) => updateCurrent("seriesAppendix", next)}
-        onMapItemSeries={(itemId, seriesKeys) => {
-          const item = state.current.items.find((line) => line.id === itemId);
-          if (!item) return;
-          const next = { ...item };
-          if (seriesKeys === undefined) delete next.seriesRefs;
-          else next.seriesRefs = seriesKeys;
-          onUpdateItem(itemId, withSubtotal(next));
-        }}
-      />
-
       {/* Edit Item Modal */}
       {editingItemId && editDraft && (
         <div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+          className="fixed inset-0 bg-slate-900/40 flex justify-start z-50"
           onClick={() => {
             setEditingItemId(null);
             setEditDraft(null);
@@ -2215,7 +2680,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
         >
           <div
             ref={(el) => el && setEditItemModalContentEl(el)}
-            className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+            className="side-panel bg-white shadow-2xl w-full max-w-2xl h-full overflow-y-auto overflow-x-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="p-4 border-b flex items-center justify-between">
@@ -2484,7 +2949,7 @@ function SaveQuoteControl({
     <div className="flex items-center gap-2 flex-wrap">
       <button
         type="button"
-        className="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:opacity-95 inline-flex items-center gap-2"
+        className="btn btn-secondary"
         onClick={onSave}
         title="שמירת המסמך ללקוח — יופיע בלשונית לקוחות"
       >
@@ -2660,13 +3125,28 @@ function Stat({
   value,
   amount,
   highlight,
+  row,
 }: {
   label: string;
   value?: string;
   amount?: number;
   highlight?: boolean;
+  /** Label and amount on one line (totals panel). */
+  row?: boolean;
 }) {
   const display = amount != null ? formatMoneyDisplay(amount) : value ?? "";
+  if (row) {
+    return (
+      <div
+        className={`flex items-center justify-between gap-2 rounded-lg px-3 ${
+          highlight ? "py-2.5 bg-emerald-50 border border-emerald-200 text-base font-bold text-emerald-900" : "py-1.5"
+        }`}
+      >
+        <span className={highlight ? "" : "text-slate-600"}>{label}</span>
+        <span className="tabular-nums whitespace-nowrap" dir="ltr">{display}</span>
+      </div>
+    );
+  }
   return (
     <div
       className={`rounded-lg border px-3 py-2 min-w-[8.5rem] ${

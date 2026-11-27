@@ -123,6 +123,27 @@ describe("customer PDF product cards", () => {
       expect(shortDoc.getPageCount()).toBe(1);
       expect(withoutDrawings.byteLength).toBeLessThan(bytes.byteLength);
 
+      // A per-line add-on is drawn as its own row under the line.
+      const withSubRow = await buildQuotePdfBytes({
+        ...payload,
+        includeProductDetails: false,
+        items: items.map((it, i) =>
+          i === 0 ? { ...it, addons: [...it.addons, { name: "רשת נגד יתושים", price: "150", checked: true, custom: true }] } : it
+        ),
+      });
+      expect((await PDFDocument.load(withSubRow)).getPageCount()).toBe(1);
+      expect(withSubRow.byteLength).toBeGreaterThan(withoutDrawings.byteLength);
+
+      // A final-price discount adds the discount and discounted-price lines to the totals box.
+      const withFinalPrice = await buildQuotePdfBytes({
+        ...payload,
+        includeProductDetails: false,
+        discountMode: "final_gross",
+        discountFinalText: "9000",
+      });
+      expect((await PDFDocument.load(withFinalPrice)).getPageCount()).toBe(1);
+      expect(withFinalPrice.byteLength).toBeGreaterThan(withoutDrawings.byteLength);
+
       // Company logos: Alumil on some lines, קליל on others, none on the rest.
       const alumil = { id: "mfr-alumil", name: "Alumil", logoUrl: "/brand/alumil-logo.png" };
       const klil = { id: "mfr-klil", name: "קליל", logoUrl: "/brand/klil-logo.png" };

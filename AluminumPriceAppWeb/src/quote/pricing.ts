@@ -2,7 +2,7 @@
 
 export type PriceBasis = "per_m2" | "per_unit";
 
-export type PricedAddon = { price: string; checked: boolean };
+export type PricedAddon = { price: string; checked: boolean; custom?: boolean };
 
 export type PricedLine = {
   widthCm?: string;
@@ -20,6 +20,13 @@ export function parseLooseNumber(value: string | number | null | undefined): num
   const cleaned = String(value).replace(/[^\d.,-]/g, "").replace(",", ".");
   const n = parseFloat(cleaned);
   return isFinite(n) ? n : 0;
+}
+
+/** Like parseLooseNumber, but "12,500" is twelve thousand five hundred rather than 12.5. */
+export function parseMoneyInput(value: string | null | undefined): number {
+  const compact = String(value ?? "").replace(/[^\d.,-]/g, "");
+  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(compact)) return parseLooseNumber(compact.replace(/,/g, ""));
+  return parseLooseNumber(compact);
 }
 
 /** Agorot. Display formatters may still round to whole shekels. */
@@ -42,6 +49,18 @@ export function priceBasisOf(line: PricedLine): PriceBasis {
 
 export function addonSum(line: PricedLine): number {
   return (line.addons ?? []).reduce((sum, a) => sum + (a.checked ? parseLooseNumber(a.price) : 0), 0);
+}
+
+/**
+ * Per-line add-ons displayed as their own rows under the line, at the line's quantity.
+ * They stay inside lineUnitPrice / lineTotal, so quote totals are unaffected by how they are displayed.
+ */
+export function lineSubAddons<A extends PricedAddon>(line: { addons?: A[] }): A[] {
+  return (line.addons ?? []).filter((a) => a.custom && a.checked);
+}
+
+export function subAddonSum(line: PricedLine): number {
+  return lineSubAddons(line).reduce((sum, a) => sum + parseLooseNumber(a.price), 0);
 }
 
 /**
@@ -92,12 +111,28 @@ export type QuoteMoney = {
   grand: number;
 };
 
-/** Discount is a percent of the subtotal, taken before VAT. It is not a markup. */
+/**
+ * percent: discountPercentText is a percent of the subtotal.
+ * final_net / final_gross: discountFinalText is the price the customer pays, before / including VAT;
+ * the discount is whatever brings the subtotal down to it.
+ */
+export type DiscountMode = "percent" | "final_net" | "final_gross";
+
+export function normalizeDiscountMode(raw: unknown): DiscountMode {
+  return raw === "final_net" || raw === "final_gross" ? raw : "percent";
+}
+
+/**
+ * The discount is taken before VAT and is never a markup: a final price above the
+ * undiscounted total leaves the quotation undiscounted.
+ */
 export function quoteMoney(input: {
   lines: PricedLine[];
   freeForm?: { price: string; qty: string }[];
   taxPercentText: string;
   discountPercentText?: string;
+  discountMode?: DiscountMode;
+  discountFinalText?: string;
 }): QuoteMoney {
   const subLines = input.lines.reduce((sum, line) => sum + lineTotal(line), 0);
   const subFree = (input.freeForm ?? []).reduce(
@@ -105,11 +140,24 @@ export function quoteMoney(input: {
     0
   );
   const sub = roundMoney(subLines + subFree);
-  const rawDiscount = parseLooseNumber(input.discountPercentText ?? "");
+  const taxRate = normalizeTaxPercent(parseLooseNumber(input.taxPercentText));
+  const mode = normalizeDiscountMode(input.discountMode);
+  const finalPrice = roundMoney(parseMoneyInput(input.discountFinalText));
+
+  if (mode !== "percent" && finalPrice > 0 && sub > 0) {
+    // A gross target is kept exact: the VAT line absorbs the agora rounding.
+    const net = mode === "final_gross" ? roundMoney(finalPrice / (1 + taxRate)) : finalPrice;
+    if (net < sub) {
+      const discount = roundMoney(sub - net);
+      const tax = mode === "final_gross" ? roundMoney(finalPrice - net) : roundMoney(net * taxRate);
+      return { sub, discountRate: discount / sub, discount, net, taxRate, tax, grand: roundMoney(net + tax) };
+    }
+  }
+
+  const rawDiscount = mode === "percent" ? parseLooseNumber(input.discountPercentText ?? "") : 0;
   const discountRate = Math.min(100, Math.max(0, rawDiscount)) / 100;
   const discount = roundMoney(sub * discountRate);
   const net = roundMoney(sub - discount);
-  const taxRate = normalizeTaxPercent(parseLooseNumber(input.taxPercentText));
   const tax = roundMoney(net * taxRate);
   const grand = roundMoney(net + tax);
   return { sub, discountRate, discount, net, taxRate, tax, grand };

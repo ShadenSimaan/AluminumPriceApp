@@ -15,6 +15,7 @@ export default function QuoteProductList({
   profiles,
   manufacturers,
   onEditDrawing,
+  onEditItem,
   onDuplicate,
   onRemove,
   onMoveUp,
@@ -24,21 +25,58 @@ export default function QuoteProductList({
   profiles: Profile[];
   manufacturers: Manufacturer[];
   onEditDrawing: (id: string) => void;
+  /** Open the item calculator for this line (prices, profile, add-ons). */
+  onEditItem?: (id: string) => void;
   onDuplicate: (id: string) => void;
   onRemove: (id: string) => void;
   onMoveUp: (id: string) => void;
   onMoveDown: (id: string) => void;
 }) {
   const d = dict("he");
-  const drawn = items.filter((item) => item.configuration);
-  if (!drawn.length) {
-    return <div className="text-sm text-slate-500 py-6 text-center">אין עדיין חלונות או דלתות עם שרטוט בהצעה.</div>;
+  if (!items.length) {
+    return <div className="text-sm text-slate-500 py-6 text-center">אין עדיין פריטים. ב"הוסף פריט" בחר/י סוג חלון או דלת כדי שהפריט יופיע כאן עם השרטוט.</div>;
   }
   return (
     <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-      {drawn.map((item) => {
-        const cfg = item.configuration!;
-        const position = items.indexOf(item) + 1;
+      {items.map((item, index) => {
+        const position = index + 1;
+        if (!item.configuration) {
+          return (
+            <li key={item.id} className="rounded-lg border border-slate-200 p-3 grid gap-2 bg-white content-start">
+              <div className="flex justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <bdi className="font-bold">{position}. {item.profileName || "פריט"}</bdi>
+                    <ManufacturerBadge manufacturer={lineManufacturer(item, profiles, manufacturers)} />
+                  </div>
+                  {item.customerDescription && <div className="text-sm">{item.customerDescription}</div>}
+                  {item.location && <div className="text-xs text-slate-600"><bdi>{item.location}</bdi></div>}
+                </div>
+                <div className="text-sm text-end shrink-0">
+                  {d.ui.quantity}: <b>{lineQuantity(item)}</b>
+                </div>
+              </div>
+              <div className="rounded border border-dashed border-slate-200 bg-slate-50 h-24 grid place-items-center text-xs text-slate-400">ללא שרטוט</div>
+              {(item.widthCm || item.heightCm) && (
+                <div className="text-xs text-slate-700">
+                  {d.ui.width} <bdi dir="ltr">{item.widthCm || "—"}</bdi> · {d.ui.height} <bdi dir="ltr">{item.heightCm || "—"}</bdi> ס״מ
+                </div>
+              )}
+              {item.details && <div className="text-xs text-slate-600 whitespace-pre-wrap">{item.details}</div>}
+              <div className="text-sm font-medium text-sky-800">
+                {priceBasisOf(item) === "per_m2" ? "לפי מ״ר" : "ליחידה"}: {money.format(lineUnitPrice(item))} · סה״כ {money.format(lineTotal(item))}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {onEditItem && <button type="button" className="px-2 py-1 rounded bg-sky-600 text-white text-xs" onClick={() => onEditItem(item.id)}>עריכה</button>}
+                <button type="button" className="px-2 py-1 rounded border text-xs" onClick={() => onDuplicate(item.id)}>שכפול</button>
+                <button type="button" className="px-2 py-1 rounded border text-xs" aria-label="למעלה" title="למעלה" onClick={() => onMoveUp(item.id)}>▲</button>
+                <button type="button" className="px-2 py-1 rounded border text-xs" aria-label="למטה" title="למטה" onClick={() => onMoveDown(item.id)}>▼</button>
+                <button type="button" className="px-2 py-1 rounded border border-red-200 text-red-600 text-xs" onClick={() => onRemove(item.id)}>הסרה</button>
+              </div>
+            </li>
+          );
+        }
+        const cfg = item.configuration;
         const spec = buildDiagram(cfg, { width: 260, height: 200, customPlaceholder: "שרטוט מצורף", showDivisionDims: cfg.openingType !== "custom" });
         const glassText = describeGlass("he", cfg.glassSpec)[0] ?? "";
         const glass = glassText.includes("הספק") ? "" : glassText;
@@ -81,6 +119,7 @@ export default function QuoteProductList({
             </div>
             <div className="flex flex-wrap gap-1.5">
               <button type="button" className="px-2 py-1 rounded bg-sky-600 text-white text-xs" onClick={() => onEditDrawing(item.id)}>עריכת שרטוט</button>
+              {onEditItem && <button type="button" className="px-2 py-1 rounded border text-xs" onClick={() => onEditItem(item.id)}>מחיר ופרטים</button>}
               <button type="button" className="px-2 py-1 rounded border text-xs" onClick={() => onDuplicate(item.id)}>שכפול</button>
               <button type="button" className="px-2 py-1 rounded border text-xs" aria-label="למעלה" title="למעלה" onClick={() => onMoveUp(item.id)}>▲</button>
               <button type="button" className="px-2 py-1 rounded border text-xs" aria-label="למטה" title="למטה" onClick={() => onMoveDown(item.id)}>▼</button>

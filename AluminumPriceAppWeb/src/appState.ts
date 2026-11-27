@@ -4,8 +4,10 @@ import type { AppState, Profile, Quote } from "./types";
 import { documentTypeLabel, normalizeDocumentType } from "./types";
 import { DEFAULT_RFQ_SETTINGS, normalizeRfqSlice } from "./rfq/rfqState";
 import { DEFAULT_MANUFACTURERS, normalizeManufacturers } from "./quote/manufacturers";
+import { normalizeDiscountMode } from "./quote/pricing";
 import { defaultSeriesAppendix, normalizeSeriesAppendix } from "./quote/series/settings";
 import { DEFAULT_MARKET_SETTINGS, type MarketCacheEntry, type MarketLineSnapshot, type MarketSettings } from "./market/types";
+import { defaultProductionState, normalizeProductionState } from "./production/catalog";
 
 export function uuid() {
   if ((crypto as any)?.randomUUID) return crypto.randomUUID();
@@ -59,6 +61,8 @@ export const DEFAULT_STATE: AppState = {
     freeFormAdditions: [],
     taxPercentText: "18",
     discountPercentText: "",
+    discountMode: "percent",
+    discountFinalText: "",
     validityText: "",
     paymentTerms: "",
     installationTerms: "",
@@ -66,6 +70,8 @@ export const DEFAULT_STATE: AppState = {
     showTotals: true,
     includeProductDetails: true,
     seriesAppendix: defaultSeriesAppendix(),
+    glassOptionsSection: true,
+    originalHardwareNote: true,
   },
   ui: { tab: "quote", settingsOpen: false, profilesSettingsOpen: false },
   pdfSaveFolder: undefined,
@@ -79,6 +85,7 @@ export const DEFAULT_STATE: AppState = {
   marketSettings: { ...DEFAULT_MARKET_SETTINGS },
   marketCache: {},
   profileMarket: {},
+  production: defaultProductionState(),
 };
 
 function normalizeMarketSettings(raw: unknown): MarketSettings {
@@ -163,6 +170,8 @@ export function normalizeState(obj: unknown): AppState {
     freeFormAdditions: Array.isArray(currentRaw.freeFormAdditions) ? currentRaw.freeFormAdditions : [],
     taxPercentText: String(currentRaw.taxPercentText ?? "18"),
     discountPercentText: String(currentRaw.discountPercentText ?? ""),
+    discountMode: normalizeDiscountMode(currentRaw.discountMode),
+    discountFinalText: String(currentRaw.discountFinalText ?? ""),
     validityText: String(currentRaw.validityText ?? ""),
     paymentTerms: String(currentRaw.paymentTerms ?? ""),
     installationTerms: String(currentRaw.installationTerms ?? ""),
@@ -174,15 +183,19 @@ export function normalizeState(obj: unknown): AppState {
     showTotals: currentRaw.showTotals !== false,
     includeProductDetails: currentRaw.includeProductDetails !== false,
     seriesAppendix: normalizeSeriesAppendix(currentRaw.seriesAppendix),
+    glassOptionsSection: currentRaw.glassOptionsSection !== false,
+    originalHardwareNote: currentRaw.originalHardwareNote !== false,
   };
   const uiRaw: any = o.ui ?? {};
   // Legacy "supplier_import" tab is gone — quotation prices are imported on בקשה לספק.
-  const tab: AppState["ui"]["tab"] =
+  const tab: AppState["ui"]["tab"] = ["dashboard", "quotes", "catalog", "settings", "production", "costCatalog"].includes(uiRaw.tab) ? uiRaw.tab :
     uiRaw.tab === "customers" ? "customers" : uiRaw.tab === "rfq" || uiRaw.tab === "supplier_import" ? "rfq" : "quote";
   const ui = {
     tab,
     settingsOpen: Boolean(uiRaw.settingsOpen ?? false),
     profilesSettingsOpen: Boolean(uiRaw.profilesSettingsOpen ?? false),
+    productionQuoteId:
+      typeof uiRaw.productionQuoteId === "string" && quotes.some((q) => q.id === uiRaw.productionQuoteId) ? uiRaw.productionQuoteId : undefined,
   };
   const pdfSaveFolder = typeof o.pdfSaveFolder === "string" ? o.pdfSaveFolder : undefined;
   const dimensionUnit = o.dimensionUnit === "mm" ? "mm" : "cm";
@@ -216,5 +229,6 @@ export function normalizeState(obj: unknown): AppState {
     marketSettings: normalizeMarketSettings((o as any).marketSettings),
     marketCache: normalizeMarketCache((o as any).marketCache),
     profileMarket: normalizeProfileMarket((o as any).profileMarket),
+    production: normalizeProductionState((o as any).production),
   };
 }

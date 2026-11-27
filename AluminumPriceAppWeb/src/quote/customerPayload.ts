@@ -41,7 +41,12 @@ export function toCustomerPdfItem(item: LineItem): PdfLineItem {
     profileName: item.profileName,
     subtotal: item.subtotal,
     seriesRefs: item.seriesRefs ? [...item.seriesRefs] : undefined,
-    addons: (item.addons ?? []).map((addon) => ({ name: addon.name, price: addon.price, checked: addon.checked })),
+    addons: (item.addons ?? []).map((addon) => ({
+      name: addon.name,
+      price: addon.price,
+      checked: addon.checked,
+      ...(addon.custom ? { custom: true } : {}),
+    })),
     configuration: customerConfiguration(item.configuration),
   };
   for (const key of Object.keys(item) as (keyof LineItem)[]) {
@@ -70,6 +75,8 @@ export function toCustomerPdfPayload(
     quoteUnchanged?: boolean;
     profiles?: Profile[];
     manufacturers?: Manufacturer[];
+    /** Glass types from the production price list; only names and customer descriptions are copied. */
+    glassTypes?: { name: string; nameEn?: string; description?: string }[];
   }
 ): PdfQuotePayload {
   const profiles = extra.profiles ?? [];
@@ -85,6 +92,8 @@ export function toCustomerPdfPayload(
     notes: current.notes,
     taxPercentText: current.taxPercentText,
     discountPercentText: current.discountPercentText,
+    discountMode: current.discountMode,
+    discountFinalText: current.discountFinalText,
     validityText: current.validityText,
     paymentTerms: current.paymentTerms,
     installationTerms: current.installationTerms,
@@ -100,5 +109,13 @@ export function toCustomerPdfPayload(
     seriesAppendix: current.seriesAppendix,
     pdfDateMs: extra.pdfDateMs,
     quoteUnchanged: extra.quoteUnchanged,
+    // Purchase prices never leave the production module: only the wording is copied.
+    glassOptions:
+      current.glassOptionsSection !== false && extra.glassTypes
+        ? extra.glassTypes
+            .filter((g) => g.description?.trim())
+            .map((g) => ({ name: g.name, nameEn: g.nameEn && g.nameEn !== g.name ? g.nameEn : undefined, description: g.description!.trim() }))
+        : undefined,
+    originalHardwareNote: current.originalHardwareNote !== false,
   };
 }

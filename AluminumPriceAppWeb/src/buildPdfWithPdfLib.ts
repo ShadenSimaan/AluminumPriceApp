@@ -4,10 +4,19 @@
  * Implements RTL (Right-to-Left) reversal so Hebrew displays correctly.
  */
 import type { PdfQuotePayload, PdfLineItem, PdfFreeFormAddition } from "./pdfExporter";
+import { drawGlassOptionsPage, ORIGINAL_HARDWARE_NOTE } from "./quote/glassOptionsPdf";
 import { ADDITION_PROFILE_LABEL, documentTypeLabel, normalizeDocumentType } from "./types";
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
-import { isOpenAreaRate, lineTotal as pricedLineTotal, lineUnitPrice, parseLooseNumber, quoteMoney } from "./quote/pricing";
+import {
+  isOpenAreaRate,
+  lineSubAddons,
+  lineTotal as pricedLineTotal,
+  lineUnitPrice,
+  parseLooseNumber,
+  quoteMoney,
+  subAddonSum,
+} from "./quote/pricing";
 import { drawQuoteProducts } from "./quote/quotePdfProducts";
 import { computeAppendixPlan, hasAppendix } from "./quote/series/appendix";
 import { drawSeriesAppendix } from "./quote/series/seriesPdf";
@@ -72,6 +81,11 @@ function segmentForFonts(text: string): { text: string; useHebrew: boolean }[] {
     // Hebrew + trailing colon: append colon so it draws after the word (correct for Hebrew label: value)
     if (seg.useHebrew && next?.text === ":" && !next.useHebrew) {
       segments.push({ text: seg.text + ":", useHebrew: true });
+      i++;
+    } else if (seg.useHebrew && next && !next.useHebrew && /^:\s+$/.test(next.text)) {
+      // Multi-word label ("סה״כ לתשלום:") after word reversal: the colon is followed by a space.
+      segments.push({ text: seg.text + ":", useHebrew: true });
+      segments.push({ text: next.text.slice(1), useHebrew: false });
       i++;
     } else if (seg.text === ":" && !seg.useHebrew) {
       // Colon before Hebrew (e.g. " : פקס/טל"): find next Hebrew segment and append colon to it
@@ -568,30 +582,42 @@ export async function buildQuotePdfBytes(payload: PdfQuotePayload): Promise<Uint
       ? "—"
       : dimUnit === "mm" ? `${Math.round(w * 10)}×${Math.round(h * 10)}` : `${Math.round(w)}×${Math.round(h)}`;
     const qty = Math.max(0, parseNum(it.qty));
-    const perItem = rateOnly ? parseLooseNumber(it.unitPrice) : lineUnitPrice(it);
-    const lineTotal = pricedLineTotal(it);
+    const subAddons = lineSubAddons(it).map((a) => {
+      const price = parseLooseNumber(a.price);
+      return { name: a.name, price, qty, total: price * qty };
+    });
+    const subSum = subAddonSum(it);
+    const perItem = rateOnly ? parseLooseNumber(it.unitPrice) : lineUnitPrice(it) - subSum;
+    const lineTotal = pricedLineTotal(it) - subSum * qty;
     const unitPriceText = rateOnly ? `${formatNum(perItem)} למ״ר` : formatNum(perItem);
     const totalText = rateOnly ? "—" : `${formatNum(lineTotal)} ₪`;
     const profileStr = it.profileName || "";
     const locationStr = it.location || "";
     const addonLines = (it.addons || [])
-      .filter((a) => a.checked)
+      .filter((a) => a.checked && !a.custom)
       .map((a) => `${a.name} (${formatNum(parseLooseNumber(a.price))}\u00A0₪)`);
     const detailsStr = [it.details?.trim(), ...addonLines].filter(Boolean).join("\n");
     // With several companies in one quote, each row names its company under the profile.
     const company = companies.length > 1 ? it.manufacturer : undefined;
-    return { dims, qty, perItem, lineTotal, unitPriceText, totalText, rateOnly, profileStr, locationStr, detailsStr, company };
+    return { dims, qty, perItem, lineTotal, unitPriceText, totalText, rateOnly, profileStr, locationStr, detailsStr, company, subAddons };
   });
+  const subRows = rows.flatMap((r) => r.subAddons);
+  const SUB_ADDON_PROFILE_LABEL = `+ ${ADDITION_PROFILE_LABEL}`;
 
   const CELL_PAD = 10;
   const tableWidth = right - MARGIN_X;
   const dimsHeader = dimUnit === "mm" ? "מידות (מ״מ)" : "מידות (ס״מ)";
 
   const numValues = [...rows.map((_, i) => String(i + 1)), ...additions.map((_, i) => String(items.length + i + 1))];
-  const unitPriceValues = [...rows.map((r) => r.unitPriceText), ...additions.map((a) => formatNum(parseNum(a.price)))];
+  const unitPriceValues = [
+    ...rows.map((r) => r.unitPriceText),
+    ...subRows.map((s) => formatNum(s.price)),
+    ...additions.map((a) => formatNum(parseNum(a.price))),
+  ];
   const qtyValues = [...rows.map((r) => formatNum(r.qty)), ...additions.map((a) => formatNum(Math.max(0, parseNum(a.qty))))];
   const lineTotals = [
     ...rows.map((r) => r.lineTotal),
+    ...subRows.map((s) => s.total),
     ...additions.map((a) => parseNum(a.price) * Math.max(0, parseNum(a.qty))),
   ];
   // When the totals box is hidden each total also gets a wrapped "עם מע״מ ..." line; size for its amount part.
@@ -606,13 +632,16 @@ export async function buildQuotePdfBytes(payload: PdfQuotePayload): Promise<Uint
   // then do the text columns (details, location, profile) wrap — at word boundaries, never inside a price.
   const locationHasContent = rows.some((r) => r.locationStr.trim());
   const detailsHasContent =
-    rows.some((r) => r.detailsStr.trim()) || additions.some((a) => (a.name || "").trim());
+    rows.some((r) => r.detailsStr.trim()) ||
+    subRows.some((s) => s.name.trim()) ||
+    additions.some((a) => (a.name || "").trim());
   const textColumns = [
     {
       key: "profile" as const,
       header: "פרופיל",
       texts: [
         ...rows.flatMap((r) => [r.profileStr, ...(r.company && !companyLogos.get(r.company.id) ? [r.company.name] : [])]),
+        ...(subRows.length ? [SUB_ADDON_PROFILE_LABEL] : []),
         ...(additions.length ? [ADDITION_PROFILE_LABEL] : []),
       ],
       hide: false,
@@ -621,7 +650,11 @@ export async function buildQuotePdfBytes(payload: PdfQuotePayload): Promise<Uint
     {
       key: "details" as const,
       header: "פרטים",
-      texts: [...rows.flatMap((r) => r.detailsStr.split("\n")), ...additions.map((a) => a.name || "")],
+      texts: [
+        ...rows.flatMap((r) => r.detailsStr.split("\n")),
+        ...subRows.map((s) => s.name),
+        ...additions.map((a) => a.name || ""),
+      ],
       hide: !detailsHasContent,
     },
   ];
@@ -775,7 +808,7 @@ export async function buildQuotePdfBytes(payload: PdfQuotePayload): Promise<Uint
 
   drawTableHeader();
 
-  rows.forEach(({ dims, qty, lineTotal, unitPriceText, totalText, rateOnly, profileStr, locationStr, detailsStr, company }, idx: number) => {
+  rows.forEach(({ dims, qty, lineTotal, unitPriceText, totalText, rateOnly, profileStr, locationStr, detailsStr, company, subAddons }, idx: number) => {
     const lineTotalWithVat = lineTotal * (1 + taxRate);
     const companyLogo = company ? companyLogos.get(company.id) : undefined;
     const cellW = (w: number) => w - CELL_PAD + 2;
@@ -863,18 +896,28 @@ export async function buildQuotePdfBytes(payload: PdfQuotePayload): Promise<Uint
       totalY -= lineH;
     });
     y -= rowH;
+    for (const sub of subAddons) drawPlainRow("", SUB_ADDON_PROFILE_LABEL, sub.name, sub.price, sub.qty);
   });
 
   additions.forEach((add: PdfFreeFormAddition, addIdx: number) => {
-    const price = parseNum(add.price);
-    const qty = Math.max(0, parseNum(add.qty));
+    drawPlainRow(
+      String(items.length + addIdx + 1),
+      ADDITION_PROFILE_LABEL,
+      add.name || "",
+      parseNum(add.price),
+      Math.max(0, parseNum(add.qty))
+    );
+  });
+
+  /** One-line row without dimensions: free-form additions and per-line add-ons. */
+  function drawPlainRow(numText: string, profileText: string, nameText: string, price: number, qty: number): void {
     const total = price * qty;
     const totalWithVat = total * (1 + taxRate);
     const baseTotalText = `${formatNum(total)} ₪`;
     const vatTotalText = `עם מע״מ ${formatNum(totalWithVat)} ₪`;
     const cellW = (w: number) => w - CELL_PAD + 2;
-    const profileLines = wrapText(hebrewFont, latinFont, FS, ADDITION_PROFILE_LABEL, cellW(colW.profile));
-    const nameLines = wrapText(hebrewFont, latinFont, FS, add.name || "", cellW(colW.details));
+    const profileLines = wrapText(hebrewFont, latinFont, FS, profileText, cellW(colW.profile));
+    const nameLines = wrapText(hebrewFont, latinFont, FS, nameText, cellW(colW.details));
     const unitPriceLines = [formatNum(price)];
     const qtyLines = [formatNum(qty)];
     const baseTotalLines = [baseTotalText];
@@ -911,7 +954,7 @@ export async function buildQuotePdfBytes(payload: PdfQuotePayload): Promise<Uint
         yy -= lineH;
       }
     };
-    drawAdd(String(items.length + addIdx + 1), colRight.num, rowBaseline);
+    if (numText) drawAdd(numText, colRight.num, rowBaseline);
     drawColLines(profileLines, colRight.profile);
     drawColLines(nameLines, colRight.details);
     drawColLines(unitPriceLines, colRight.unitPrice);
@@ -936,7 +979,7 @@ export async function buildQuotePdfBytes(payload: PdfQuotePayload): Promise<Uint
       totalY -= lineH;
     });
     y -= rowH;
-  });
+  }
 
   y -= 18;
 
@@ -950,9 +993,11 @@ export async function buildQuotePdfBytes(payload: PdfQuotePayload): Promise<Uint
     freeForm: additions,
     taxPercentText: payload.taxPercentText,
     discountPercentText: payload.discountPercentText,
+    discountMode: payload.discountMode,
+    discountFinalText: payload.discountFinalText,
   });
   const hasDiscount = money.discount > 0;
-  const TOTALS_BOX_HEIGHT = hasDiscount ? 122 : 96;
+  const TOTALS_BOX_HEIGHT = hasDiscount ? 144 : 96;
   const FOOTER_ZONE_HEIGHT = 130;
   const BOTTOM_BAND_HEIGHT = Math.max(TOTALS_BOX_HEIGHT, FOOTER_ZONE_HEIGHT) + PAGE_NUM_STRIP;
 
@@ -1006,11 +1051,13 @@ export async function buildQuotePdfBytes(payload: PdfQuotePayload): Promise<Uint
       borderColor: rgb(0.82, 0.82, 0.82),
       borderWidth: 0.3,
     });
-    let textY = boxY + (hasDiscount ? 96 : 70);
+    let textY = boxY + (hasDiscount ? 118 : 70);
     drawPriceLine(currentPage, "מחיר:", totalSub, boxX + boxW - 12, textY, 13);
     if (hasDiscount) {
       textY -= 22;
       drawPriceLine(currentPage, "הנחה:", money.discount, boxX + boxW - 12, textY, 13);
+      textY -= 22;
+      drawPriceLine(currentPage, "מחיר אחרי הנחה:", money.net, boxX + boxW - 12, textY, 13);
     }
     textY -= 26;
     drawPriceLine(currentPage, "מע״מ:", vat, boxX + boxW - 12, textY, 13);
@@ -1045,6 +1092,7 @@ export async function buildQuotePdfBytes(payload: PdfQuotePayload): Promise<Uint
       : []),
     payload.paymentTerms?.trim() ? `תנאי תשלום: ${payload.paymentTerms.trim()}` : "",
     payload.installationTerms?.trim() ? `התקנה: ${payload.installationTerms.trim()}` : "",
+    payload.originalHardwareNote ? ORIGINAL_HARDWARE_NOTE : "",
   ].filter(Boolean);
 
   /** Baseline y for global line index g when there are `total` wrapped lines (stacked bottom → top). */
@@ -1184,6 +1232,10 @@ export async function buildQuotePdfBytes(payload: PdfQuotePayload): Promise<Uint
       fonts: { hebrew: hebrewFont, latin: latinFont, latinBold, hebrewChars: new Set(hebrewFont.getCharacterSet()) },
       plan: seriesPlan,
     });
+  }
+
+  if (payload.glassOptions?.length) {
+    drawGlassOptionsPage(doc, { hebrew: hebrewFont, latin: latinFont, latinBold, hebrewChars: new Set(hebrewFont.getCharacterSet()) }, payload.glassOptions);
   }
 
   // Page numbers + thin footer rule on every page (pricing pages and product appendix).

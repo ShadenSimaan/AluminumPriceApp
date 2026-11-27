@@ -1,13 +1,24 @@
 // FILE: src/types.ts
 import type { RfqItem, RfqSettings, SupplierRequest } from "./rfq/types";
-import type { PriceBasis } from "./quote/pricing";
+import type { DiscountMode, PriceBasis } from "./quote/pricing";
 import type { MarketCacheEntry, MarketLineInputs, MarketLineSnapshot, MarketSettings } from "./market/types";
+import type { ProductionState } from "./production/types";
 
 /** Document kind for PDF / saved file identity (priced documents only) */
 export type DocumentType = "quote" | "payment_request";
 
 /** Every kind of exported PDF; supplier RFQs live in their own collection and are never quotes. */
-export type PdfDocumentKind = DocumentType | "supplier_rfq";
+export type PdfDocumentKind = DocumentType | "supplier_rfq" | ProductionDocumentKind;
+
+/** Internal production documents (never sent to the customer). */
+export type ProductionDocumentKind = "glass_order" | "hardware_order" | "cutting_list" | "cost_report";
+
+export const PRODUCTION_DOCUMENT_LABELS: Record<ProductionDocumentKind, string> = {
+  glass_order: "הזמנות זכוכית",
+  hardware_order: "הזמנות פרזול",
+  cutting_list: "רשימות חיתוך",
+  cost_report: "דוחות עלויות",
+};
 
 export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   quote: "הצעת מחיר",
@@ -22,7 +33,8 @@ export function documentTypeLabel(type: DocumentType | undefined): string {
 
 export function documentTypeFolderName(type: PdfDocumentKind | undefined): string {
   if (type === "supplier_rfq") return SUPPLIER_RFQ_LABEL;
-  return documentTypeLabel(type);
+  if (type && type in PRODUCTION_DOCUMENT_LABELS) return PRODUCTION_DOCUMENT_LABELS[type as ProductionDocumentKind];
+  return documentTypeLabel(type as DocumentType | undefined);
 }
 
 export function normalizeDocumentType(raw: unknown): DocumentType {
@@ -62,6 +74,8 @@ export type Addon = {
   name: string;
   price: string; // text input (per item)
   checked: boolean;
+  /** Typed in for this line only (not in settings); shown as its own row under the line. */
+  custom?: boolean;
 };
 
 export type FreeFormAddition = {
@@ -138,6 +152,10 @@ export type Quote = {
   taxPercent: number; // accepts 0.18 or 18
   /** Percent of the subtotal, taken before VAT. Empty/0 means no discount. */
   discountPercent?: number;
+  /** Absent on quotes saved before final-price discounts existed (= percent). */
+  discountMode?: DiscountMode;
+  /** Final price the customer pays; before or including VAT per discountMode. */
+  discountFinalPrice?: number;
   validityText?: string;
   paymentTerms?: string;
   installationTerms?: string;
@@ -148,11 +166,21 @@ export type Quote = {
   includeProductDetails?: boolean;
   /** Absent on quotes saved before series sheets existed (= off). */
   seriesAppendix?: SeriesAppendixSettings;
+  /** Glass options explanation at the end of the PDF (absent = shown). */
+  glassOptionsSection?: boolean;
+  /** "Original Kalil hardware" note on the main page (absent = shown). */
+  originalHardwareNote?: boolean;
   totals: { sub: number; tax: number; grand: number };
+  /** Where the document stands with the customer (absent = draft). See quote/status.ts. */
+  status?: "draft" | "sent" | "approved" | "rejected";
+  /** When the status last changed (epoch ms); used for follow-ups and monthly figures. */
+  statusChangedAt?: number;
 };
 
 export type AppUIState = {
-  tab: "quote" | "customers" | "rfq";
+  tab: "dashboard" | "quote" | "quotes" | "customers" | "rfq" | "catalog" | "settings" | "production" | "costCatalog";
+  /** Saved quotation shown on the production / costing page. */
+  productionQuoteId?: string;
   settingsOpen: boolean;
   profilesSettingsOpen: boolean;
 };
@@ -172,6 +200,8 @@ export type AppCurrentState = {
   freeFormAdditions: FreeFormAddition[]; // תוספות חופשיות
   taxPercentText: string;
   discountPercentText: string;
+  discountMode: DiscountMode;
+  discountFinalText: string;
   validityText: string;
   paymentTerms: string;
   installationTerms: string;
@@ -182,6 +212,10 @@ export type AppCurrentState = {
   /** When false, omit שרטוט ומפרט pages that follow the items table in the PDF. */
   includeProductDetails: boolean;
   seriesAppendix: SeriesAppendixSettings;
+  /** Glass options explanation at the end of the customer PDF. */
+  glassOptionsSection: boolean;
+  /** "Original Kalil hardware" note on the main customer page. */
+  originalHardwareNote: boolean;
 };
 
 /** Dimension unit for width/height (stored internally in cm) */
@@ -214,4 +248,6 @@ export type AppState = {
   marketCache: Record<string, MarketCacheEntry>;
   /** Latest market-price check per profile (key = profile id), from הגדרות — ניהול פרופילים ותוספות. */
   profileMarket: Record<string, MarketLineSnapshot>;
+  /** Internal project costing, supplier orders and cutting (never on customer documents). */
+  production: ProductionState;
 };

@@ -167,6 +167,140 @@ function parseLines(sheet: Sheet): QuotationLine[] {
   return lines;
 }
 
+/** Header the supplier-price importer reads. Width and height are millimeters. */
+export const SUPPLIER_QUOTATION_CSV_HEADER =
+  "item_reference,product_type,profile_series,width_mm,height_mm,quantity,quoted_unit_price_usd,screen_price_usd,line_total_usd,currency,remarks";
+
+export type SupplierQuotationPromptItem = {
+  reference: string;
+  productType: string;
+  widthMm: number | null;
+  heightMm: number | null;
+  quantity: number;
+};
+
+function quotationFileName(projectName: string): string {
+  const name = projectName.replace(/[\\/:*?"<>|]/g, "").trim();
+  return name ? `${name}.csv` : "";
+}
+
+function sizeCell(mm: number | null): string {
+  return mm != null && isFinite(mm) ? String(mm) : "";
+}
+
+/**
+ * Instructions to paste into ChatGPT, followed by the supplier quotation.
+ * The CSV it returns is what "import supplier quotation prices" reads.
+ */
+export function supplierQuotationChatPrompt(
+  lang: "en" | "he",
+  projectName: string,
+  items: SupplierQuotationPromptItem[]
+): string {
+  const fileName = quotationFileName(projectName);
+  const windows = items
+    .filter((item) => item.reference.trim())
+    .map((item) => `${item.reference} | ${item.productType} | ${sizeCell(item.widthMm)} x ${sizeCell(item.heightMm)} mm | qty ${item.quantity > 0 ? item.quantity : 1}`)
+    .join("\n");
+  const windowBlock = windows || (lang === "he" ? "(אין חלונות בבקשה)" : "(no windows on this request)");
+
+  if (lang === "he") {
+    const fileRule = fileName
+      ? `צור עכשיו קובץ CSV להורדה בשם "${fileName}" וצרף אותו כקובץ. אל תקרא לקובץ windows.csv.`
+      : "צור עכשיו קובץ CSV להורדה וצרף אותו כקובץ. שם הקובץ הוא שם הלקוח כפי שהוא מופיע בהצעה. אל תקרא לקובץ windows.csv. אם אין שם לקוח, שאל לפני יצירת הקובץ.";
+    return [
+      `${fileRule} אל תדביק טבלה במקום הקובץ. הקובץ צריך להיפתח ב-Excel.`,
+      "השורה הראשונה היא הכותרת, בדיוק כך:",
+      SUPPLIER_QUOTATION_CSV_HEADER,
+      "",
+      "כללים:",
+      "- שורה אחת לכל חלון או דלת שיש לו מחיר.",
+      "- item_reference מועתק בדיוק מרשימת הבקשה למטה. אל תמציא מזהה ואל תשנה אותו.",
+      "- quoted_unit_price_usd הוא מחיר יחידה אחת, בלי רשת.",
+      "- screen_price_usd הוא מחיר הרשת ליחידה אחת. כתוב 0 אם אין חיוב רשת.",
+      "- quantity היא הכמות שבהצעת הספק.",
+      "- line_total_usd שווה (quoted_unit_price_usd + screen_price_usd) * quantity.",
+      "- currency הוא USD או ILS, אותו ערך בכל השורות. אל תמיר מטבע. השאר את שמות העמודות גם כשהמטבע הוא ILS.",
+      "- מספרים עם נקודה עשרונית. בלי סימן מטבע ובלי מפריד אלפים.",
+      "- אם בתא טקסט יש פסיק, עטוף את התא במרכאות.",
+      "- width_mm ו-height_mm הם מידות הספק במילימטרים. אם ההצעה בסנטימטרים, הכפל ב-10.",
+      "- profile_series הוא קוד הפרופיל של הספק, או ריק.",
+      "- remarks הערה קצרה מההצעה, או ריק.",
+      "- השמט חלון בלי מחיר. אל תכתוב 0 כניחוש.",
+      "- אל תשנה מספר של הספק כדי שיתאים לבקשה. כתוב את המספרים של הספק בקובץ, ואת אי-ההתאמה בדוח הבדיקה.",
+      "",
+      "אחרי הקובץ, דוח בדיקה. אם הכול תואם כתוב: אין אי-התאמות. אחרת רק את הבעיות:",
+      "מזהים",
+      "- בהצעה אבל לא בבקשה.",
+      "- בבקשה אבל בלי מחיר.",
+      "- אותו מזהה פעמיים.",
+      "רוחב וגובה",
+      "- סמן שורה כשהרוחב או הגובה שונים ביותר מ-10 מ״מ. כתוב: מזהה, מידת הבקשה, מידת הספק, וההפרש.",
+      "- אם הרוחב והגובה נראים הפוכים, כתוב שהוחלפו.",
+      "- אם מספר נראה כמו סנטימטרים שנכתבו כמילימטרים, או להפך, כתוב זאת.",
+      "- סמן מידה חסרה, אפס, שלילית, או לא סבירה (מתחת ל-200 מ״מ או מעל 10000 מ״מ).",
+      "כמות וכסף",
+      "- סמן כמות שונה מהכמות בבקשה. המחיר ליחידה הוא quoted_unit_price_usd + screen_price_usd, והמערכת מכפילה בכמות שכבר רשומה בבקשה.",
+      "- סמן סה״כ מודפס שאינו (מחיר יחידה + רשת) × כמות. בקובץ ייכתב הסכום המחושב.",
+      "- סמן מחיר שלילי, או מחיר שנראה כמחיר למטר מרובע ולא לחלון.",
+      "אחר",
+      "- אריזה, הובלה פנימית, מספר הצעה ותאריך הצעה, כל אחד בשורה נפרדת. אל תכניס אותם לשורות החלונות.",
+      "",
+      "החלונות בבקשה זו:",
+      windowBlock,
+      "",
+      "הצעת הספק:",
+    ].join("\n");
+  }
+
+  const fileRule = fileName
+    ? `Create a CSV file for download named "${fileName}" and attach it. Do not name it windows.csv.`
+    : "Create a CSV file for download and attach it. Name the file after the customer written in the quotation. Do not name it windows.csv. If no customer name appears, ask before creating the file.";
+  return [
+    `${fileRule} Do not paste a table instead of the file. The file must open in Excel.`,
+    "The first row must be exactly:",
+    SUPPLIER_QUOTATION_CSV_HEADER,
+    "",
+    "Rules:",
+    "- One row per window or door that has a price.",
+    "- item_reference is copied exactly from the request list below. Do not invent or change a reference.",
+    "- quoted_unit_price_usd is the price of ONE unit, excluding the insect screen.",
+    "- screen_price_usd is the insect-screen price of ONE unit. Use 0 when there is no screen charge.",
+    "- quantity is the quantity on the supplier quote.",
+    "- line_total_usd equals (quoted_unit_price_usd + screen_price_usd) * quantity.",
+    "- currency is USD or ILS, the same value on every row. Do not convert currencies. Keep these column names even when currency is ILS.",
+    "- Numbers use a dot as the decimal point. No currency symbols and no thousands separators.",
+    "- If a text field contains a comma, wrap that field in double quotes.",
+    "- width_mm and height_mm are the supplier dimensions in millimeters. If the quote uses centimeters, multiply by 10.",
+    "- profile_series is the supplier profile code, or empty.",
+    "- remarks is a short note from the quote, or empty.",
+    "- Omit a window that has no price. Do not write 0 as a guessed price.",
+    "- Do not change a supplier number so that it matches the request. Put the supplier numbers in the CSV and describe every disagreement in the check report.",
+    "",
+    "After the CSV, write a check report. If everything matches, write: No mismatches. Otherwise list only the problems:",
+    "References",
+    "- In the quote but not in the request.",
+    "- In the request but missing a price.",
+    "- The same reference twice.",
+    "Width and height",
+    "- Flag a row when width or height differs by more than 10 mm. Write the reference, the request size, the supplier size, and the difference.",
+    "- If width and height look swapped, say so.",
+    "- If a number looks like centimeters written as millimeters, or the reverse, say so.",
+    "- Flag a size that is missing, zero, negative, or implausible (under 200 mm or over 10000 mm).",
+    "Quantity and money",
+    "- Flag a quantity that differs from the request. One unit is quoted_unit_price_usd + screen_price_usd, and the app multiplies by the quantity already on the request.",
+    "- Flag a printed total that is not (unit price + screen) × quantity. The CSV must contain the calculated line_total_usd.",
+    "- Flag a negative price, or a price that looks like a rate per square meter rather than a price per window.",
+    "Other",
+    "- Packaging, inland transport, quotation number, and quotation date, each on its own line. Do not put these amounts in the window rows.",
+    "",
+    "Windows on this request:",
+    windowBlock,
+    "",
+    "Supplier quotation:",
+  ].join("\n");
+}
+
 /** Parse a supplier quotation CSV/XLSX (Items + optional Quotation summary). */
 export function parseSupplierQuotationFile(fileName: string, bytes: Uint8Array): ParsedSupplierQuotation {
   const file = parseImportBytes(fileName, bytes);

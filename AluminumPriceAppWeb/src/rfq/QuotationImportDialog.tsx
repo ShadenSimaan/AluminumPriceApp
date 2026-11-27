@@ -5,9 +5,12 @@ import { parseLooseNumber } from "../quote/pricing";
 import {
   applyQuotationToRequest,
   parseSupplierQuotationFile,
+  SUPPLIER_QUOTATION_CSV_HEADER,
+  supplierQuotationChatPrompt,
   type ParsedSupplierQuotation,
 } from "./import/quotationImport";
 import { ImportFileError } from "./import/importer";
+import { cmToUnit } from "./units";
 import { Btn, Field, RfqModal, TextInput } from "./ui";
 
 const moneyIls = new Intl.NumberFormat("he-IL", { style: "currency", currency: "ILS", maximumFractionDigits: 2 });
@@ -42,6 +45,7 @@ export default function QuotationImportDialog({
   const [rateText, setRateText] = useState("");
   const [rateBusy, setRateBusy] = useState(false);
   const [rateHint, setRateHint] = useState("");
+  const [promptCopied, setPromptCopied] = useState(false);
 
   const rate = parseLooseNumber(rateText);
   const needsRate = Boolean(parsed && parsed.currency && parsed.currency !== "ILS");
@@ -95,6 +99,33 @@ export default function QuotationImportDialog({
     }
   };
 
+  const copyPrompt = async () => {
+    const prompt = supplierQuotationChatPrompt(
+      lang,
+      draft.projectName,
+      draft.items.map((item) => ({
+        reference: item.reference,
+        productType: d.openingType[item.openingType],
+        widthMm: item.widthCm != null ? cmToUnit(item.widthCm, "mm") : null,
+        heightMm: item.heightCm != null ? cmToUnit(item.heightCm, "mm") : null,
+        quantity: item.quantity,
+      }))
+    );
+    try {
+      await navigator.clipboard.writeText(prompt);
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = prompt;
+      area.setAttribute("readonly", "");
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand("copy");
+      area.remove();
+    }
+    setPromptCopied(true);
+    window.setTimeout(() => setPromptCopied(false), 2500);
+  };
+
   const commit = () => {
     if (!parsed || !preview || !rateOk) return;
     onCommit(preview.request, {
@@ -107,6 +138,18 @@ export default function QuotationImportDialog({
     <RfqModal title={d.ui.importQuotation} onClose={onCancel} dir={dir} wide>
       <div className="grid gap-4">
         <p className="text-sm text-slate-600">{d.ui.importQuotationHint}</p>
+
+        <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 grid gap-2">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <p className="text-sm text-slate-700">{d.ui.quotationPromptNote}</p>
+            <Btn type="button" onClick={() => void copyPrompt()}>
+              {promptCopied ? d.ui.quotationPromptCopied : d.ui.copyQuotationPrompt}
+            </Btn>
+          </div>
+          <pre dir="ltr" className="overflow-x-auto rounded border border-sky-100 bg-white p-2 text-xs leading-5 text-slate-800">
+            {SUPPLIER_QUOTATION_CSV_HEADER}
+          </pre>
+        </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Btn variant="primary" onClick={() => fileRef.current?.click()}>

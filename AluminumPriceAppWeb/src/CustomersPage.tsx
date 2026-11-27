@@ -3,6 +3,9 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import { createPortal } from "react-dom";
 import { ChevronDown, ChevronUp, Copy, FileText, FolderOpen, MoreVertical, Trash2, Upload } from "lucide-react";
 import { Customer, Quote, documentTypeLabel } from "./types";
+import type { Manufacturer, Profile } from "./types";
+import ManufacturerBadge from "./quote/ManufacturerBadge";
+import { quoteManufacturers } from "./quote/manufacturers";
 import type { DraftRow } from "./customers/customerImport";
 
 const CustomerImportDialog = React.lazy(() => import("./customers/CustomerImportDialog"));
@@ -17,11 +20,16 @@ const fmtDateTime = new Intl.DateTimeFormat("he-IL", { dateStyle: "medium", time
 type CustomersPageProps = {
   customers: Customer[];
   quotes: Quote[];
+  /** Used to show which company (Klil, Alumil, ...) each saved quote was made with */
+  profiles: Profile[];
+  manufacturers: Manufacturer[];
   /** Saved quote currently open in the הצעה tab */
   openQuoteId?: string;
   onOpenLast: (customerId: string) => void;
   onOpenQuote: (quoteId: string) => void;
   onDeleteQuote: (quoteId: string) => void;
+  /** Copy a single saved quote under the same customer */
+  onDuplicateQuote: (quoteId: string) => void;
   /** Open the folder where PDFs are saved (replaces per-customer export in list) */
   onOpenPdfFolder?: () => void;
   onDeleteCustomer: (customerId: string) => void;
@@ -32,10 +40,13 @@ type CustomersPageProps = {
 const CustomersPage: React.FC<CustomersPageProps> = ({
   customers,
   quotes,
+  profiles,
+  manufacturers,
   openQuoteId,
   onOpenLast,
   onOpenQuote,
   onDeleteQuote,
+  onDuplicateQuote,
   onOpenPdfFolder,
   onDeleteCustomer,
   onDuplicateCustomer,
@@ -57,28 +68,43 @@ const CustomersPage: React.FC<CustomersPageProps> = ({
   const toggleExpanded = (customerId: string) =>
     setExpandedId((cur) => (cur === customerId ? null : customerId));
 
+  const [search, setSearch] = useState("");
   const sortedCustomers = useMemo(
     () =>
-      [...customers].sort((a, b) => {
+      [...customers]
+        .filter((c) => {
+          const q = search.trim().toLowerCase();
+          if (!q) return true;
+          return [c.name, c.phone, c.email, c.notes].filter(Boolean).join(" ").toLowerCase().includes(q);
+        })
+        .sort((a, b) => {
         const latestA = latestMap[a.id]?.date ?? 0;
         const latestB = latestMap[b.id]?.date ?? 0;
         if (latestB !== latestA) return latestB - latestA;
         return (b.createdAt ?? 0) - (a.createdAt ?? 0);
       }),
-    [customers, latestMap]
+    [customers, latestMap, search]
   );
 
   return (
     <section className="grid gap-4 min-w-0 w-full max-w-full">
-      <div className="card p-4 sm:p-5 w-full min-w-0 max-w-full border-slate-200/80 shadow-sm">
+      <div className="card p-4 sm:p-5 w-full min-w-0 max-w-full">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-1 border-b border-slate-100">
           <div className="min-w-0">
-            <h2 className="text-lg font-semibold text-slate-900 tracking-tight">לקוחות</h2>
+            <h2 className="text-xl font-semibold text-slate-900">לקוחות</h2>
             <p className="text-xs text-slate-500 mt-0.5">ניהול לקוחות והצעות אחרונות</p>
           </div>
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="חיפוש לקוח לפי שם, טלפון או אימייל"
+            aria-label="חיפוש לקוח"
+            className="flex-1 min-w-[12rem] max-w-md rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+          />
           <button
             type="button"
-            className="inline-flex h-9 items-center gap-1.5 shrink-0 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
+            className="btn btn-secondary shrink-0"
             onClick={() => setImportOpen(true)}
             title="ייבוא לקוחות מקובץ CSV / Excel / אנשי קשר"
           >
@@ -102,7 +128,7 @@ const CustomersPage: React.FC<CustomersPageProps> = ({
         {/* Narrow and medium windows: stacked cards so nothing is clipped */}
         <div className="grid lg:hidden grid-cols-1 gap-3">
           {sortedCustomers.length === 0 ? (
-            <div className="text-slate-500 text-sm">אין לקוחות עדיין</div>
+            <div className="text-slate-500 text-sm">{search.trim() ? "אין לקוחות שמתאימים לחיפוש" : "אין לקוחות עדיין"}</div>
           ) : (
             sortedCustomers.map((c) => {
               const last = latestMap[c.id];
@@ -153,7 +179,10 @@ const CustomersPage: React.FC<CustomersPageProps> = ({
                     <CustomerQuotesList
                       quotes={quotesByCustomer[c.id] ?? []}
                       openQuoteId={openQuoteId}
+                      profiles={profiles}
+                      manufacturers={manufacturers}
                       onOpen={onOpenQuote}
+                      onDuplicate={onDuplicateQuote}
                       onDelete={onDeleteQuote}
                     />
                   )}
@@ -181,7 +210,7 @@ const CustomersPage: React.FC<CustomersPageProps> = ({
               {sortedCustomers.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-10 text-center text-slate-500">
-                    אין לקוחות עדיין
+                    {search.trim() ? "אין לקוחות שמתאימים לחיפוש" : "אין לקוחות עדיין"}
                   </td>
                 </tr>
               ) : (
@@ -227,7 +256,10 @@ const CustomersPage: React.FC<CustomersPageProps> = ({
                           <CustomerQuotesList
                             quotes={quotesByCustomer[c.id] ?? []}
                             openQuoteId={openQuoteId}
+                            profiles={profiles}
+                            manufacturers={manufacturers}
                             onOpen={onOpenQuote}
+                            onDuplicate={onDuplicateQuote}
                             onDelete={onDeleteQuote}
                           />
                         </td>
@@ -278,13 +310,19 @@ function QuotesToggle({
 
 function CustomerQuotesList({
   quotes,
+  profiles,
+  manufacturers,
   openQuoteId,
   onOpen,
+  onDuplicate,
   onDelete,
 }: {
   quotes: Quote[];
+  profiles: Profile[];
+  manufacturers: Manufacturer[];
   openQuoteId?: string;
   onOpen: (quoteId: string) => void;
+  onDuplicate: (quoteId: string) => void;
   onDelete: (quoteId: string) => void;
 }) {
   return (
@@ -292,17 +330,28 @@ function CustomerQuotesList({
       {quotes.map((q) => {
         const isPaymentRequest = q.documentType === "payment_request";
         const itemCount = (q.items?.length ?? 0) + (q.freeFormAdditions?.length ?? 0);
+        const companies = quoteManufacturers(q.items ?? [], profiles, manufacturers);
         return (
           <li
             key={q.id}
             className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2"
           >
-            <div className="min-w-0 text-sm text-slate-800">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-800">
+              {companies.length > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-1.5 py-0.5">
+                  {companies.map((m) => (
+                    <ManufacturerBadge key={m.id} manufacturer={m} className="h-6" />
+                  ))}
+                </span>
+              )}
+              <span>
               <span className="font-medium">
                 {documentTypeLabel(q.documentType)}
                 {isPaymentRequest && q.documentNumber
                   ? ` מס׳ ${String(q.documentNumber).padStart(4, "0")}`
-                  : ""}
+                  : !isPaymentRequest && q.quoteNumber
+                    ? ` מס׳ ${String(q.quoteNumber).padStart(4, "0")}`
+                    : ""}
               </span>
               <span className="text-slate-500">
                 {" • "}
@@ -317,6 +366,7 @@ function CustomerQuotesList({
                   פתוח כעת
                 </span>
               )}
+              </span>
             </div>
             <div className="flex items-center gap-1.5">
               <button
@@ -326,6 +376,16 @@ function CustomerQuotesList({
               >
                 <FileText className="h-4 w-4 shrink-0" aria-hidden />
                 פתח
+              </button>
+              <button
+                type="button"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-sm text-slate-700 hover:bg-slate-50"
+                onClick={() => onDuplicate(q.id)}
+                aria-label={`שכפול ${documentTypeLabel(q.documentType)}`}
+                title={`שכפול ה${documentTypeLabel(q.documentType)} לאותו לקוח`}
+              >
+                <Copy className="h-4 w-4 shrink-0 text-slate-500" aria-hidden />
+                שכפל
               </button>
               <button
                 type="button"

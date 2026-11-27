@@ -3,6 +3,7 @@
 
 import type { DocumentType, PdfDocumentKind, SeriesAppendixSettings } from "./types";
 import type { RfqItem } from "./rfq/types";
+import type { DiscountMode, PriceBasis } from "./quote/pricing";
 import { ADDITION_PROFILE_LABEL, documentTypeFolderName, normalizeDocumentType } from "./types";
 
 // Check if running in Tauri
@@ -260,6 +261,7 @@ export interface PdfAddon {
   name: string;
   price: string;
   checked: boolean;
+  custom?: boolean;
 }
 
 export interface PdfLineItem {
@@ -271,6 +273,7 @@ export interface PdfLineItem {
   details?: string;
   unitPrice: string;
   manualUnitPrice?: string;
+  priceBasis?: PriceBasis;
   subtotal?: number;
   addons: PdfAddon[];
   profileName?: string; // make sure this exists on your items
@@ -299,12 +302,20 @@ export interface PdfQuotePayload {
   title: string;
   documentType?: DocumentType;
   documentNumber?: number;
+  /** Running number of a הצעת מחיר. */
+  quoteNumber?: number;
   customerName: string;
   customerPhone?: string;
   customerEmail?: string;
   pdfDateMs?: number;
   notes?: string;
+  validityText?: string;
+  paymentTerms?: string;
+  installationTerms?: string;
   taxPercentText: string; // e.g. "18" or "0.18"
+  discountPercentText?: string;
+  discountMode?: DiscountMode;
+  discountFinalText?: string;
   items: PdfLineItem[];
   freeFormAdditions?: PdfFreeFormAddition[];
   pdfSaveFolder?: string; // Optional custom folder path for saving PDFs
@@ -317,6 +328,16 @@ export interface PdfQuotePayload {
   seriesAppendix?: SeriesAppendixSettings;
   /** True when the quote has not changed since it was last saved (shown in the "file exists" prompt). */
   quoteUnchanged?: boolean;
+  /** "אפשרויות זכוכית" section at the end of the PDF: names and descriptions only, never prices. */
+  glassOptions?: PdfGlassOption[];
+  /** Adds the original Kalil hardware note on the main page. */
+  originalHardwareNote?: boolean;
+}
+
+export interface PdfGlassOption {
+  name: string;
+  nameEn?: string;
+  description: string;
 }
 
 export type PdfExportResult =
@@ -474,12 +495,23 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 
 // --------- MAIN PUBLIC API ---------
 
-/** Build filename for PDF (customer name + optional doc number + date). */
-function getPdfFilename(
+/** Distinct company names of the quote lines (Alumil, קליל, EKLEIN…), in first-seen order. */
+export function pdfCompanyNames(items: Pick<PdfLineItem, "manufacturer">[]): string[] {
+  const names: string[] = [];
+  for (const it of items) {
+    const name = it.manufacturer?.name?.trim();
+    if (name && !names.includes(name)) names.push(name);
+  }
+  return names;
+}
+
+/** Build filename for PDF (customer name + quote companies + optional doc number + date). */
+export function getPdfFilename(
   customerName: string,
   pdfDateMs?: number,
   documentType?: DocumentType,
-  documentNumber?: number
+  documentNumber?: number,
+  companyNames: string[] = []
 ): string {
   const sourceDate = pdfDateMs ? new Date(pdfDateMs) : new Date();
   const yyyy = sourceDate.getFullYear();
@@ -487,7 +519,8 @@ function getPdfFilename(
   const dd = String(sourceDate.getDate()).padStart(2, "0");
   const datePart = `${yyyy}-${mm}-${dd}`;
   const nameForFile = (customerName || "לקוח ללא שם").trim().replace(/^לכבוד\s+/, "");
-  const safeBase = nameForFile.replace(/[\\/:*?"<>|]/g, "_");
+  const companies = companyNames.length ? ` - ${companyNames.join(" + ")}` : "";
+  const safeBase = `${nameForFile}${companies}`.replace(/[\\/:*?"<>|]/g, "_");
   const type = normalizeDocumentType(documentType);
   if (type === "payment_request" && documentNumber != null && documentNumber > 0) {
     const numPart = String(Math.floor(documentNumber)).padStart(4, "0");
@@ -513,7 +546,8 @@ export async function exportQuotePdf(payload: PdfQuotePayload): Promise<PdfExpor
     customerName,
     payload.pdfDateMs,
     documentType,
-    payload.documentNumber
+    payload.documentNumber,
+    pdfCompanyNames(payload.items)
   );
 
   // Always write the PDF that הדפסה opens. Reusing an older file showed a different document.
@@ -862,7 +896,8 @@ export async function printQuotePdf(payload: PdfQuotePayload): Promise<PdfPrintR
     customerName,
     payload.pdfDateMs,
     normalizeDocumentType(payload.documentType),
-    payload.documentNumber
+    payload.documentNumber,
+    pdfCompanyNames(payload.items)
   );
 
   return printPdfBytes(pdfArrayBuffer, filename);

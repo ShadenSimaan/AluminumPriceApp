@@ -3,7 +3,7 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { describe, expect, it } from "vitest";
 import { readXlsx } from "../import/xlsx";
-import { applyManualQuotation, applyQuotationToRequest, parseSupplierQuotationFile } from "../import/quotationImport";
+import { applyManualQuotation, applyQuotationToRequest, parseSupplierQuotationFile, supplierQuotationChatPrompt, SUPPLIER_QUOTATION_CSV_HEADER } from "../import/quotationImport";
 import { createRfqItem } from "../presets";
 import { createSupplierRequest, rfqUuid } from "../rfqState";
 
@@ -141,5 +141,21 @@ describe("manual supplier quotation prices", () => {
     expect(cleared.request.quotationStatus).toBe("pending");
     expect(cleared.request.supplierQuotation).toBeUndefined();
     expect(cleared.request.items[0].supplierPrice).toBeUndefined();
+  });
+});
+
+describe("supplier quotation ChatGPT prompt", () => {
+  it("includes the csv header, the request windows, and the mismatch checks", () => {
+    const prompt = supplierQuotationChatPrompt("he", "Thaber Assaf", [
+      { reference: "W-01", productType: "חלון הזזה", widthMm: 1600, heightMm: 1125, quantity: 1 },
+    ]);
+    expect(prompt).toContain(SUPPLIER_QUOTATION_CSV_HEADER);
+    expect(prompt).toContain("Thaber Assaf.csv");
+    expect(prompt).toContain("W-01 | חלון הזזה | 1600 x 1125 mm | qty 1");
+    expect(prompt).toContain("יותר מ-10");
+    expect(prompt.endsWith("הצעת הספק:")).toBe(true);
+    const unnamed = supplierQuotationChatPrompt("en", "  ", []);
+    expect(unnamed).toContain("customer written in the quotation");
+    expect(unnamed).toContain("(no windows on this request)");
   });
 });

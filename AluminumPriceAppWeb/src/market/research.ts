@@ -37,7 +37,7 @@ export class ProviderError extends Error {
 
 const SYSTEM = `You research current Israeli market prices for aluminium windows, doors and shutters, for an aluminium workshop that wants to see how its own selling price compares. You never see the workshop's price and must not guess it.
 
-Search in Hebrew first and prefer Israeli sources (.co.il, Israeli fabricators, installers and manufacturers). Cover the original system companies (the leading Israeli aluminium system manufacturers such as קליל, אלומיל/ALUMIL, אקסטל, and the manufacturer named in the specification) and several leading fabricators / installers that publish prices. Use manufacturer pages to identify the system and its options. Use named fabricators or installers to establish actual installed prices. Open (web_fetch) every page you cite, and copy the price exactly as printed.
+Search in Hebrew first and prefer Israeli sources (.co.il, Israeli fabricators, installers and manufacturers). Write queries that pin the market to Israel, for example "מחיר למ״ר חלון 7300 קליל", "מחירון חלונות אלומיניום למטר", or add "ישראל" / site:co.il. Ignore prices from outside Israel or not in ₪. Cover the original system companies (the leading Israeli aluminium system manufacturers such as קליל, אלומיל/ALUMIL, אקסטל, and the manufacturer named in the specification) and several leading fabricators / installers that publish prices. Use manufacturer pages to identify the system and its options. Use named fabricators or installers to establish actual installed prices. Open (web_fetch) every page you cite, and copy the price exactly as printed.
 
 Rules for the evidence you submit:
 - Only cite pages that appeared in your search or fetch results in this conversation. Never cite a page from memory, never invent a seller, URL or amount, and never report a price you did not read on the page.
@@ -169,7 +169,7 @@ export async function runResearch(spec: MarketSpec, deps: ResearchDeps): Promise
           type: "web_search_20260318",
           name: "web_search",
           max_uses: deps.maxSearches ?? 8,
-          user_location: { type: "approximate", country: "IL", timezone: "Asia/Jerusalem" },
+          // No user_location: the search provider rejects country "IL"; the prompt keeps results Israeli.
         },
         { type: "web_fetch_20260318", name: "web_fetch", max_uses: 12, max_content_tokens: 20000 },
         SUBMIT_TOOL,

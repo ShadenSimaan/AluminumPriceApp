@@ -81,6 +81,7 @@ describe("research verification (code, not model)", () => {
     const p = calls[0] as unknown as { fallbacks: string; tools: { type?: string; name: string }[]; messages: { content: string }[] };
     expect(p.fallbacks).toBe("default");
     expect(p.tools.map((t) => t.type ?? t.name)).toEqual(["web_search_20260318", "web_fetch_20260318", "submit_market_evidence"]);
+    expect(p.tools[0]).not.toHaveProperty("user_location");
     expect(r.source).toBe("live");
     expect(r.searches).toBe(0);
     expect(r.evidence.map((e) => [e.amount, e.verification, e.unitVerified])).toEqual([
