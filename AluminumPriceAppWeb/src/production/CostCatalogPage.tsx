@@ -10,12 +10,17 @@ import { templateKind } from "./matching";
 import type { AccessoryDef, CostingSettings, HardwareBasis, HardwareRule, OpeningKind, ProductionState, ShutterUnit, TemplateDef } from "./types";
 import { OPENING_KINDS } from "./types";
 import { NumberField, TextField, VerifyBadge } from "./ui";
+import type { Manufacturer, Profile } from "../types";
+import { GlassPriceListEditor, ProfileGlassLinks, SeriesGlassConfigs } from "./SeriesGlassPanels";
+import { CatalogScanPanel } from "./CatalogScanPanel";
 
 const BASIS_LABELS: Record<HardwareBasis, string> = {
   item: "לפריט",
   sash: "לכנף",
   sash_perimeter_m: "מ״א להיקף כנף",
   frame_perimeter_m: "מ״א להיקף משקוף",
+  glass_perimeter_m: "מ״א להיקף הזכוכית",
+  extra_leaf: "לכנף נוספת (מעבר לראשונה)",
 };
 const SHUTTER_UNITS: Record<ShutterUnit, string> = {
   m2: "למ״ר",
@@ -48,10 +53,14 @@ export default function CostCatalogPage({
   production,
   onUpdate,
   onBack,
+  profiles = [],
+  manufacturers = [],
 }: {
   production: ProductionState;
   onUpdate: (fn: (p: ProductionState) => ProductionState) => void;
   onBack?: () => void;
+  profiles?: Profile[];
+  manufacturers?: Manufacturer[];
 }) {
   const s = production.settings;
   const set = (fn: (s: CostingSettings) => CostingSettings) => onUpdate((p) => ({ ...p, settings: fn(p.settings) }));
@@ -74,6 +83,12 @@ export default function CostCatalogPage({
         )}
       </div>
 
+      {profiles.length > 0 && (
+        <Block title="בדיקת התאמה — תבניות ייצור ↔ קטלוג" subtitle="משקלים, נוסחאות, חברה וסדרה, וקישור כל פרופיל במחירון לתבניות">
+          <CatalogScanPanel s={s} catalog={catalog} profiles={profiles} manufacturers={manufacturers} />
+        </Block>
+      )}
+
       <Block title="אלומיניום — מחיר קליל לק״ג לפי סדרה" subtitle="מחיר רכישה לק״ג לפני מע״מ" defaultOpen badge={missingKg.length ? <VerifyBadge>{missingKg.length} סדרות ללא מחיר</VerifyBadge> : undefined}>
         <KgPrices s={s} set={set} series={catalog.series} />
       </Block>
@@ -82,9 +97,23 @@ export default function CostCatalogPage({
         <GlassTypes s={s} set={set} />
       </Block>
 
-      <Block title="הרכב זכוכית (מרווח אוויר) לפי סדרה" subtitle="זכוכית חוץ – מרווח – זכוכית פנים, במ״מ">
-        <GlassConfigs s={s} set={set} />
+      <Block
+        title="הרכב זכוכית (מרווח אוויר) לפי סדרה"
+        subtitle="זכוכית חוץ – מרווח – זכוכית פנים, במ״מ · טווח זיגוג, נוסחאות זכוכית ומחיר למ״ר לכל סדרה"
+        badge={s.glassConfigs.some((g) => g.verified === false) ? <VerifyBadge>{s.glassConfigs.filter((g) => g.verified === false).length} לאימות</VerifyBadge> : undefined}
+      >
+        <SeriesGlassConfigs s={s} set={set} catalog={catalog} manufacturers={manufacturers} profiles={profiles} />
       </Block>
+
+      <Block title="מחירון זכוכית לפי עובי" subtitle="מחיר קנייה למ״ר לכל עובי זכוכית, הרכבת בידודית, חיסום וארגון" badge={!s.glassPrices.verified ? <VerifyBadge>מחירי הערכה</VerifyBadge> : undefined}>
+        <GlassPriceListEditor s={s} set={set} />
+      </Block>
+
+      {profiles.length > 0 && (
+        <Block title="פרופילים במחירון — סדרה, קישור וזכוכית" subtitle="לכל פרופיל: חברה, סדרה, תבניות ייצור והרכב הזכוכית שיוזמן">
+          <ProfileGlassLinks s={s} catalog={catalog} profiles={profiles} manufacturers={manufacturers} />
+        </Block>
+      )}
 
       <Block title="תריסים, רשתות, ייצור והתקנה" subtitle="מחירי רכישה ועלויות עבודה">
         <OtherPrices s={s} set={set} />
@@ -225,41 +254,6 @@ function GlassTypes({ s, set }: { s: CostingSettings; set: SetFn }) {
         <button type="button" className="btn btn-secondary" onClick={() => set((x) => ({ ...x, glassTypes: [...x.glassTypes, { id: newId(), name: "זכוכית חדשה", pricePerM2: 0 }] }))}>
           <Plus className="w-4 h-4" aria-hidden />
           סוג זכוכית חדש
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function GlassConfigs({ s, set }: { s: CostingSettings; set: SetFn }) {
-  const update = (i: number, patch: Partial<CostingSettings["glassConfigs"][number]>) =>
-    set((x) => ({ ...x, glassConfigs: x.glassConfigs.map((g, k) => (k === i ? { ...g, ...patch } : g)) }));
-  return (
-    <div className="grid gap-1.5">
-      <div className="grid grid-cols-[6rem_5rem_5rem_5rem_1fr_auto] gap-2 text-xs text-slate-500">
-        <span>סדרה</span>
-        <span>חוץ (מ״מ)</span>
-        <span>מרווח (מ״מ)</span>
-        <span>פנים (מ״מ)</span>
-        <span>הערה</span>
-        <span />
-      </div>
-      {s.glassConfigs.map((g, i) => (
-        <div key={i} className="grid grid-cols-[6rem_5rem_5rem_5rem_1fr_auto] gap-2 items-center">
-          <TextField className="w-full min-w-0" value={g.series} onCommit={(series) => update(i, { series })} ariaLabel="סדרה" />
-          <NumberField className="w-full min-w-0" value={g.outerMm} allowEmpty={false} onCommit={(v) => update(i, { outerMm: v ?? 0 })} ariaLabel="זכוכית חוץ" />
-          <NumberField className="w-full min-w-0" value={g.gapMm} allowEmpty={false} onCommit={(v) => update(i, { gapMm: v ?? 0 })} ariaLabel="מרווח אוויר" />
-          <NumberField className="w-full min-w-0" value={g.innerMm} allowEmpty={false} onCommit={(v) => update(i, { innerMm: v ?? 0 })} ariaLabel="זכוכית פנים" />
-          <TextField className="w-full min-w-0" value={g.note ?? ""} onCommit={(note) => update(i, { note })} ariaLabel="הערה" />
-          <button type="button" className="btn btn-ghost px-2 text-rose-600" aria-label="מחיקה" onClick={() => set((x) => ({ ...x, glassConfigs: x.glassConfigs.filter((_, k) => k !== i) }))}>
-            <Trash2 className="w-4 h-4" />
-          </button>
-        </div>
-      ))}
-      <div>
-        <button type="button" className="btn btn-secondary" onClick={() => set((x) => ({ ...x, glassConfigs: [...x.glassConfigs, { series: "", outerMm: 4, gapMm: 6, innerMm: 4 }] }))}>
-          <Plus className="w-4 h-4" aria-hidden />
-          הרכב לסדרה נוספת
         </button>
       </div>
     </div>

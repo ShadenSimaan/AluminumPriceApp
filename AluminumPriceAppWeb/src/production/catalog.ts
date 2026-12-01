@@ -5,6 +5,10 @@ import type {
   CostingSettings,
   ExtraCost,
   GlassConfig,
+  GlassOrder,
+  GlassOrderLine,
+  GlassPriceList,
+  GlassSupplierContact,
   GlassType,
   HardwareRule,
   KlilCatalog,
@@ -14,8 +18,21 @@ import type {
   TemplateDef,
 } from "./types";
 import { OPENING_KINDS } from "./types";
+import { templateKind } from "./matching";
+import type { LinkCatalog } from "../quote/profileSpec";
+import { GRAZIANI_ACCESSORIES, GRAZIANI_RULES, HARDWARE_RULES_VERSION, LEGACY_RULE_ID } from "./graziani";
+import { BUNDLED_GLASS_CONFIGS, DEFAULT_GLASS_PRICES, GLASS_CONFIGS_VERSION, findGlassConfig, glassConfigCode, normalizeBuild } from "./glassRules";
 
 export const KLIL_CATALOG = seed as KlilCatalog;
+
+/**
+ * Corrections of errors in the Alumin-Packer data, applied under the user's own overrides. Only values the
+ * data itself proves wrong are corrected; doubtful values are listed by the consistency scan (catalogScan.ts).
+ */
+export const PROFILE_CORRECTIONS: Record<string, { set: Partial<ProfileDef>; reason: string }> = {
+  // Makat 5922 (שתל למזוזה) is one Kalil profile: 209 g/m in series 7600; in 9000 the makat was typed as its weight.
+  p626: { set: { weightGm: 209 }, reason: "משקל 5922 גרם/מ׳ הוקלד במקום המשקל — אותו מק״ט בסדרה 7600 שוקל 209 גרם/מ׳" },
+};
 
 export const DEFAULT_GLASS_TYPES: GlassType[] = [
   {
@@ -42,18 +59,45 @@ export const DEFAULT_GLASS_TYPES: GlassType[] = [
     description: "זכוכית בעלת ציפוי מיוחד המשפר את הבידוד התרמי ומפחית את מעבר החום בין פנים המבנה לסביבה החיצונית.",
     builtin: true,
   },
+  {
+    id: "frosted",
+    supplierOnly: true,
+    name: "חלבית (סאטן)",
+    nameEn: "Frosted / Satin",
+    pricePerM2: 190,
+    description: "זכוכית אטומה למבט ומעבירה אור — לחדרי רחצה ושירותים.",
+    builtin: true,
+  },
+  {
+    id: "grey",
+    supplierOnly: true,
+    name: "אפורה (כהה)",
+    nameEn: "Grey Tinted",
+    pricePerM2: 170,
+    description: "זכוכית בגוון אפור המפחיתה סנוור.",
+    builtin: true,
+  },
+  {
+    id: "bronze",
+    supplierOnly: true,
+    name: "ברונזה",
+    nameEn: "Bronze Tinted",
+    pricePerM2: 170,
+    description: "זכוכית בגוון ברונזה.",
+    builtin: true,
+  },
+  {
+    id: "reflective",
+    supplierOnly: true,
+    name: "רפלקטיבית",
+    nameEn: "Reflective",
+    pricePerM2: 220,
+    description: "זכוכית מחזירת אור וחום, נראית כמראה מבחוץ.",
+    builtin: true,
+  },
 ];
 
-export const DEFAULT_GLASS_CONFIGS: GlassConfig[] = [
-  { series: "1700", outerMm: 4, gapMm: 6, innerMm: 4 },
-  { series: "7000", outerMm: 4, gapMm: 6, innerMm: 4 },
-  { series: "7600", outerMm: 6, gapMm: 12, innerMm: 6 },
-  { series: "7300", outerMm: 6, gapMm: 8, innerMm: 6 },
-  { series: "5600", outerMm: 6, gapMm: 10, innerMm: 5, note: "הזכוכית 5 מ״מ בצד הפנימי" },
-  { series: "4400", outerMm: 4, gapMm: 8, innerMm: 4 },
-  { series: "4300", outerMm: 4, gapMm: 6, innerMm: 4 },
-  { series: "4900", outerMm: 6, gapMm: 8, innerMm: 5, note: "5 מ״מ בצד הפנימי — לאמת" },
-];
+export const DEFAULT_GLASS_CONFIGS: GlassConfig[] = BUNDLED_GLASS_CONFIGS;
 
 /** Kalil purchase prices per kg, excluding VAT (supplied by the business). */
 export const DEFAULT_KG_PRICES: Record<string, number> = {
@@ -91,7 +135,7 @@ function seedRule(
   return { id, series, opening, accessoryId: a.id, makat: a.makat, name: a.name, supplier: a.supplier, basis, qty, verified: false, note };
 }
 
-export const DEFAULT_HARDWARE_RULES: HardwareRule[] = [
+const LEGACY_HARDWARE_RULES: HardwareRule[] = [
   // 7300 sliding
   seedRule("r7300-corner", "7300", "sliding", "7305", "sash", 4, "פינה לכל פינת כנף"),
   seedRule("r7300-wheel", "7300", "sliding", "1692", "sash", 2, "שני גלגלים לכנף הזזה"),
@@ -118,10 +162,18 @@ export const DEFAULT_HARDWARE_RULES: HardwareRule[] = [
   seedRule("r4300-door-corner", "4300", "door", "4315", "sash", 4),
 ].filter((r): r is HardwareRule => r !== null);
 
+/** Bundled accessory rules: the Graziani set (with photos), plus the first defaults for series it lacks. */
+export const DEFAULT_HARDWARE_RULES: HardwareRule[] = [
+  ...LEGACY_HARDWARE_RULES.filter((r) => !LEGACY_RULE_ID.test(r.id)),
+  ...GRAZIANI_RULES,
+];
+
 export const DEFAULT_COSTING_SETTINGS: CostingSettings = {
   glassTypes: DEFAULT_GLASS_TYPES,
   defaultGlassTypeId: "clear",
   glassConfigs: DEFAULT_GLASS_CONFIGS,
+  glassConfigsVersion: GLASS_CONFIGS_VERSION,
+  glassPrices: DEFAULT_GLASS_PRICES,
   kgPriceBySeries: DEFAULT_KG_PRICES,
   shutter: { price: 385, unit: "m2" },
   screen: { price: 0, unit: "m2" },
@@ -134,13 +186,14 @@ export const DEFAULT_COSTING_SETTINGS: CostingSettings = {
   accessoryPrices: {},
   customAccessories: [],
   hardwareRules: DEFAULT_HARDWARE_RULES,
+  hardwareRulesVersion: HARDWARE_RULES_VERSION,
   profileOverrides: {},
   customProfiles: [],
   customTemplates: [],
 };
 
 export function defaultProductionState(): ProductionState {
-  return { settings: structuredClone(DEFAULT_COSTING_SETTINGS), projects: {} };
+  return { settings: structuredClone(DEFAULT_COSTING_SETTINGS), projects: {}, glassOrders: [], glassSuppliers: [], nextGlassOrderNumber: 1 };
 }
 
 const num = (v: unknown, fallback = 0): number => {
@@ -171,6 +224,46 @@ function normalizeTemplate(t: any): TemplateDef | null {
 
 const extraCost = (c: any): ExtraCost | null => (c && str(c.id) ? { id: str(c.id), name: str(c.name), amount: num(c.amount) } : null);
 
+/**
+ * Saved rules from before the Graziani set: the untouched first defaults (unverified, by id) are replaced
+ * by the Graziani rules; the user's own and verified rules stay. Later loads keep the list as saved.
+ */
+function mergeBundledRules(saved: HardwareRule[], version: number): HardwareRule[] {
+  if (version >= HARDWARE_RULES_VERSION) return saved;
+  const kept = saved.filter((h) => !(LEGACY_RULE_ID.test(h.id) && !h.verified));
+  return [...kept, ...GRAZIANI_RULES.filter((g) => !kept.some((k) => k.id === g.id)).map((g) => ({ ...g }))];
+}
+
+/**
+ * Series build-ups added in a later version join the saved list once (series the user already has keep the
+ * user's values, but get the researched source when they had none). Later loads keep the list as saved.
+ */
+function mergeBundledConfigs(saved: GlassConfig[], version: number): GlassConfig[] {
+  if (version >= GLASS_CONFIGS_VERSION) return saved;
+  const out = saved.map((g) => {
+    const b = findGlassConfig(BUNDLED_GLASS_CONFIGS, g.series);
+    return b && !g.source && b.source ? { ...g, source: b.source, ...(b.verified != null && g.verified == null ? { verified: b.verified } : {}) } : g;
+  });
+  for (const b of BUNDLED_GLASS_CONFIGS) if (!findGlassConfig(out, b.series)) out.push({ ...b });
+  return out;
+}
+
+function normalizeGlassPrices(raw: unknown): GlassPriceList {
+  const d = DEFAULT_GLASS_PRICES;
+  const r = rec(raw);
+  if (!raw) return structuredClone(d);
+  const panes: Record<string, number> = {};
+  for (const [k, v] of Object.entries(rec(r.panes))) if (isFinite(Number(v)) && v !== "" && v != null) panes[k] = Number(v);
+  return {
+    panes: Object.keys(panes).length ? panes : { ...d.panes },
+    temperedPerM2: num(r.temperedPerM2, d.temperedPerM2),
+    insulatedPerM2: num(r.insulatedPerM2, d.insulatedPerM2),
+    warmEdgePerM2: num(r.warmEdgePerM2, d.warmEdgePerM2),
+    argonPerM2: num(r.argonPerM2, d.argonPerM2),
+    verified: r.verified === true,
+  };
+}
+
 export function normalizeCostingSettings(raw: unknown): CostingSettings {
   const d = DEFAULT_COSTING_SETTINGS;
   const r = rec(raw);
@@ -178,11 +271,24 @@ export function normalizeCostingSettings(raw: unknown): CostingSettings {
     g && str(g.id) ? { ...g, id: str(g.id), name: str(g.name), pricePerM2: num(g.pricePerM2) } : null
   );
   const glassConfigs = arr<GlassConfig>(r.glassConfigs, (g) =>
-    g && str(g.series) ? { series: str(g.series), outerMm: num(g.outerMm), gapMm: num(g.gapMm), innerMm: num(g.innerMm), note: str(g.note) || undefined } : null
+    g && str(g.series)
+      ? {
+          series: str(g.series),
+          outerMm: num(g.outerMm),
+          gapMm: num(g.gapMm),
+          innerMm: num(g.innerMm),
+          ...(str(g.outerThk) ? { outerThk: str(g.outerThk) } : {}),
+          ...(str(g.innerThk) ? { innerThk: str(g.innerThk) } : {}),
+          note: str(g.note) || undefined,
+          ...(num(g.pricePerM2) > 0 ? { pricePerM2: num(g.pricePerM2) } : {}),
+          ...(str(g.source) ? { source: str(g.source) } : {}),
+          ...(typeof g.verified === "boolean" ? { verified: g.verified } : {}),
+        }
+      : null
   );
   const kg: Record<string, number> = {};
   for (const [k, v] of Object.entries(rec(r.kgPriceBySeries))) if (isFinite(Number(v))) kg[k] = Number(v);
-  const rules = arr<HardwareRule>(r.hardwareRules, (h) =>
+  const savedRules = arr<HardwareRule>(r.hardwareRules, (h) =>
     h && str(h.id)
       ? {
           id: str(h.id),
@@ -192,7 +298,7 @@ export function normalizeCostingSettings(raw: unknown): CostingSettings {
           makat: str(h.makat),
           name: str(h.name),
           supplier: str(h.supplier),
-          basis: ["item", "sash", "sash_perimeter_m", "frame_perimeter_m"].includes(h.basis) ? h.basis : "item",
+          basis: ["item", "sash", "sash_perimeter_m", "frame_perimeter_m", "glass_perimeter_m", "extra_leaf"].includes(h.basis) ? h.basis : "item",
           qty: num(h.qty),
           verified: h.verified === true,
           note: str(h.note) || undefined,
@@ -214,9 +320,14 @@ export function normalizeCostingSettings(raw: unknown): CostingSettings {
   const labor = rec(r.labor);
   const cutting = rec(r.cutting);
   return {
-    glassTypes: glassTypes.length ? glassTypes : structuredClone(d.glassTypes),
+    // Built-in glass types added in later versions appear next to the saved ones.
+    glassTypes: glassTypes.length
+      ? [...glassTypes, ...d.glassTypes.filter((b) => !glassTypes.some((g) => g.id === b.id)).map((b) => ({ ...b }))]
+      : structuredClone(d.glassTypes),
     defaultGlassTypeId: str(r.defaultGlassTypeId, d.defaultGlassTypeId),
-    glassConfigs: raw && Array.isArray(r.glassConfigs) ? glassConfigs : structuredClone(d.glassConfigs),
+    glassConfigs: raw && Array.isArray(r.glassConfigs) ? mergeBundledConfigs(glassConfigs, num(r.glassConfigsVersion)) : structuredClone(d.glassConfigs),
+    glassConfigsVersion: GLASS_CONFIGS_VERSION,
+    glassPrices: normalizeGlassPrices(r.glassPrices),
     kgPriceBySeries: raw && r.kgPriceBySeries ? kg : { ...d.kgPriceBySeries },
     shutter: {
       price: num(shutter.price, d.shutter.price),
@@ -240,7 +351,8 @@ export function normalizeCostingSettings(raw: unknown): CostingSettings {
     customAccessories: arr<AccessoryDef>(r.customAccessories, (a) =>
       a && str(a.id) ? { id: str(a.id), series: str(a.series), makat: str(a.makat), name: str(a.name), supplier: str(a.supplier), unit: str(a.unit) || undefined } : null
     ),
-    hardwareRules: raw && Array.isArray(r.hardwareRules) ? rules : structuredClone(d.hardwareRules),
+    hardwareRules: raw && Array.isArray(r.hardwareRules) ? mergeBundledRules(savedRules, num(r.hardwareRulesVersion)) : structuredClone(d.hardwareRules),
+    hardwareRulesVersion: HARDWARE_RULES_VERSION,
     profileOverrides: overrides,
     customProfiles: arr<ProfileDef>(r.customProfiles, (p) =>
       p && str(p.id)
@@ -266,6 +378,7 @@ function normalizeProject(quoteId: string, raw: any): ProjectRecord {
       ...(Object.keys(vars).length ? { vars } : {}),
       ...(isFinite(Number(l.sashCount)) && l.sashCount != null ? { sashCount: Number(l.sashCount) } : {}),
       ...(isFinite(Number(l.laborOverride)) && l.laborOverride != null ? { laborOverride: Number(l.laborOverride) } : {}),
+      ...(normalizeBuild(l.glassBuild) ? { glassBuild: normalizeBuild(l.glassBuild) } : {}),
     };
   }
   return {
@@ -280,14 +393,78 @@ function normalizeProject(quoteId: string, raw: any): ProjectRecord {
     glassSupplier: str(r.glassSupplier),
     hardwareSupplier: str(r.hardwareSupplier),
     notes: str(r.notes),
+    profileColor: str(r.profileColor),
+    profileNotes: str(r.profileNotes),
+    profileEdits: rec(r.profileEdits) as ProjectRecord["profileEdits"],
+    extraProfiles: arr(r.extraProfiles, (x) =>
+      x && str(x.id)
+        ? { id: str(x.id), makat: str(x.makat), name: str(x.name), series: str(x.series), supplier: str(x.supplier, "קליל"), bars: num(x.bars, 1), stockMm: num(x.stockMm, 6000), weightGm: num(x.weightGm) }
+        : null
+    ),
   };
+}
+
+const GLASS_ORDER_STATUSES = ["draft", "sent", "confirmed", "supplied", "cancelled"] as const;
+
+function normalizeGlassOrderLine(l: any): GlassOrderLine | null {
+  if (!l || !str(l.id)) return null;
+  const build = normalizeBuild(l.build) ?? { outer: { thickness: "4", typeId: "clear" } };
+  return {
+    id: str(l.id),
+    reference: str(l.reference),
+    location: str(l.location),
+    series: str(l.series),
+    openingLabel: str(l.openingLabel),
+    widthMm: num(l.widthMm),
+    heightMm: num(l.heightMm),
+    qty: num(l.qty, 1),
+    build,
+    notes: str(l.notes),
+    ...(num(l.pricePerM2) > 0 ? { pricePerM2: num(l.pricePerM2) } : {}),
+    ...(l.needsReview ? { needsReview: true } : {}),
+  };
+}
+
+export function normalizeGlassOrder(o: any): GlassOrder | null {
+  if (!o || !str(o.id)) return null;
+  return {
+    id: str(o.id),
+    number: num(o.number, 0),
+    ...(str(o.quoteId) ? { quoteId: str(o.quoteId) } : {}),
+    customerName: str(o.customerName),
+    site: str(o.site),
+    ...(str(o.supplierId) ? { supplierId: str(o.supplierId) } : {}),
+    supplierName: str(o.supplierName),
+    status: (GLASS_ORDER_STATUSES as readonly string[]).includes(o.status) ? o.status : "draft",
+    createdAt: num(o.createdAt, Date.now()),
+    updatedAt: num(o.updatedAt, Date.now()),
+    ...(num(o.requiredBy) > 0 ? { requiredBy: num(o.requiredBy) } : {}),
+    ...(num(o.sentAt) > 0 ? { sentAt: num(o.sentAt) } : {}),
+    supplierRef: str(o.supplierRef),
+    delivery: o.delivery === "pickup" ? "pickup" : "delivery",
+    notes: str(o.notes),
+    lines: arr(o.lines, normalizeGlassOrderLine),
+  };
+}
+
+function normalizeGlassSupplier(s: any): GlassSupplierContact | null {
+  if (!s || !str(s.id)) return null;
+  return { id: str(s.id), name: str(s.name), contact: str(s.contact), phone: str(s.phone), email: str(s.email), address: str(s.address), notes: str(s.notes) };
 }
 
 export function normalizeProductionState(raw: unknown): ProductionState {
   const r = rec(raw);
   const projects: Record<string, ProjectRecord> = {};
   for (const [k, v] of Object.entries(rec(r.projects))) projects[k] = normalizeProject(k, v);
-  return { settings: normalizeCostingSettings(raw ? r.settings : undefined), projects };
+  const glassOrders = arr(r.glassOrders, normalizeGlassOrder);
+  const maxNo = glassOrders.reduce((m, o) => Math.max(m, o.number), 0);
+  return {
+    settings: normalizeCostingSettings(raw ? r.settings : undefined),
+    projects,
+    glassOrders,
+    glassSuppliers: arr(r.glassSuppliers, normalizeGlassSupplier),
+    nextGlassOrderNumber: Math.max(num(r.nextGlassOrderNumber, 1), maxNo + 1, 1),
+  };
 }
 
 export function newProject(quoteId: string, settings: CostingSettings): ProjectRecord {
@@ -304,6 +481,10 @@ export function newProject(quoteId: string, settings: CostingSettings): ProjectR
     glassSupplier: "",
     hardwareSupplier: "",
     notes: "",
+    profileColor: "",
+    profileNotes: "",
+    profileEdits: {},
+    extraProfiles: [],
   };
 }
 
@@ -321,8 +502,9 @@ export type EffectiveCatalog = {
 export function effectiveCatalog(settings: CostingSettings, base: KlilCatalog = KLIL_CATALOG): EffectiveCatalog {
   const profiles = new Map<string, ProfileDef>();
   for (const p of base.profiles) {
+    const fixed = PROFILE_CORRECTIONS[p.id] ? { ...p, ...PROFILE_CORRECTIONS[p.id].set } : p;
     const o = settings.profileOverrides[p.id];
-    profiles.set(p.id, o ? { ...p, ...o } : p);
+    profiles.set(p.id, o ? { ...fixed, ...o } : fixed);
   }
   for (const p of settings.customProfiles) profiles.set(p.id, p);
   const customById = new Map(settings.customTemplates.map((t) => [t.id, t]));
@@ -330,18 +512,21 @@ export function effectiveCatalog(settings: CostingSettings, base: KlilCatalog = 
     ...base.templates.map((t) => customById.get(t.id) ?? t),
     ...settings.customTemplates.filter((t) => !base.templates.some((b) => b.id === t.id)),
   ];
-  const accessories = [...base.accessories, ...settings.customAccessories];
+  const accessories = [...base.accessories, ...GRAZIANI_ACCESSORIES, ...settings.customAccessories];
   const series = [
     ...new Set([
       ...base.series,
       ...settings.customProfiles.map((p) => p.series),
       ...settings.customTemplates.map((t) => t.series),
       ...Object.keys(settings.kgPriceBySeries),
-      ...settings.glassConfigs.map((g) => g.series),
     ]),
   ]
-    .filter(Boolean)
-    .sort((a, b) => a.localeCompare(b, "he", { numeric: true }));
+    .filter(Boolean);
+  // Glass build-ups of real series (not "מעקה"), and S350 only once next to Alumin-Packer's "s350".
+  for (const g of settings.glassConfigs) {
+    if (/\d/.test(g.series) && !series.some((x) => x.toUpperCase() === g.series.toUpperCase())) series.push(g.series);
+  }
+  series.sort((a, b) => a.localeCompare(b, "he", { numeric: true }));
   return {
     profiles,
     templates,
@@ -352,10 +537,16 @@ export function effectiveCatalog(settings: CostingSettings, base: KlilCatalog = 
   };
 }
 
+/** Production templates in the shape the price-profile link needs. */
+export function linkCatalog(settings: CostingSettings): LinkCatalog {
+  const c = effectiveCatalog(settings);
+  return { templateSeries: new Set(c.templates.map((t) => t.series)), templates: c.templates, kindOf: templateKind };
+}
+
 export function glassConfigText(cfg: GlassConfig | undefined): string {
-  return cfg ? `${cfg.outerMm}-${cfg.gapMm}-${cfg.innerMm}` : "";
+  return cfg ? glassConfigCode(cfg) : "";
 }
 
 export function glassConfigFor(settings: CostingSettings, series: string): GlassConfig | undefined {
-  return settings.glassConfigs.find((g) => g.series === series);
+  return findGlassConfig(settings.glassConfigs, series);
 }

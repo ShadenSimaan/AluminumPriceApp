@@ -1,6 +1,7 @@
 // FILE: src/QuotePage.tsx
 import React, { useMemo } from "react";
-import { Calculator, FileDown, FolderOpen, Pencil, Printer, Save, Search, Settings } from "lucide-react";
+import { normalizeWhatsappPhone } from "./share/whatsapp";
+import { Calculator, FileDown, FolderOpen, Pencil, Printer, Save, Search, Settings, Trash2 } from "lucide-react";
 import {
   AppState,
   LineItem,
@@ -40,6 +41,7 @@ import WindowImportPreview from "./quote/WindowImportPreview";
 import type { WindowImportResult } from "./quote/windowImport";
 import { importWindowsFromFile, quoteLineFromWindow } from "./quote/windowImport";
 import RfqItemEditor from "./rfq/RfqItemEditor";
+import { sizedMotor } from "./quote/shutterMotors";
 import RfqImportDialog from "./rfq/RfqImportDialog";
 import MarketLinePanel from "./market/MarketLinePanel";
 import MarketSummaryCard from "./market/MarketSummaryCard";
@@ -144,6 +146,10 @@ type QuotePageProps = {
   onExportPdf: () => void;
   /** Open PDF in a viewer for printing / printer selection */
   onPrintPdf?: () => void;
+  /** Opens the customer's WhatsApp chat with the PDF; shown only when the customer has a phone number. */
+  onSendWhatsapp?: () => void;
+  /** Phone used for WhatsApp: the quote's, or the customer card's. */
+  whatsappPhone?: string;
   /** When true, show PDF save folder control beside export button (Tauri only) */
   showPdfFolderControl?: boolean;
   pdfSaveFolder?: string;
@@ -180,13 +186,23 @@ function displayToCm(display: number, unit: "cm" | "mm"): number {
 /** ===== Items table: column widths sized to their content (same idea as the PDF table) ===== */
 type ItemsColKey = "num" | "profile" | "dims" | "location" | "details" | "unitPrice" | "qty" | "total" | "actions";
 const ITEMS_COL_ORDER: ItemsColKey[] = ["num", "profile", "dims", "location", "details", "unitPrice", "qty", "total", "actions"];
-type ItemsColumnContent = Record<ItemsColKey, string[]> & { headers: Record<ItemsColKey, string> };
+type ItemsColumnContent = Record<ItemsColKey, string[]> & {
+  headers: Record<ItemsColKey, string>;
+  /** Drawing references shown next to the thumbnail in the profile column */
+  thumbRefs: string[];
+};
 
 // Sizes in rem, matching the Tailwind classes used by the cells
 const CELL_PAD_X_REM = 1.5; // px-3 on both sides of every cell
+const COMPACT_CELL_PAD_X_REM = 0.75; // .items-compact: px-1.5 on both sides
+const MERGED_CELL_PAD_X_REM = 0.5; // .items-merged: px-1 on both sides
+const DELETE_ICON_BTN_REM = 2; // icon-only delete button (w-4 icon + p-1.5 + border)
+const THUMB_BLOCK_REM = 4.5; // w-14 thumbnail + gap-2 + px-1 of the drawing button
 const EDITABLE_BTN_PAD_REM = 0.5; // px-1 inside the full-width click-to-edit buttons
 const DRAG_HANDLE_GAP_REM = 0.5; // gap-2 between "⋮⋮" and the row number
-const PROFILE_EDIT_BTN_REM = 1.75; // pencil (w-4) + p-1 + gap-1 next to the profile name
+// pencil (w-4 + p-1 + gap-1) and the dropdown chevron (w-4 + gap) + px-1 of the trigger
+const PROFILE_CONTROLS_REM = 3.25;
+const MERGED_HEADERS = { location: "מיקום / פרטים", unitPrice: "מחיר ליח׳ / כמות" };
 const DELETE_BTN_PAD_REM = 1.25; // px-2.5 on the delete button
 const PROFILE_MAX_SHARE = 0.4;
 const PROFILE_MIN_REM = 12; // on narrow windows keep the profile readable and scroll the table instead
@@ -202,47 +218,114 @@ function measureTextPx(text: string, font: string): number {
   return measureCtx.measureText(text).width;
 }
 
+/**
+ * - normal: one-line headers, dimensions on one line, text "מחיקה" button.
+ * - compact: tighter padding, wrapping headers, width/height on two lines, icon-only delete button.
+ * - merged: compact, and also location+details share one column and quantity sits under the unit price.
+ * The first layout whose minimum widths fit the available width wins; only if even "merged" is too
+ * wide does the table scroll.
+ */
+type ItemsLayoutMode = "normal" | "compact" | "merged";
+type ItemsColumnLayout = { widths: Record<ItemsColKey, number>; mode: ItemsLayoutMode };
+const MERGED_HIDDEN_COLS: ItemsColKey[] = ["details", "qty"];
+const PROFILE_COMPACT_MIN_REM = 6.5;
+
 function computeItemsColumnWidths(
   content: ItemsColumnContent,
   available: number,
-  { fontFamily, rem }: ItemsTableMetrics
-): Record<ItemsColKey, number> {
+  metrics: ItemsTableMetrics
+): ItemsColumnLayout {
+  if (available <= 0) return { widths: layoutItemsColumns(content, available, metrics, "normal").widths, mode: "normal" };
+  let last: ReturnType<typeof layoutItemsColumns> | null = null;
+  for (const mode of ["normal", "compact", "merged"] as const) {
+    last = layoutItemsColumns(content, available, metrics, mode);
+    if (last.minTotal <= available) return { widths: last.widths, mode };
+  }
+  return { widths: last!.widths, mode: "merged" };
+}
+
+function layoutItemsColumns(
+  baseContent: ItemsColumnContent,
+  available: number,
+  { fontFamily, rem }: ItemsTableMetrics,
+  mode: ItemsLayoutMode
+): { widths: Record<ItemsColKey, number>; minTotal: number } {
+  const compact = mode !== "normal";
+  const merged = mode === "merged";
+  const content: ItemsColumnContent = merged
+    ? {
+        ...baseContent,
+        headers: { ...baseContent.headers, location: MERGED_HEADERS.location, unitPrice: MERGED_HEADERS.unitPrice },
+        location: [...baseContent.location, ...baseContent.details],
+        unitPrice: [...baseContent.unitPrice, ...baseContent.qty.map((q) => `כמות: ${q}`)],
+        details: [],
+        qty: [],
+      }
+    : baseContent;
   const fontPx = 0.875 * rem; // text-sm
   const cellFont = `600 ${fontPx}px ${fontFamily}`;
   const headerFont = `500 ${fontPx}px ${fontFamily}`;
-  const cellPad = CELL_PAD_X_REM * rem;
+  const smallFont = `600 ${0.75 * rem}px ${fontFamily}`; // text-xs (drawing reference)
+  const cellPad = (merged ? MERGED_CELL_PAD_X_REM : compact ? COMPACT_CELL_PAD_X_REM : CELL_PAD_X_REM) * rem;
   const editPad = EDITABLE_BTN_PAD_REM * rem;
   const m = (t: string, font = cellFont) => measureTextPx(t, font);
-  const longestWord = (t: string) => Math.max(0, ...t.split(/\s+/).map((w) => m(w)));
+  const longestWord = (t: string, font = cellFont) => Math.max(0, ...t.split(/\s+/).map((w) => m(w, font)));
   // +4px so sub-pixel rounding never pushes a value onto a second line
-  const headerW = (k: ItemsColKey) => m(content.headers[k], headerFont) + cellPad + 4;
-  const fit = (k: ItemsColKey, extra = 0) =>
-    Math.ceil(Math.max(headerW(k), ...content[k].map((v) => m(v) + cellPad + extra + 4)));
+  const headerW = (k: ItemsColKey) =>
+    (compact ? longestWord(content.headers[k], headerFont) : m(content.headers[k], headerFont)) + cellPad + 4;
+  const fitValues = (k: ItemsColKey, values: string[], extra = 0) =>
+    Math.ceil(Math.max(headerW(k), ...values.map((v) => m(v) + cellPad + extra + 4)));
+  const fit = (k: ItemsColKey, extra = 0) => fitValues(k, content[k], extra);
+  // Compact: "3,520" on the first line, "×2,900" on the second
+  const dimsParts = content.dims.flatMap((d) => {
+    const i = d.indexOf("×");
+    return i < 0 ? [d] : [d.slice(0, i), d.slice(i)];
+  });
 
   const widths: Record<ItemsColKey, number> = {
     num: fit("num", m("⋮⋮") + DRAG_HANDLE_GAP_REM * rem),
     profile: 0,
-    dims: fit("dims", editPad),
+    dims: compact ? fitValues("dims", dimsParts, editPad) : fit("dims", editPad),
     location: 0,
     details: 0,
     unitPrice: fit("unitPrice", editPad),
     qty: fit("qty", editPad),
     total: fit("total"),
-    actions: fit("actions", DELETE_BTN_PAD_REM * rem + 2),
+    actions: compact
+      ? Math.ceil(Math.max(headerW("actions"), DELETE_ICON_BTN_REM * rem + cellPad + 4))
+      : fit("actions", DELETE_BTN_PAD_REM * rem + 2),
   };
+
+  // Drawing thumbnail + reference shown under the profile name
+  const thumbMin = content.thumbRefs.length
+    ? Math.ceil(THUMB_BLOCK_REM * rem + Math.max(...content.thumbRefs.map((r) => m(r, smallFont))) + cellPad + 4)
+    : 0;
 
   // Text columns: at least header / longest word, then the profile is widened toward one line
   // (up to PROFILE_MAX_SHARE of the table), then the rest is shared; never shrink below the minimum.
-  const flexCols = (["profile", "location", "details"] as const).map((k) => {
-    const extra = k === "profile" ? PROFILE_EDIT_BTN_REM * rem + 2 : editPad;
+  const flexKeys = merged ? (["profile", "location"] as const) : (["profile", "location", "details"] as const);
+  const flexCols = flexKeys.map((k) => {
+    const extra = k === "profile" ? PROFILE_CONTROLS_REM * rem + 2 : editPad;
     const texts = content[k];
     const wordMin = Math.ceil(Math.max(headerW(k), ...texts.map((t) => longestWord(t) + cellPad + extra + 4)));
     const natural = Math.ceil(Math.max(wordMin, ...texts.map((t) => m(t) + cellPad + extra + 4)));
-    const min = k === "profile" ? Math.max(wordMin, Math.min(natural, PROFILE_MIN_REM * rem)) : wordMin;
-    return { k, min, natural };
+    const min =
+      k === "profile"
+        ? Math.max(wordMin, thumbMin, Math.min(natural, (compact ? PROFILE_COMPACT_MIN_REM : PROFILE_MIN_REM) * rem))
+        : wordMin;
+    return { k, min, wordMin, natural: Math.max(natural, min) };
   });
   flexCols.forEach((c) => (widths[c.k] = c.min));
-  let remaining = available - ITEMS_COL_ORDER.reduce((s, k) => s + widths[k], 0);
+  if (merged) {
+    MERGED_HIDDEN_COLS.forEach((k) => (widths[k] = 0));
+    // Last resort before scrolling: let the profile give up its comfort width (down to its longest word)
+    const excess = ITEMS_COL_ORDER.reduce((s, k) => s + widths[k], 0) - available;
+    const p = flexCols[0];
+    const hardMin = Math.max(p.wordMin, thumbMin);
+    if (excess > 0 && widths.profile > hardMin) widths.profile -= Math.min(excess, widths.profile - hardMin);
+  }
+  const minTotal = ITEMS_COL_ORDER.reduce((s, k) => s + widths[k], 0);
+  let remaining = available - minTotal;
   if (remaining > 0) {
     const profileTarget = Math.max(widths.profile, Math.min(flexCols[0].natural, available * PROFILE_MAX_SHARE));
     const add = Math.min(remaining, profileTarget - widths.profile);
@@ -261,10 +344,10 @@ function computeItemsColumnWidths(
     remaining -= given;
   }
   if (remaining > 0) {
-    widths.details += remaining * 0.5;
+    widths[merged ? "location" : "details"] += remaining * 0.5;
     widths.profile += remaining * 0.5;
   }
-  return widths;
+  return { widths, minTotal };
 }
 
 /** Tracks the table container width and font, and returns content-based column widths. */
@@ -297,14 +380,16 @@ function useItemsColumnWidths(content: ItemsColumnContent) {
     };
   }, []);
 
-  const widths = useMemo(
+  const { widths, mode } = useMemo(
     () => computeItemsColumnWidths(content, available, metrics),
     // fontsLoaded: re-measure once web fonts finish loading
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [content, available, metrics, fontsLoaded]
   );
   const totalWidth = ITEMS_COL_ORDER.reduce((s, k) => s + widths[k], 0);
-  return { containerRef, widths, totalWidth };
+  const merged = mode === "merged";
+  const visibleCols = merged ? ITEMS_COL_ORDER.filter((k) => !MERGED_HIDDEN_COLS.includes(k)) : ITEMS_COL_ORDER;
+  return { containerRef, widths, totalWidth, compact: mode !== "normal", merged, visibleCols };
 }
 
 const QuotePage: React.FC<QuotePageProps> = ({
@@ -331,6 +416,8 @@ const QuotePage: React.FC<QuotePageProps> = ({
   hasUnsavedChanges,
   onExportPdf,
   onPrintPdf,
+  onSendWhatsapp,
+  whatsappPhone: whatsappPhoneRaw,
   showPdfFolderControl,
   pdfSaveFolder,
   onOpenPdfFolder,
@@ -346,6 +433,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
   onSetQuoteStatus,
   onOpenProduction,
 }) => {
+  const whatsappPhone = normalizeWhatsappPhone(whatsappPhoneRaw ?? state.current.customerPhone);
   const [editingItemId, setEditingItemId] = React.useState<string | null>(null);
   const [showAddProfileModal, setShowAddProfileModal] = React.useState(false);
   const [showRemapProfilesModal, setShowRemapProfilesModal] = React.useState(false);
@@ -529,6 +617,25 @@ const QuotePage: React.FC<QuotePageProps> = ({
       addons: itemEditor.addons.map((a) => (a.id === id ? { ...a, ...patch } : a)),
     });
   }
+
+  // Motor add-ons follow the window size: the shutter weight picks the motor class and its price,
+  // unless the price was typed for this line.
+  const editorWidthCm = parseLooseNumber(itemEditor.widthCm);
+  const editorHeightCm = parseLooseNumber(itemEditor.heightCm);
+  React.useEffect(() => {
+    let changed = false;
+    const addons = itemEditor.addons.map((a) => {
+      if (a.priceManual || a.custom) return a;
+      const m = sizedMotor(a.name, editorWidthCm, editorHeightCm, state.shutterMotors);
+      if (!m) return a;
+      const price = String(m.sale);
+      if (a.price === price && a.sizedNote === m.label) return a;
+      changed = true;
+      return { ...a, price, sizedNote: m.label };
+    });
+    if (changed) setItemEditor({ ...itemEditor, addons });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-price only when the size or the motor table changes
+  }, [editorWidthCm, editorHeightCm, state.shutterMotors, itemEditor.addons.length]);
 
   function removeCustomAddonFromEditor(id: string) {
     setItemEditor({ ...itemEditor, addons: itemEditor.addons.filter((a) => a.id !== id) });
@@ -784,7 +891,8 @@ const QuotePage: React.FC<QuotePageProps> = ({
               : `${fmtNumber.format(w)}×${fmtNumber.format(h)}`,
           perItem,
           qty,
-          profile: it.profileName || "",
+          // The row shows the selected profile's name (falls back to the stored name)
+          profile: state.profiles.find((p) => p.id === it.profileId)?.name || it.profileName || "",
           location: it.location || "",
           details: it.configuration ? addonsText : [it.details, addonsText].filter(Boolean).join(" — "),
         },
@@ -829,9 +937,69 @@ const QuotePage: React.FC<QuotePageProps> = ({
       qty: rows.map((r) => fmtNumber.format(r.qty)),
       total: rows.map((r) => fmtCurrency.format(r.perItem * r.qty)),
       actions: rows.length ? ["מחיקה"] : [],
+      thumbRefs: items.filter((it) => it.configuration).map((it) => it.configuration!.reference || ""),
     };
-  }, [state.current.items, state.current.freeFormAdditions, dimensionUnit]);
+  }, [state.current.items, state.current.freeFormAdditions, state.profiles, dimensionUnit]);
   const itemsColumns = useItemsColumnWidths(itemsColumnContent);
+  // Compact layout lets the dimensions wrap before "×" (width on top, height below)
+  const dimsColClass = itemsColumns.compact ? "td-dims-compact" : "td-nowrap-col";
+  const merged = itemsColumns.merged;
+  /** Location+details (and unit price+quantity) share one cell in the merged layout. */
+  const pairCells = (
+    first: React.ReactNode,
+    second: React.ReactNode,
+    firstClass: string,
+    secondClass: string,
+    secondLabel?: string
+  ) =>
+    merged ? (
+      <Td className={firstClass}>
+        {first}
+        {second != null && (
+          <div className="mt-1 flex items-start gap-1 text-xs text-slate-600">
+            {secondLabel && <span className="shrink-0 pt-0.5">{secondLabel}</span>}
+            <div className="min-w-0 flex-1">{second}</div>
+          </div>
+        )}
+      </Td>
+    ) : (
+      <>
+        <Td className={firstClass}>{first}</Td>
+        <Td className={secondClass}>{second}</Td>
+      </>
+    );
+  const formatDims = (a: string, b: string) =>
+    itemsColumns.compact ? (
+      // LTR so the "×" stays next to the height: "3,520" / "×2,900"
+      <bdi dir="ltr">
+        {a}
+        <wbr />×{b}
+      </bdi>
+    ) : (
+      `${a}×${b}`
+    );
+  const deleteButton = (onClick: () => void, label: string) =>
+    itemsColumns.compact ? (
+      <button
+        type="button"
+        className="inline-flex items-center justify-center rounded-md border border-red-200 bg-red-50 p-1.5 text-red-600 hover:bg-red-100"
+        onClick={onClick}
+        aria-label={label}
+        title="מחק"
+      >
+        <Trash2 className="w-4 h-4" aria-hidden />
+      </button>
+    ) : (
+      <button
+        type="button"
+        className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-sm font-medium text-red-600 hover:bg-red-100"
+        onClick={onClick}
+        aria-label={label}
+        title="מחק"
+      >
+        מחיקה
+      </button>
+    );
 
   return (
     <section className="grid gap-4 min-w-0 w-full">
@@ -898,6 +1066,17 @@ const QuotePage: React.FC<QuotePageProps> = ({
           <FileDown className="w-4 h-4 shrink-0" aria-hidden />
           ייצוא PDF
         </button>
+        {onSendWhatsapp && whatsappPhone && (
+          <button
+            type="button"
+            className="btn text-white bg-[#25D366] hover:bg-[#1ebe5b] border border-[#1ebe5b]"
+            onClick={onSendWhatsapp}
+            title={`שליחת ה-PDF ללקוח בוואטסאפ (${whatsappPhoneRaw || state.current.customerPhone})`}
+          >
+            <WhatsappIcon className="w-4 h-4 shrink-0" />
+            שליחה בוואטסאפ
+          </button>
+        )}
         {showPdfFolderControl && onOpenPdfFolder && (
           <button
             type="button"
@@ -1214,11 +1393,11 @@ const QuotePage: React.FC<QuotePageProps> = ({
               ) : (
               <div className="table-scroll" ref={itemsColumns.containerRef}>
                 <table
-                  className="table-inner-min table-quote-items w-full text-sm"
+                  className={`table-quote-items w-full text-sm ${itemsColumns.compact ? "items-compact" : "table-inner-min"} ${merged ? "items-merged" : ""}`}
                   style={{ minWidth: itemsColumns.totalWidth }}
                 >
                   <colgroup>
-                    {ITEMS_COL_ORDER.map((k) => (
+                    {itemsColumns.visibleCols.map((k) => (
                       <col key={k} style={{ width: itemsColumns.widths[k] }} />
                     ))}
                   </colgroup>
@@ -1226,11 +1405,23 @@ const QuotePage: React.FC<QuotePageProps> = ({
                     <tr className="border-b bg-slate-50">
                       <Th>מס׳</Th>
                       <Th className="td-wrap-col">פרופיל</Th>
-                      <Th className="td-nowrap-col">{dimensionUnit === "mm" ? "מידות (מ״מ)" : "מידות (ס״מ)"}</Th>
-                      <Th className="td-wrap-col">מיקום</Th>
-                      <Th className="td-details-col">פרטים</Th>
-                      <Th>מחיר ליח׳</Th>
-                      <Th>כמות</Th>
+                      <Th className={dimsColClass}>{dimensionUnit === "mm" ? "מידות (מ״מ)" : "מידות (ס״מ)"}</Th>
+                      {merged ? (
+                        <Th className="td-wrap-col">{MERGED_HEADERS.location}</Th>
+                      ) : (
+                        <>
+                          <Th className="td-wrap-col">מיקום</Th>
+                          <Th className="td-details-col">פרטים</Th>
+                        </>
+                      )}
+                      {merged ? (
+                        <Th>{MERGED_HEADERS.unitPrice}</Th>
+                      ) : (
+                        <>
+                          <Th>מחיר ליח׳</Th>
+                          <Th>כמות</Th>
+                        </>
+                      )}
                       <Th>סה״כ</Th>
                       <Th>פעולות</Th>
                     </tr>
@@ -1239,7 +1430,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                     {state.current.items.length === 0 && state.current.freeFormAdditions.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={9}
+                          colSpan={itemsColumns.visibleCols.length}
                           className="text-center py-6 text-slate-500"
                         >
                           אין פריטים עדיין
@@ -1345,7 +1536,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                                 </button>
                               )}
                             </Td>
-                            <Td className="td-nowrap-col">
+                            <Td className={dimsColClass}>
                               {editingCell?.itemId === it.id && editingCell?.field === "dims" ? (
                                 <EditableCellInput
                                   value={editingValue}
@@ -1376,13 +1567,13 @@ const QuotePage: React.FC<QuotePageProps> = ({
                                   {rateOnly
                                     ? "—"
                                     : dimensionUnit === "mm"
-                                    ? `${fmtNumber.format(Math.round(cmToDisplay(w, dimensionUnit)))}×${fmtNumber.format(Math.round(cmToDisplay(h, dimensionUnit)))}`
-                                    : `${fmtNumber.format(w)}×${fmtNumber.format(h)}`}
+                                    ? formatDims(fmtNumber.format(Math.round(cmToDisplay(w, dimensionUnit))), fmtNumber.format(Math.round(cmToDisplay(h, dimensionUnit))))
+                                    : formatDims(fmtNumber.format(w), fmtNumber.format(h))}
                                 </EditableCellButton>
                               )}
                             </Td>
-                            <Td className="td-wrap-col">
-                              {editingCell?.itemId === it.id && editingCell?.field === "location" ? (
+                            {pairCells(
+                              editingCell?.itemId === it.id && editingCell?.field === "location" ? (
                                 <EditableCellInput
                                   value={editingValue}
                                   onChange={setEditingValue}
@@ -1400,10 +1591,8 @@ const QuotePage: React.FC<QuotePageProps> = ({
                                 >
                                   {it.location || ""}
                                 </EditableCellButton>
-                              )}
-                            </Td>
-                            <Td className="td-details-col">
-                              {editingCell?.itemId === it.id && editingCell?.field === "details" ? (
+                              ),
+                              editingCell?.itemId === it.id && editingCell?.field === "details" ? (
                                 <EditableCellInput
                                   value={editingValue}
                                   onChange={setEditingValue}
@@ -1421,10 +1610,12 @@ const QuotePage: React.FC<QuotePageProps> = ({
                                 >
                                   {it.configuration ? addonsText : [it.details, addonsText].filter(Boolean).join(" — ")}
                                 </EditableCellButton>
-                              )}
-                            </Td>
-                            <Td className="td-keep-together">
-                              {editingCell?.itemId === it.id && editingCell?.field === "unitPrice" ? (
+                              ),
+                              "td-wrap-col",
+                              "td-details-col"
+                            )}
+                            {pairCells(
+                              editingCell?.itemId === it.id && editingCell?.field === "unitPrice" ? (
                                 <EditableCellInput
                                   value={editingValue}
                                   onChange={setEditingValue}
@@ -1458,10 +1649,8 @@ const QuotePage: React.FC<QuotePageProps> = ({
                                 >
                                   {rateOnly ? `${fmtCurrency.format(perItem)} למ״ר` : fmtCurrency.format(perItem)}
                                 </EditableCellButton>
-                              )}
-                            </Td>
-                            <Td className="td-keep-together">
-                              {editingCell?.itemId === it.id && editingCell?.field === "qty" ? (
+                              ),
+                              editingCell?.itemId === it.id && editingCell?.field === "qty" ? (
                                 <EditableCellInput
                                   value={editingValue}
                                   onChange={setEditingValue}
@@ -1486,8 +1675,11 @@ const QuotePage: React.FC<QuotePageProps> = ({
                                 >
                                   {fmtNumber.format(qty)}
                                 </EditableCellButton>
-                              )}
-                            </Td>
+                              ),
+                              "td-keep-together",
+                              "td-keep-together",
+                              "כמות:"
+                            )}
                             <Td className="font-medium td-keep-together">
                               <div className="flex flex-col items-end gap-0.5">
                                 <span>{rateOnly ? "—" : fmtCurrency.format(total)}</span>
@@ -1499,14 +1691,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                               </div>
                             </Td>
                             <Td className="td-keep-together">
-                              <button
-                                className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-sm font-medium text-red-600 hover:bg-red-100"
-                                onClick={() => onRemoveItem(it.id)}
-                                aria-label="מחק פריט"
-                                title="מחק"
-                              >
-                                מחיקה
-                              </button>
+                              {deleteButton(() => onRemoveItem(it.id), "מחק פריט")}
                             </Td>
                           </tr>
                           {subAddons.map((a) => {
@@ -1520,11 +1705,22 @@ const QuotePage: React.FC<QuotePageProps> = ({
                                     {SUB_ADDON_PROFILE_LABEL}
                                   </span>
                                 </Td>
-                                <Td className="td-nowrap-col">{null}</Td>
-                                <Td className="td-wrap-col">{null}</Td>
-                                <Td className="td-details-col">{a.name}</Td>
-                                <Td className="td-keep-together">{fmtCurrency.format(price)}</Td>
-                                <Td className="td-keep-together">{fmtNumber.format(qty)}</Td>
+                                <Td className={dimsColClass}>{null}</Td>
+                                {merged ? (
+                                  <Td className="td-wrap-col">{a.name}</Td>
+                                ) : (
+                                  <>
+                                    <Td className="td-wrap-col">{null}</Td>
+                                    <Td className="td-details-col">{a.name}</Td>
+                                  </>
+                                )}
+                                {pairCells(
+                                  fmtCurrency.format(price),
+                                  fmtNumber.format(qty),
+                                  "td-keep-together",
+                                  "td-keep-together",
+                                  "כמות:"
+                                )}
                                 <Td className="font-medium td-keep-together">
                                   <div className="flex flex-col items-end gap-0.5">
                                     <span>{fmtCurrency.format(subTotal)}</span>
@@ -1556,7 +1752,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                           })}
                           {marketVisible && (
                             <tr data-drag-row="item" data-item-id={it.id} className="border-b">
-                              <td colSpan={9} className="px-1 pt-0 pb-2">
+                              <td colSpan={itemsColumns.visibleCols.length} className="px-1 pt-0 pb-2">
                                 <MarketLinePanel
                                   line={it}
                                   index={idx}
@@ -1616,9 +1812,9 @@ const QuotePage: React.FC<QuotePageProps> = ({
                               {ADDITION_PROFILE_LABEL}
                             </span>
                           </Td>
-                          <Td className="td-nowrap-col">{null}</Td>
-                          <Td className="td-wrap-col">{null}</Td>
-                          <Td className="td-details-col">
+                          <Td className={dimsColClass}>{null}</Td>
+                          {!merged && <Td className="td-wrap-col">{null}</Td>}
+                          <Td className={merged ? "td-wrap-col" : "td-details-col"}>
                             {isEditing("name") ? (
                               <EditableCellInput
                                 value={editingFreeFormValue}
@@ -1632,8 +1828,8 @@ const QuotePage: React.FC<QuotePageProps> = ({
                               </EditableCellButton>
                             )}
                           </Td>
-                          <Td className="td-keep-together">
-                            {isEditing("price") ? (
+                          {pairCells(
+                            isEditing("price") ? (
                               <EditableCellInput
                                 value={editingFreeFormValue}
                                 onChange={setEditingFreeFormValue}
@@ -1645,10 +1841,8 @@ const QuotePage: React.FC<QuotePageProps> = ({
                               <EditableCellButton onClick={() => startEdit("price")} title="לחץ לעריכה">
                                 {fmtCurrency.format(price)}
                               </EditableCellButton>
-                            )}
-                          </Td>
-                          <Td className="td-keep-together">
-                            {isEditing("qty") ? (
+                            ),
+                            isEditing("qty") ? (
                               <EditableCellInput
                                 value={editingFreeFormValue}
                                 onChange={setEditingFreeFormValue}
@@ -1660,8 +1854,11 @@ const QuotePage: React.FC<QuotePageProps> = ({
                               <EditableCellButton onClick={() => startEdit("qty")} title="לחץ לעריכה">
                                 {fmtNumber.format(qty)}
                               </EditableCellButton>
-                            )}
-                          </Td>
+                            ),
+                            "td-keep-together",
+                            "td-keep-together",
+                            "כמות:"
+                          )}
                           <Td className="font-medium td-keep-together">
                             <div className="flex flex-col items-end gap-0.5">
                               <span>{fmtCurrency.format(total)}</span>
@@ -1673,14 +1870,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                             </div>
                           </Td>
                           <Td className="td-keep-together">
-                            <button
-                              className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-sm font-medium text-red-600 hover:bg-red-100"
-                              onClick={() => onRemoveFreeFormAddition(add.id)}
-                              aria-label="מחק תוספת"
-                              title="מחק"
-                            >
-                              מחיקה
-                            </button>
+                            {deleteButton(() => onRemoveFreeFormAddition(add.id), "מחק תוספת")}
                           </Td>
                         </tr>
                       );
@@ -2324,10 +2514,12 @@ const QuotePage: React.FC<QuotePageProps> = ({
                 <div className="text-sm font-medium mb-2">תוספות (מחיר ליח׳)</div>
                 <div className="flex flex-wrap gap-2">
                   {state.addons.map((a) => {
-                    const itemAddon =
+                    const stored =
                       itemEditor.addons.find((ia) => ia.id === a.id) ||
-                      itemEditor.addons.find((ia) => ia.name === a.name) ||
-                      { ...a, checked: false };
+                      itemEditor.addons.find((ia) => ia.name === a.name);
+                    const motor = sizedMotor(a.name, editorWidthCm, editorHeightCm, state.shutterMotors);
+                    const itemAddon =
+                      stored ?? { ...a, checked: false, ...(motor ? { price: String(motor.sale), sizedNote: motor.label } : {}) };
                     const writeAddon = (patch: Partial<typeof a>) => {
                       const current =
                         itemEditor.addons.find((ia) => ia.id === a.id) ||
@@ -2340,24 +2532,46 @@ const QuotePage: React.FC<QuotePageProps> = ({
                       setItemEditor({ ...itemEditor, addons: next });
                     };
                     return (
-                      <div key={a.id} className="flex items-center gap-2 rounded-lg border border-slate-200 px-2 py-1">
-                        <label className="flex items-center gap-2 cursor-pointer">
+                      <div key={a.id} className="grid gap-0.5 rounded-lg border border-slate-200 px-2 py-1">
+                        <div className="flex items-center gap-2">
+                          <label className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              className="w-5 h-5 cursor-pointer"
+                              checked={itemAddon.checked}
+                              onChange={(e) =>
+                                writeAddon({ checked: e.target.checked, price: itemAddon.price, ...(itemAddon.sizedNote ? { sizedNote: itemAddon.sizedNote } : {}) })
+                              }
+                            />
+                            <span className="text-sm">{a.name}</span>
+                          </label>
                           <input
-                            type="checkbox"
-                            className="w-5 h-5 cursor-pointer"
-                            checked={itemAddon.checked}
-                            onChange={(e) => writeAddon({ checked: e.target.checked, price: itemAddon.price })}
+                            className="w-20 rounded-md bg-slate-50 border border-slate-200 px-2 py-1 text-sm"
+                            type="text"
+                            inputMode="numeric"
+                            placeholder="₪"
+                            value={itemAddon.price}
+                            onChange={(e) => writeAddon({ price: e.target.value, checked: itemAddon.checked, ...(motor ? { priceManual: true } : {}) })}
                           />
-                          <span className="text-sm">{a.name}</span>
-                        </label>
-                        <input
-                          className="w-20 rounded-md bg-slate-50 border border-slate-200 px-2 py-1 text-sm"
-                          type="text"
-                          inputMode="numeric"
-                          placeholder="₪"
-                          value={itemAddon.price}
-                          onChange={(e) => writeAddon({ price: e.target.value, checked: itemAddon.checked })}
-                        />
+                        </div>
+                        {motor && (
+                          <div className={`text-[11px] ${motor.overLimit ? "text-amber-700" : "text-slate-500"} flex items-center gap-1`} title="המנוע נבחר לפי משקל התריס (רוחב × (גובה + גלילה) × משקל השלב) — טבלת המנועים בקטלוג">
+                            {itemAddon.priceManual ? (
+                              <>
+                                מחיר ידני · מומלץ {motor.cls.nm}Nm ₪{motor.sale}
+                                <button
+                                  type="button"
+                                  className="text-sky-700 hover:underline"
+                                  onClick={() => writeAddon({ price: String(motor.sale), priceManual: false, sizedNote: motor.label, checked: itemAddon.checked })}
+                                >
+                                  לפי גודל
+                                </button>
+                              </>
+                            ) : (
+                              <>לפי גודל: {motor.label}</>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -3173,5 +3387,14 @@ function Td({ children, className }: { children: React.ReactNode; className?: st
     <td className={`text-right px-3 py-2 align-top whitespace-nowrap ${className ?? ""}`}>
       {children}
     </td>
+  );
+}
+
+/** WhatsApp glyph (lucide has no brand icons). */
+function WhatsappIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden>
+      <path d="M12.04 2a9.9 9.9 0 0 0-8.5 15l-1.4 5 5.1-1.3A9.9 9.9 0 1 0 12.04 2Zm0 18.1a8.2 8.2 0 0 1-4.2-1.15l-.3-.18-3 .8.8-2.95-.2-.3a8.2 8.2 0 1 1 6.9 3.78Zm4.5-6.15c-.25-.12-1.46-.72-1.69-.8-.23-.08-.39-.12-.55.12-.16.25-.63.8-.78.96-.14.16-.29.18-.53.06a6.7 6.7 0 0 1-3.34-2.92c-.25-.43.25-.4.72-1.33.08-.16.04-.3-.02-.43-.06-.12-.55-1.33-.76-1.82-.2-.48-.4-.41-.55-.42h-.47a.9.9 0 0 0-.65.3 2.73 2.73 0 0 0-.85 2.03 4.74 4.74 0 0 0 1 2.52 10.86 10.86 0 0 0 4.16 3.67c1.55.67 2.16.73 2.93.61.47-.07 1.46-.6 1.66-1.17.2-.58.2-1.07.14-1.17-.06-.1-.22-.16-.47-.28Z" />
+    </svg>
   );
 }

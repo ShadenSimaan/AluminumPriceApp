@@ -5,6 +5,7 @@ import { panelLeaves, resolveSizes } from "../rfq/layout";
 import type { EffectiveCatalog } from "./catalog";
 import type { FormulaVars } from "./formula";
 import type { OpeningKind, TemplateDef } from "./types";
+import { isWindowProduct, type ProfileSpec } from "../quote/profileSpec";
 
 /** Kalil sliding systems (everything else is an opening/hinged system). */
 export const SLIDING_SERIES = new Set(["1700", "2600", "6000", "7000", "7300", "7600", "7800", "9000", "9200", "s350", "מונובלוקים"]);
@@ -101,15 +102,47 @@ export function lineHasShutter(item: LineItem): boolean {
 
 export type TemplateSuggestion = { template: TemplateDef; score: number } | null;
 
-/** Best catalog template for a line: same series, same opening kind and sash count, screen if any. */
-export function suggestTemplate(item: LineItem, catalog: EffectiveCatalog): TemplateSuggestion {
-  const series = lineSeries(item, catalog.series);
+/** Opening kind of a price profile (door / fixed / the system's opening). */
+export function specKind(spec: ProfileSpec | undefined): OpeningKind | null {
+  if (!spec || !isWindowProduct(spec.category)) return null;
+  if (spec.category === "door") return "door";
+  if (spec.category === "fixed" || spec.opening === "fixed") return "fixed";
+  switch (spec.opening) {
+    case "sliding":
+    case "lift_slide":
+      return "sliding";
+    case "casement":
+    case "tilt_turn":
+    case "top_hung":
+      return spec.opening;
+    default:
+      return null;
+  }
+}
+
+/** Production series of a line: the price profile's link first, then the series written on the line. */
+export function lineProductionSeries(
+  item: Pick<LineItem, "profileName" | "seriesRefs" | "customerDescription" | "details">,
+  known: string[],
+  spec?: ProfileSpec
+): string | undefined {
+  // A series without cutting templates (7500, 2600, S560…) still sets the glass build-up and glass rule.
+  return spec?.production.series ?? spec?.series ?? lineSeries(item, known);
+}
+
+/**
+ * Best catalog template for a line: same series, same opening kind and sash count, screen if any.
+ * When the line's price profile is linked to production templates, only those are considered.
+ */
+export function suggestTemplate(item: LineItem, catalog: EffectiveCatalog, spec?: ProfileSpec): TemplateSuggestion {
+  const series = lineProductionSeries(item, catalog.series, spec);
   if (!series) return null;
-  const candidates = catalog.templates.filter((t) => t.series === series);
+  const linked = (spec?.production.templateIds ?? []).map((id) => catalog.templateById.get(id)).filter((t): t is TemplateDef => Boolean(t));
+  const candidates = linked.length ? linked : catalog.templates.filter((t) => t.series === series);
   if (!candidates.length) return null;
-  const kind = lineKind(item);
+  const kind = lineKind(item) ?? specKind(spec);
   const sashes = item.configuration ? lineSashCount(item) : null;
-  const screen = lineHasScreen(item);
+  const screen = spec ? spec.screen || lineHasScreen(item) : lineHasScreen(item);
   const text = `${item.profileName ?? ""} ${item.customerDescription ?? ""} ${item.details ?? ""}`;
   let best: TemplateSuggestion = null;
   for (const t of candidates) {

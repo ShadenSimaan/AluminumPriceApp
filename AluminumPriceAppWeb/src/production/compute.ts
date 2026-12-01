@@ -1,8 +1,10 @@
 // Project production & cost engine: quotation lines × templates → profile pieces, glass, hardware,
 // cutting plans, and the full expense / profitability breakdown. Pure functions, no UI.
-import type { FreeFormAddition, LineItem, Quote } from "../types";
+import type { FreeFormAddition, LineItem, Profile, Quote } from "../types";
+import { isWindowProduct, type ProfileSpec } from "../quote/profileSpec";
 import { lineQuantity, lineTotal, parseLooseNumber, quoteMoney, type DiscountMode } from "../quote/pricing";
 import type { EffectiveCatalog } from "./catalog";
+import { isNonAluminum } from "./catalogScan";
 import { glassConfigFor, glassConfigText } from "./catalog";
 import { barPatterns, optimizeCuts, type CutPiece, type CutPlan } from "./cutting";
 import { computeFormula, normalizeFormula, formulaSubVariables, type FormulaVars } from "./formula";
@@ -11,11 +13,23 @@ import {
   lineHasScreen,
   lineHasShutter,
   lineKind,
+  lineProductionSeries,
   lineSashCount,
-  lineSeries,
+  specKind,
   suggestTemplate,
 } from "./matching";
-import type { CostingSettings, GlassType, HardwareRule, OpeningKind, ProjectLine, ProjectRecord, TemplateDef } from "./types";
+import type { CostingSettings, GlassBuild, GlassType, HardwareRule, OpeningKind, ProjectLine, ProjectRecord, TemplateDef } from "./types";
+import { DEFAULT_SHUTTER_MOTORS, sizedMotor, type ShutterMotorSettings } from "../quote/shutterMotors";
+import { buildCode, buildFromGlazing, buildText, buildThicknessMm, defaultBuild, glassFromDeduction, glazingIssue, normalizeBuild, priceOfBuild } from "./glassRules";
+import {
+  ESTIMATE_RATES,
+  estimatedGlassPrice,
+  estimatedKgPrice,
+  ils0,
+  type Confidence,
+  type CostCategory,
+  type CostEstimate,
+} from "./estimates";
 
 export const OPENING_KIND_LABELS: Record<OpeningKind, string> = {
   sliding: "הזזה",
@@ -59,6 +73,10 @@ export type ProfilePiece = CutPiece & {
   partLabel: string;
   /** Pieces of this length for this line (already multiplied by the line quantity). */
   count: number;
+  /** Share of the whole bars bought for this makat (filled after cutting): bars, kg bought and ₪. */
+  barShare?: number;
+  boughtKg?: number;
+  boughtCost?: number;
 };
 
 export type GlassRow = {
@@ -79,6 +97,15 @@ export type GlassRow = {
   needsReview: boolean;
   edited: boolean;
   manual: boolean;
+  /** Glass build-up and its supplier description / total thickness. */
+  build?: GlassBuild;
+  buildText?: string;
+  thicknessMm?: number;
+  /** Size comes from the series glass rule (the template has no glass formula). */
+  fromSeriesRule?: boolean;
+  /** Purchase price per m² of this row's build-up and how it was made up. */
+  pricePerM2?: number;
+  priceParts?: string[];
 };
 
 export type HardwareNeed = {
@@ -93,9 +120,19 @@ export type HardwareNeed = {
   qty: number;
   unitPrice: number;
   verified: boolean;
+  /** Photo of the item (catalog accessories). */
+  image?: string;
+  /** Which windows need it: reference, location and quantity. */
+  uses?: { reference: string; location: string; qty: number }[];
+  /** Catalog section (Graziani) or group, for arranging the order. */
+  section?: string;
+  /** Chosen on the quotation as an add-on (motor, mechanism…), not from the series rules. */
+  fromQuote?: boolean;
+  /** e.g. the motor size picked for the window. */
+  note?: string;
 };
 
-export type LineIssue = { level: "error" | "warn"; text: string };
+export type LineIssue = { level: "error" | "warn" | "info"; text: string };
 
 export type LineCosting = {
   lineId: string;
@@ -125,6 +162,9 @@ export type LineCosting = {
   aluminumNetKg: number;
   /** Net aluminium cost (cut length only); waste is added at project level. */
   aluminumNetCost: number;
+  /** Bought (whole bars) share of this line: kg and number of bars, waste included. */
+  aluminumBoughtKg: number;
+  aluminumBars: number;
   aluminumCost: number;
   glassCost: number;
   hardwareCost: number;
@@ -132,6 +172,10 @@ export type LineCosting = {
   screenCost: number;
   laborCost: number;
   totalCost: number;
+  /** Part of each cost that is estimated (a price or measurement was missing), ₪. */
+  estimated: Partial<Record<CostCategory, number>>;
+  /** Estimated values for this line, with what is uncertain. */
+  estimates: CostEstimate[];
   /** Line revenue before VAT, after the quotation's discount share. */
   revenue: number;
   issues: LineIssue[];
@@ -144,11 +188,19 @@ export type ProfileGroup = {
   name: string;
   weightGm: number;
   kgPrice: number | null;
+  /** kg price or weight per metre missing from the price list; the cost uses an estimate. */
+  kgPriceEstimated?: boolean;
+  weightEstimated?: boolean;
   pieces: ProfilePiece[];
   plan: CutPlan;
   purchasedKg: number;
   netKg: number;
   cost: number;
+  /** Bar the profile is bought in: length, weight and price of one whole bar. */
+  stockMm: number;
+  barKg: number;
+  barPrice: number | null;
+  supplier: string;
 };
 
 export type CostBreakdown = {
@@ -160,6 +212,9 @@ export type CostBreakdown = {
   labor: number;
   extras: number;
   total: number;
+  /** How much of the total is estimated, per category. */
+  estimatedBy: Partial<Record<CostCategory, number>>;
+  estimatedTotal: number;
 };
 
 export type ProjectCosting = {
@@ -173,6 +228,8 @@ export type ProjectCosting = {
   profit: number;
   margin: number | null;
   missing: string[];
+  /** Every estimated value in the costing, with what is uncertain (nothing is counted as ₪0). */
+  estimates: CostEstimate[];
 };
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -195,14 +252,15 @@ export function lineDimensionsMm(item: LineItem): { widthMm: number; heightMm: n
 export function resolveTemplate(
   item: LineItem,
   pl: ProjectLine | undefined,
-  catalog: EffectiveCatalog
+  catalog: EffectiveCatalog,
+  spec?: ProfileSpec
 ): { template?: TemplateDef; suggested: boolean } {
   if (pl?.templateId === "") return { suggested: false };
   if (pl?.templateId) {
     const t = catalog.templateById.get(pl.templateId);
     if (t) return { template: t, suggested: false };
   }
-  const s = suggestTemplate(item, catalog);
+  const s = suggestTemplate(item, catalog, spec);
   return s ? { template: s.template, suggested: true } : { suggested: false };
 }
 
@@ -217,8 +275,12 @@ function templateVars(t: TemplateDef | undefined): string[] {
   return [...all].sort();
 }
 
-function hardwareQty(rule: HardwareRule, sashes: number, widthMm: number, heightMm: number): number {
+function hardwareQty(rule: HardwareRule, sashes: number, widthMm: number, heightMm: number, glassPerimeterM = 0): number {
   switch (rule.basis) {
+    case "glass_perimeter_m":
+      return rule.qty * glassPerimeterM;
+    case "extra_leaf":
+      return rule.qty * Math.max(0, sashes - 1);
     case "item":
       return rule.qty;
     case "sash":
@@ -237,11 +299,24 @@ export function rulesFor(settings: CostingSettings, series: string | undefined, 
   );
 }
 
+/** Price profile of a quotation line: by id, then by the name saved on the line (or its original name). */
+export function lineProfile(item: Pick<LineItem, "profileId" | "profileName">, profiles: Profile[] | undefined): Profile | undefined {
+  if (!profiles?.length) return undefined;
+  return (
+    (item.profileId ? profiles.find((p) => p.id === item.profileId) : undefined) ??
+    (item.profileName ? profiles.find((p) => p.name === item.profileName || p.originalName === item.profileName) : undefined)
+  );
+}
+
 export function computeProject(
   quote: QuoteLike,
   project: ProjectRecord,
   settings: CostingSettings,
-  catalog: EffectiveCatalog
+  catalog: EffectiveCatalog,
+  /** Price list; a line's profile spec links it to production templates. */
+  profiles?: Profile[],
+  /** Shutter motor sizes (motor add-ons are sized to the window). */
+  motors: ShutterMotorSettings = DEFAULT_SHUTTER_MOTORS
 ): ProjectCosting {
   const money = quoteMoney({
     lines: quote.items,
@@ -255,27 +330,62 @@ export function computeProject(
   const glassTypeById = new Map(settings.glassTypes.map((g) => [g.id, g]));
   const defaultGlass = glassTypeById.get(settings.defaultGlassTypeId) ?? settings.glassTypes[0];
   const missing = new Set<string>();
+  const kgEst = estimatedKgPrice(settings.kgPriceBySeries);
+  const glassPriceOf = (gt: GlassType | undefined) => {
+    const t = gt ?? defaultGlass;
+    if (t && t.pricePerM2 > 0) return { price: t.pricePerM2, known: true, basis: "" };
+    const e = estimatedGlassPrice(t ?? { name: "" }, settings.glassTypes);
+    return { price: e.price, known: false, basis: e.basis };
+  };
+  /** Price of a glass row: its build-up from the glass price list / series price, else its glass type. */
+  const rowPriceOf = (row: GlassRow) => {
+    if (row.build) {
+      const p = priceOfBuild(row.build, settings.glassPrices, settings.glassTypes, row.series ? glassConfigFor(settings, row.series) : undefined);
+      for (const m of p.missing) missing.add(m);
+      if (p.price > 0 && !p.missing.length) return { price: p.price, known: true, basis: "", parts: p.parts };
+    }
+    return { ...glassPriceOf(glassTypeById.get(row.glassTypeId)), parts: [] as string[] };
+  };
+  /** Line id → net aluminium cost resting on an estimated price or weight (waste is added later). */
+  const aluEstimatedNet = new Map<string, { amount: number; what: Set<string>; basis: Set<string> }>();
+  /** Line id → aluminium estimated from the opening area (no cutting template). */
+  const aluminumByArea = new Map<string, number>();
 
   const lines: LineCosting[] = quote.items.map((item, index) => {
     const pl = project.lines[item.id];
     const issues: LineIssue[] = [];
-    const { template, suggested } = resolveTemplate(item, pl, catalog);
+    const spec = lineProfile(item, profiles)?.spec;
+    const { template, suggested } = resolveTemplate(item, pl, catalog, spec);
     const units = Math.max(0, lineQuantity(item));
     const { widthMm, heightMm } = lineDimensionsMm(item);
     const areaM2 = (widthMm * heightMm) / 1e6;
-    const series = template?.series ?? lineSeries(item, catalog.series);
-    const kind = lineKind(item, template);
-    const sashCount = pl?.sashCount ?? lineSashCount(item, template);
+    const series = template?.series ?? lineProductionSeries(item, catalog.series, spec);
+    const kind = lineKind(item, template) ?? specKind(spec);
+    // No drawing and no template: a sliding window has at least two sashes.
+    const sashCount = pl?.sashCount ?? (!template && !item.configuration && kind === "sliding" ? 2 : lineSashCount(item, template));
     const vars: FormulaVars = { ...layoutVars(item), ...(pl?.vars ?? {}), L: widthMm, H: heightMm };
     const requiredVars = templateVars(template);
     const glassType = (pl?.glassTypeId && glassTypeById.get(pl.glassTypeId)) || defaultGlass;
-    const shutter = pl?.shutter ?? lineHasShutter(item);
-    const screen = pl?.screen ?? lineHasScreen(item);
+    const shutter = pl?.shutter ?? (lineHasShutter(item) || (spec ? spec.shutter !== "none" : false));
+    const screen = pl?.screen ?? (lineHasScreen(item) || Boolean(spec?.screen));
+    const noCutting = Boolean(spec && !isWindowProduct(spec.category));
     const reference = lineRef(item, index);
     const location = item.location?.trim() ?? "";
+    const windowLike = spec ? isWindowProduct(spec.category) : Boolean(item.configuration || series || kind || template);
+    const estimates: CostEstimate[] = [];
+    const estimated: Partial<Record<CostCategory, number>> = {};
+    /** `list: false` marks the line's amount as estimated without listing it (listed once at project level). */
+    const addEstimate = (category: CostCategory, amount: number, what: string, basis: string, confidence: Confidence = "medium", list = true) => {
+      if (!(amount > 0)) return;
+      estimated[category] = (estimated[category] ?? 0) + amount;
+      if (list) estimates.push({ category, lineId: item.id, reference, amount, what, basis, confidence });
+    };
 
     if (!widthMm || !heightMm) issues.push({ level: "error", text: "חסרים רוחב/גובה — לא ניתן לחשב חיתוך וזכוכית" });
-    if (!template) issues.push({ level: "warn", text: series ? `לא נבחרה תבנית ייצור לסדרה ${series}` : "לא זוהתה סדרה — בחרו תבנית ייצור" });
+    if (!template && noCutting) issues.push({ level: "info", text: "פריט ללא חיתוך פרופילים (לפי סוג הפרופיל במחירון)" });
+    else if (!template && spec?.series && !spec.production.series)
+      issues.push({ level: "warn", text: `אין תבניות חיתוך לסדרה ${spec.series} — יש להוסיף תבנית במחירון הייצור או לקשר סדרה בקטלוג הפרופילים` });
+    else if (!template) issues.push({ level: "warn", text: series ? `לא נבחרה תבנית ייצור לסדרה ${series}` : "לא זוהתה סדרה — בחרו תבנית ייצור" });
     if (template && suggested) issues.push({ level: "warn", text: "התבנית נבחרה אוטומטית — יש לאשר" });
     for (const v of requiredVars) if (vars[v as keyof FormulaVars] == null) issues.push({ level: "error", text: `התבנית דורשת מידה ${v} (מ״מ)` });
 
@@ -322,21 +432,61 @@ export function computeProject(
           partLabel: part.label || profile.name,
           count,
         });
-        if (!profile.weightGm) missing.add(`משקל למטר חסר לפרופיל ${profile.makat}`);
+        if (!profile.weightGm && !isNonAluminum(profile)) missing.add(`משקל למטר חסר לפרופיל ${profile.makat}`);
       }
     }
-    const aluminumNetKg = pieces.reduce((s, p) => s + (p.lengthMm / 1000) * (p.weightGm / 1000) * p.count, 0);
+    // Plastic parts (no weight) are cut and ordered with the profiles but weigh nothing in the aluminium cost.
+    const nonAlu = (p: ProfilePiece) => !p.weightGm && isNonAluminum({ name: p.profileName, weightGm: p.weightGm });
+    const weightOf = (p: ProfilePiece) => p.weightGm || (nonAlu(p) ? 0 : ESTIMATE_RATES.profileWeightGm);
+    const aluminumNetKg = pieces.reduce((s, p) => s + (p.lengthMm / 1000) * (weightOf(p) / 1000) * p.count, 0);
     let aluminumNetCost = 0;
+    const aluEst = { amount: 0, what: new Set<string>(), basis: new Set<string>() };
     for (const p of pieces) {
       const price = settings.kgPriceBySeries[p.priceSeries];
       if (price == null) missing.add(`מחיר לק״ג לסדרה ${p.priceSeries}`);
-      aluminumNetCost += (p.lengthMm / 1000) * (p.weightGm / 1000) * p.count * (price ?? 0);
+      const cost = (p.lengthMm / 1000) * (weightOf(p) / 1000) * p.count * (price ?? kgEst.price);
+      aluminumNetCost += cost;
+      if ((price == null || !p.weightGm) && cost > 0) {
+        aluEst.amount += cost;
+        if (price == null) {
+          aluEst.what.add(`מחיר לק״ג לסדרה ${p.priceSeries}`);
+          aluEst.basis.add(kgEst.basis);
+        }
+        if (!p.weightGm) {
+          aluEst.what.add(`משקל למטר של ${p.makat}`);
+          aluEst.basis.add(`משקל פרופיל טיפוסי ${ESTIMATE_RATES.profileWeightGm} גרם/מטר`);
+        }
+      }
+    }
+    if (aluEst.amount > 0) aluEstimatedNet.set(item.id, aluEst);
+    // A window with no cutting template: estimate its aluminium from the opening area instead of ₪0.
+    if (!pieces.length && windowLike && !noCutting && areaM2 > 0 && units > 0) {
+      const known = series ? settings.kgPriceBySeries[series] : undefined;
+      const kgPrice = known ?? kgEst.price;
+      const amount = areaM2 * units * ESTIMATE_RATES.aluminumKgPerM2 * kgPrice;
+      aluminumByArea.set(item.id, amount);
+      addEstimate(
+        "aluminum",
+        amount,
+        "אין תבנית חיתוך — כמות האלומיניום לא חושבה מהפרופילים",
+        `לפי שטח: ${ESTIMATE_RATES.aluminumKgPerM2} ק״ג/מ״ר × ${(areaM2 * units).toFixed(2)} מ״ר × ${ils0(kgPrice)}/ק״ג${known == null ? ` (${kgEst.basis})` : ""}`,
+        "low"
+      );
     }
 
     // ----- glass -----
     const cfg = series ? glassConfigFor(settings, series) : undefined;
     const glass: GlassRow[] = [];
-    const glassDefs = template?.glass ?? [];
+    // The line's own choice, then the glass the price profile names ("בטחון 4+4"), then the series build-up.
+    const lineBuild = normalizeBuild(pl?.glassBuild) ?? buildFromGlazing(spec?.glazing, glassType.id) ?? defaultBuild(cfg, glassType.id);
+    const fromRule = !template?.glass.length ? glassFromDeduction(series, kind, sashCount) : null;
+    const glassDefs = template?.glass.length
+      ? template.glass
+      : fromRule
+        ? [{ label: "", eqW: fromRule.eqW, eqH: fromRule.eqH, qty: fromRule.qty, note: `לפי כלל הסדרה (${fromRule.rule.source})${fromRule.exact ? "" : " — מספר כנפיים שונה, לאמת"}` }]
+        : [];
+    const glazing = windowLike ? glazingIssue(series, lineBuild) : null;
+    if (glazing) issues.push({ level: "warn", text: glazing });
     const baseRow = {
       lineId: item.id,
       reference,
@@ -345,11 +495,14 @@ export function computeProject(
       openingLabel: template?.name ?? (item.configuration ? OPENING_KIND_LABELS[kind ?? "fixed"] : ""),
       manual: false,
     };
-    if (units > 0 && (template || item.configuration)) {
+    // A window of a known series still needs glass when it has no template or drawing (2600, 7500, S560…):
+    // the series rule gives the size, or the row asks for the size by hand.
+    if (units > 0 && (template || item.configuration || (windowLike && !noCutting && Boolean(series)))) {
       if (glassDefs.length === 0) {
         glass.push(applyGlassEdit({
           ...baseRow,
           key: `${item.id}:0`,
+          build: lineBuild,
           glassTypeId: glassType.id,
           glassTypeName: glassType.name,
           widthMm: null,
@@ -373,6 +526,8 @@ export function computeProject(
         glass.push(applyGlassEdit({
           ...baseRow,
           key: `${item.id}:${gi}`,
+          build: lineBuild,
+          fromSeriesRule: Boolean(fromRule),
           glassTypeId: glassType.id,
           glassTypeName: glassType.name,
           widthMm: widthCut,
@@ -381,7 +536,7 @@ export function computeProject(
           qty: Math.round(g.qty * units),
           areaM2: 0,
           notes: noteParts.join(" · "),
-          needsReview: problems.length > 0 || widthCut == null || heightCut == null,
+          needsReview: problems.length > 0 || widthCut == null || heightCut == null || Boolean(fromRule && !fromRule.exact),
           edited: false,
         }, project, glassTypeById));
       });
@@ -389,20 +544,56 @@ export function computeProject(
     for (let i = glass.length - 1; i >= 0; i--) if (project.glassEdits[glass[i].key]?.removed) glass.splice(i, 1);
     if (series && !cfg && glass.length) missing.add(`הרכב זכוכית לסדרה ${series}`);
     let glassCost = 0;
+    const lineGlassArea = areaM2 * units * ESTIMATE_RATES.glassShareOfOpening;
+    const knownGlassArea = glass.reduce((s, r) => s + r.areaM2, 0);
+    const rowsWithoutSize = glass.filter((r) => !r.areaM2).length;
+    const sharePct = Math.round(ESTIMATE_RATES.glassShareOfOpening * 100);
     for (const row of glass) {
       const gt = glassTypeById.get(row.glassTypeId);
-      if (gt && !gt.pricePerM2) missing.add(`מחיר למ״ר עבור ${gt.name}`);
-      glassCost += row.areaM2 * (gt?.pricePerM2 ?? 0);
+      if (gt && !gt.pricePerM2 && !row.build) missing.add(`מחיר למ״ר עבור ${gt.name}`);
+      const p = rowPriceOf(row);
+      row.pricePerM2 = p.price;
+      row.priceParts = p.parts;
+      const area = row.areaM2 || (rowsWithoutSize ? Math.max(0, lineGlassArea - knownGlassArea) / rowsWithoutSize : 0);
+      const cost = area * p.price;
+      glassCost += cost;
+      if (!row.areaM2) {
+        addEstimate(
+          "glass",
+          cost,
+          `מידות זכוכית חסרות (${row.glassTypeName})`,
+          `שטח משוער ${area.toFixed(2)} מ״ר (${sharePct}% מהפתח) × ${ils0(p.price)}/מ״ר${p.known ? "" : ` — ${p.basis}`}`,
+          "low"
+        );
+      } else if (!p.known) {
+        addEstimate("glass", cost, `מחיר למ״ר עבור ${row.glassTypeName}`, p.basis);
+      }
+    }
+    if (!glass.length && windowLike && !noCutting && lineGlassArea > 0) {
+      const p = glassPriceOf(glassType);
+      glassCost = lineGlassArea * p.price;
+      addEstimate(
+        "glass",
+        glassCost,
+        "אין תבנית ייצור — שטח הזכוכית לא חושב",
+        `${sharePct}% משטח הפתח (${lineGlassArea.toFixed(2)} מ״ר) × ${ils0(p.price)}/מ״ר (${glassType?.name ?? "זכוכית"})${p.known ? "" : ` — ${p.basis}`}`,
+        "low"
+      );
     }
     if (glass.some((g) => g.needsReview)) issues.push({ level: "warn", text: "מידות זכוכית דורשות השלמה/אימות" });
 
     // ----- hardware -----
     const hardware: HardwareNeed[] = [];
     if (units > 0 && widthMm && heightMm) {
+      const glassPerimeterM = glass.reduce((s, g) => s + (g.widthMm && g.heightMm ? (2 * (g.widthMm + g.heightMm) * g.qty) / 1000 : 0), 0) / Math.max(1, units);
+      const lineThickness = buildThicknessMm(lineBuild);
       for (const rule of rulesFor(settings, series, kind)) {
-        const perUnit = hardwareQty(rule, sashCount, widthMm, heightMm);
+        if (rule.glassMm && (lineThickness < rule.glassMm[0] || lineThickness > rule.glassMm[1])) continue;
+        const perUnit = hardwareQty(rule, sashCount, widthMm, heightMm, glassPerimeterM);
         if (perUnit <= 0) continue;
         const unitPrice = rule.accessoryId ? settings.accessoryPrices[rule.accessoryId] ?? 0 : 0;
+        // Unpriced item: marked on the line, listed once in the consolidated hardware order.
+        if (!unitPrice) addEstimate("hardware", perUnit * units * hardwareEstimatePrice(rule.basis), "", "", "low", false);
         hardware.push({
           key: `${rule.series}|${rule.makat}|${rule.name}`,
           ruleId: rule.id,
@@ -415,23 +606,81 @@ export function computeProject(
           qty: round2(perUnit * units),
           unitPrice,
           verified: rule.verified,
+          image: rule.accessoryId ? catalog.accessoryById.get(rule.accessoryId)?.image : undefined,
+          section: rule.accessoryId ? catalog.accessoryById.get(rule.accessoryId)?.section : undefined,
+          uses: [{ reference, location, qty: round2(perUnit * units) }],
         });
       }
-      if (series && kind && kind !== "fixed" && !hardware.length) issues.push({ level: "warn", text: `לא הוגדרו כללי פרזול לסדרה ${series} (${OPENING_KIND_LABELS[kind]})` });
+      if (series && kind && kind !== "fixed" && !hardware.some((h) => !h.fromQuote)) issues.push({ level: "warn", text: `לא הוגדרו כללי פרזול לסדרה ${series} (${OPENING_KIND_LABELS[kind]})` });
     }
-    const hardwareCost = hardware.reduce((s, h) => s + h.qty * h.unitPrice, 0);
+    const ruleHardware = hardware.length;
+    // Add-ons chosen on the quotation (motor, tilt-turn mechanism…) are ordered too; a motor is sized to the
+    // window (shutter weight → torque class) and costed at its purchase price.
+    for (const a of item.addons ?? []) {
+      if (!a.checked || !a.name.trim() || units <= 0 || /התקנה|הובלה|פירוק|שירות|עבודה|הנחה/.test(a.name)) continue;
+      const motor = sizedMotor(a.name, widthMm / 10, heightMm / 10, motors);
+      const model = motor ? (motor.brand === "premium" ? `${motor.cls.somfy} / ${motor.cls.nice}` : `${motor.cls.nm}Nm Ø${motor.cls.tubeMm}`) : "";
+      hardware.push({
+        key: motor ? `addon|motor|${motor.brand}|${motor.cls.nm}` : `addon|${a.name.trim()}`,
+        ruleId: "",
+        makat: motor ? `${motor.cls.nm}Nm` : "",
+        name: motor ? `${a.name.trim()} — ${model}` : a.name.trim(),
+        supplier: motor ? (motor.brand === "premium" ? "Somfy / Nice" : "מנוע כלכלי") : "",
+        series: series ?? "",
+        basis: "item",
+        qty: units,
+        unitPrice: motor ? motor.cost : 0,
+        verified: true,
+        section: motor ? "מנועים לתריסים" : "תוספות שנבחרו בהצעה",
+        fromQuote: true,
+        note: motor ? `תריס ~${motor.weightKg} ק״ג · צינור Ø${motor.cls.tubeMm}${motor.overLimit ? " · מעל טווח — לפצל" : ""}` : undefined,
+        uses: [{ reference, location, qty: units }],
+      });
+    }
+    // Quotation add-ons without a purchase price are not estimated (their sale price is already on the quote).
+    let hardwareCost = hardware.reduce((s, h) => s + h.qty * (h.unitPrice || (h.fromQuote ? 0 : hardwareEstimatePrice(h.basis))), 0);
+    if (!ruleHardware && units > 0 && kind && kind !== "fixed" && windowLike) {
+      const perSash = ESTIMATE_RATES.hardwarePerSash[kind];
+      const sashes = Math.max(1, sashCount);
+      hardwareCost = perSash * sashes * units;
+      addEstimate(
+        "hardware",
+        hardwareCost,
+        `אין כללי פרזול ל${series ? `סדרה ${series}` : "פריט"} (${OPENING_KIND_LABELS[kind]})`,
+        `${ils0(perSash)} לכנף × ${sashes} כנפיים × ${units} יח׳ (פרזול טיפוסי ל${OPENING_KIND_LABELS[kind]})`,
+        "low"
+      );
+    }
 
     // ----- shutters, screens, labour -----
     const shutterMeasure =
       settings.shutter.unit === "m2" ? areaM2 : settings.shutter.unit === "width_m" ? widthMm / 1000 : settings.shutter.unit === "height_m" ? heightMm / 1000 : 1;
-    const shutterCost = shutter ? settings.shutter.price * shutterMeasure * units : 0;
-    if (shutter && !settings.shutter.price) missing.add("מחיר תריס");
-    const screenCost = screen ? settings.screen.price * (settings.screen.unit === "m2" ? areaM2 : 1) * units : 0;
-    if (screen && !settings.screen.price) missing.add("מחיר רשת יתושים");
+    const shutterRate = settings.shutter.price || ESTIMATE_RATES.shutter[settings.shutter.unit] || ESTIMATE_RATES.shutter.unit;
+    const shutterCost = shutter ? shutterRate * shutterMeasure * units : 0;
+    if (shutter && !settings.shutter.price) {
+      missing.add("מחיר תריס");
+      addEstimate("shutters", shutterCost, "מחיר תריס חסר במחירון", `מחיר שוק משוער לתריס גלילה ${ils0(shutterRate)} ל${UNIT_WORD[settings.shutter.unit] ?? "יח׳"}`);
+    }
+    const screenRate = settings.screen.price || ESTIMATE_RATES.screen[settings.screen.unit] || ESTIMATE_RATES.screen.unit;
+    const screenCost = screen ? screenRate * (settings.screen.unit === "m2" ? areaM2 : 1) * units : 0;
+    if (screen && !settings.screen.price) {
+      missing.add("מחיר רשת יתושים");
+      addEstimate("screens", screenCost, "מחיר רשת חסר במחירון", `מחיר שוק משוער לרשת ${ils0(screenRate)} ל${UNIT_WORD[settings.screen.unit] ?? "יח׳"}`);
+    }
     const l = settings.labor;
-    const laborCost =
+    let laborCost =
       pl?.laborOverride ??
       (l.manufacturingPerUnit + l.installationPerUnit) * units + (l.manufacturingPerM2 + l.installationPerM2) * areaM2 * units;
+    if (pl?.laborOverride == null && !laborCost && units > 0 && windowLike) {
+      const perUnit = Math.max(ESTIMATE_RATES.laborMinPerUnit, ESTIMATE_RATES.laborPerM2 * areaM2);
+      laborCost = perUnit * units;
+      addEstimate(
+        "labor",
+        laborCost,
+        "עלויות ייצור והתקנה לא הוגדרו במחירון",
+        `${ils0(ESTIMATE_RATES.laborPerM2)}/מ״ר (מינימום ${ils0(ESTIMATE_RATES.laborMinPerUnit)} ליח׳) × ${units} יח׳`
+      );
+    }
 
     const revenue = lineTotal(item) * netFactor;
     return {
@@ -460,12 +709,16 @@ export function computeProject(
       aluminumNetKg,
       aluminumNetCost,
       aluminumCost: aluminumNetCost,
+      aluminumBoughtKg: 0,
+      aluminumBars: 0,
       glassCost,
       hardwareCost,
       shutterCost,
       screenCost,
       laborCost,
       totalCost: 0,
+      estimated,
+      estimates,
       revenue,
       issues,
     };
@@ -490,7 +743,8 @@ export function computeProject(
     const stockMm = profile?.stockLengthMm || settings.cutting.stockLengthMm;
     const expanded: CutPiece[] = pieces.flatMap((p) => Array.from({ length: p.count }, () => ({ lengthMm: p.lengthMm, label: p.label, ref: p.ref, angle: p.angle })));
     const plan = optimizeCuts(expanded, { ...settings.cutting, stockMm });
-    const kgPerMm = first.weightGm / 1e6;
+    const weightEstimated = !first.weightGm;
+    const kgPerMm = (first.weightGm || (isNonAluminum({ name: first.profileName, weightGm: first.weightGm }) ? 0 : ESTIMATE_RATES.profileWeightGm)) / 1e6;
     // A profile shared by several systems takes the length-weighted kg price of the windows using it.
     let priced = 0;
     let weighted = 0;
@@ -501,8 +755,10 @@ export function computeProject(
         priced += p.lengthMm * p.count;
       }
     }
-    // Pieces without a price are already listed as missing data.
-    const kgPrice = priced > 0 ? weighted / priced : null;
+    // Pieces without a price take the estimated kg price (listed as estimates), never ₪0.
+    const totalLen = pieces.reduce((s, p) => s + p.lengthMm * p.count, 0);
+    const kgPriceEstimated = priced < totalLen;
+    const kgPrice = totalLen > 0 ? (weighted + kgEst.price * (totalLen - priced)) / totalLen : priced > 0 ? weighted / priced : null;
     const purchasedKg = plan.purchasedMm * kgPerMm + plan.oversize.reduce((s, p) => s + p.lengthMm * kgPerMm, 0);
     const netKg = (plan.netMm + plan.oversize.reduce((s, p) => s + p.lengthMm, 0)) * kgPerMm;
     return {
@@ -512,21 +768,58 @@ export function computeProject(
       name: first.profileName,
       weightGm: first.weightGm,
       kgPrice,
+      kgPriceEstimated,
+      weightEstimated,
       pieces,
       plan,
       purchasedKg,
       netKg,
       cost: purchasedKg * (kgPrice ?? 0),
+      stockMm,
+      barKg: stockMm * kgPerMm,
+      barPrice: kgPrice != null ? stockMm * kgPerMm * kgPrice : null,
+      supplier: profile?.supplier || "קליל",
     };
   });
   groups.sort((a, b) => a.series.localeCompare(b.series) || a.makat.localeCompare(b.makat, undefined, { numeric: true }));
 
-  // Spread bar waste over the lines in proportion to their net aluminium cost.
+  // Profiles are bought as whole bars: each makat's bars (cost, kg, count) are shared among the lines that use
+  // it in proportion to the length they cut from it, so every line carries its own part of that makat's waste.
   const purchasedCost = groups.reduce((s, g) => s + g.cost, 0);
-  const netCost = lines.reduce((s, x) => s + x.aluminumNetCost, 0);
-  const wasteFactor = netCost > 0 ? purchasedCost / netCost : 1;
+  const groupRate = new Map<string, { cost: number; kg: number; bars: number }>();
+  for (const g of groups) {
+    const len = g.pieces.reduce((s, p) => s + p.lengthMm * p.count, 0);
+    groupRate.set(g.key, len > 0 ? { cost: g.cost / len, kg: g.purchasedKg / len, bars: (g.plan.bars.length + g.plan.oversize.length) / len } : { cost: 0, kg: 0, bars: 0 });
+  }
   for (const line of lines) {
-    line.aluminumCost = line.aluminumNetCost * wasteFactor;
+    let bought = 0;
+    for (const p of line.pieces) {
+      const r = groupRate.get(`${p.makat}|${p.weightGm}`);
+      if (!r) continue;
+      const len = p.lengthMm * p.count;
+      p.boughtCost = len * r.cost;
+      p.boughtKg = len * r.kg;
+      p.barShare = len * r.bars;
+      bought += p.boughtCost;
+      line.aluminumBoughtKg += p.boughtKg;
+      line.aluminumBars += p.barShare;
+    }
+    const wasteFactor = line.aluminumNetCost > 0 ? bought / line.aluminumNetCost : 1;
+    line.aluminumCost = bought + (aluminumByArea.get(line.lineId) ?? 0);
+    const est = aluEstimatedNet.get(line.lineId);
+    if (est) {
+      const amount = est.amount * wasteFactor;
+      line.estimated.aluminum = (line.estimated.aluminum ?? 0) + amount;
+      line.estimates.unshift({
+        category: "aluminum",
+        lineId: line.lineId,
+        reference: line.reference,
+        amount,
+        what: [...est.what].join(", "),
+        basis: [...est.basis].join("; "),
+        confidence: "medium",
+      });
+    }
     line.totalCost = line.aluminumCost + line.glassCost + line.hardwareCost + line.shutterCost + line.screenCost + line.laborCost;
   }
 
@@ -546,6 +839,7 @@ export function computeProject(
         widthMm: m.widthMm || null,
         heightMm: m.heightMm || null,
         config: m.config,
+        build: normalizeBuild(m.build),
         qty: m.qty,
         areaM2: ((m.widthMm || 0) * (m.heightMm || 0) * m.qty) / 1e6,
         notes: m.notes,
@@ -554,38 +848,73 @@ export function computeProject(
         manual: true,
       };
     }),
-  ].filter((g) => !project.glassEdits[g.key]?.removed);
-  const manualGlassCost = glassRows.filter((g) => g.manual).reduce((s, g) => s + g.areaM2 * (glassTypeById.get(g.glassTypeId)?.pricePerM2 ?? 0), 0);
+  ]
+    .filter((g) => !project.glassEdits[g.key]?.removed)
+    .map((g) => withBuildText(g, glassTypeById));
+  const manualEstimates: CostEstimate[] = [];
+  let manualGlassCost = 0;
+  for (const g of glassRows.filter((r) => r.manual)) {
+    const p = rowPriceOf(g);
+    g.pricePerM2 = p.price;
+    g.priceParts = p.parts;
+    const cost = g.areaM2 * p.price;
+    manualGlassCost += cost;
+    if (!p.known && cost > 0) {
+      manualEstimates.push({ category: "glass", reference: g.reference, amount: cost, what: `מחיר למ״ר עבור ${g.glassTypeName}`, basis: p.basis, confidence: "medium" });
+    }
+  }
 
   // ----- consolidated hardware order -----
   const hwMap = new Map<string, HardwareNeed>();
   for (const line of lines)
     for (const h of line.hardware) {
       const hit = hwMap.get(h.key);
-      if (hit) hit.qty = round2(hit.qty + h.qty);
-      else hwMap.set(h.key, { ...h });
+      if (hit) {
+        hit.qty = round2(hit.qty + h.qty);
+        hit.uses = [...(hit.uses ?? []), ...(h.uses ?? [])];
+      } else hwMap.set(h.key, { ...h, uses: [...(h.uses ?? [])] });
     }
   const hardware = [...hwMap.values()]
     .map((h) => {
       const edit = project.hardwareEdits[h.key];
-      const ordered = h.basis === "sash_perimeter_m" || h.basis === "frame_perimeter_m" ? Math.ceil(h.qty) : Math.ceil(h.qty - 1e-9);
+      const ordered = Math.ceil(h.qty - 1e-9);
       return { ...h, qty: edit?.qty ?? ordered, unitPrice: edit?.price ?? h.unitPrice, removed: edit?.removed };
     })
     .filter((h) => !h.removed)
     .sort((a, b) => a.series.localeCompare(b.series) || a.makat.localeCompare(b.makat, undefined, { numeric: true }));
-  for (const h of hardware) if (!h.unitPrice) missing.add(`מחיר פרזול ${h.makat} ${h.name}`);
+  for (const h of hardware) if (!h.unitPrice && !h.fromQuote) missing.add(`מחיר פרזול ${h.makat} ${h.name}`);
+  const hardwareEstimates: CostEstimate[] = hardware
+    .filter((h) => !h.unitPrice && !h.fromQuote && h.qty > 0)
+    .map((h) => {
+      const price = hardwareEstimatePrice(h.basis);
+      const perMetre = h.basis === "sash_perimeter_m" || h.basis === "frame_perimeter_m" || h.basis === "glass_perimeter_m";
+      return {
+        category: "hardware" as const,
+        amount: h.qty * price,
+        what: `מחיר פרזול ${h.makat} ${h.name}`.trim(),
+        basis: `${h.qty} × ${ils0(price)} ${perMetre ? "למטר (אטם/מברשת טיפוסי)" : "ליח׳ (מחיר טיפוסי לפריט פרזול)"}`,
+        confidence: "low" as const,
+      };
+    });
+  // Lines with no hardware rules at all were estimated per sash (not part of the consolidated order).
+  const hardwareWithoutRules = lines.reduce((s, x) => s + x.estimates.filter((e) => e.category === "hardware").reduce((a, e) => a + e.amount, 0), 0);
 
   const extras = project.extraCosts.reduce((s, c) => s + (isFinite(c.amount) ? c.amount : 0), 0);
   const costs: CostBreakdown = {
-    aluminum: purchasedCost,
+    aluminum: purchasedCost + [...aluminumByArea.values()].reduce((a, b) => a + b, 0),
     glass: lines.reduce((s, x) => s + x.glassCost, 0) + manualGlassCost,
-    hardware: hardware.reduce((s, h) => s + h.qty * h.unitPrice, 0),
+    hardware: hardware.reduce((s, h) => s + h.qty * (h.unitPrice || (h.fromQuote ? 0 : hardwareEstimatePrice(h.basis))), 0) + hardwareWithoutRules,
     shutters: lines.reduce((s, x) => s + x.shutterCost, 0),
     screens: lines.reduce((s, x) => s + x.screenCost, 0),
     labor: lines.reduce((s, x) => s + x.laborCost, 0),
     extras,
     total: 0,
+    estimatedBy: {},
+    estimatedTotal: 0,
   };
+  const estimates = [...lines.flatMap((x) => x.estimates), ...manualEstimates, ...hardwareEstimates];
+  for (const e of estimates) costs.estimatedBy[e.category] = (costs.estimatedBy[e.category] ?? 0) + e.amount;
+  costs.estimatedTotal = estimates.reduce((s, e) => s + e.amount, 0);
   costs.total = costs.aluminum + costs.glass + costs.hardware + costs.shutters + costs.screens + costs.labor + costs.extras;
   const revenue = money.net;
   const profit = revenue - costs.total;
@@ -600,7 +929,21 @@ export function computeProject(
     profit,
     margin: revenue > 0 ? profit / revenue : null,
     missing: [...missing],
+    estimates,
   };
+}
+
+const UNIT_WORD: Record<string, string> = { m2: "מ״ר", width_m: "מטר רוחב", height_m: "מטר גובה", unit: "יח׳" };
+
+/** Price used for a hardware item that has no price in the price list. */
+function hardwareEstimatePrice(basis: HardwareRule["basis"]): number {
+  return basis === "sash_perimeter_m" || basis === "frame_perimeter_m" || basis === "glass_perimeter_m" ? ESTIMATE_RATES.hardwarePerMetre : ESTIMATE_RATES.hardwareItem;
+}
+
+/** Supplier description, code and thickness of a row's build-up (the outer pane follows the row's glass type when not set). */
+function withBuildText(row: GlassRow, types: Map<string, GlassType>): GlassRow {
+  if (!row.build) return row;
+  return { ...row, buildText: buildText(row.build, types), config: buildCode(row.build), thicknessMm: buildThicknessMm(row.build) };
 }
 
 function applyGlassEdit(row: GlassRow, project: ProjectRecord, types: Map<string, GlassType>): GlassRow {
@@ -616,6 +959,8 @@ function applyGlassEdit(row: GlassRow, project: ProjectRecord, types: Map<string
     }
     if (e.config != null) out.config = e.config;
     if (e.notes != null) out.notes = e.notes;
+    const b = normalizeBuild(e.build);
+    if (b) out.build = b;
     out.edited = true;
     if (out.widthMm && out.heightMm) out.needsReview = false;
   }

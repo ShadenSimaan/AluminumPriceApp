@@ -74,6 +74,8 @@ export function snapshotFor(line: PlannedLine, job: PlannedJob, response: Market
     warnings: response.warnings,
     suggestedSeries: response.suggestedSeries?.length ? response.suggestedSeries : undefined,
     dropped: response.dropped?.length ? response.dropped : undefined,
+    estimate: response.estimate,
+    dataYear: response.dataYear,
     vatRate,
   };
 }

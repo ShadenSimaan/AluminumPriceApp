@@ -5,6 +5,7 @@ import { lineManufacturer } from "../quote/manufacturers";
 import { isOpenAreaRate, parseLooseNumber, priceBasisOf } from "../quote/pricing";
 import { findSeries, HINGED_SERIES } from "../quote/series/catalog";
 import { matchItemSeries, normalizeText } from "../quote/series/matching";
+import { describeMeaning } from "./meaning";
 import {
   MARKET_CONTRACT_VERSION,
   scrubText,
@@ -280,6 +281,7 @@ export function buildMarketSpec(line: LineItem, ctx: QuoteContext): SpecBuild {
     unit,
     scope: scope.scope,
   };
+  spec.meaning = describeMeaning(spec, record).slice(0, 1500);
 
   let comparable = true;
   let notComparableReason: string | undefined;
@@ -324,7 +326,8 @@ function fnv1a(s: string): string {
 
 /** Exact fingerprint: any change to the product, sizes, quantity, screen or scope marks a stored comparison outdated. */
 export function specKey(spec: MarketSpec): string {
-  return fnv1a(stable({ ...spec, productText: normalizeText(spec.productText) }));
+  // `meaning` is derived wording for the search; leaving it out keeps stored comparisons current.
+  return fnv1a(stable({ ...spec, meaning: undefined, productText: normalizeText(spec.productText) }));
 }
 
 /** Size class used for research reuse: windows of a similar size share one search. */

@@ -36,7 +36,14 @@ describe("persistence and backward compatibility", () => {
     expect(s.quotes.map((q) => q.documentType)).toEqual(["quote", "payment_request"]);
     expect(s.quotes[1].documentNumber).toBe(12);
     expect(s.quotes[0].totals).toEqual({ sub: 100, tax: 18, grand: 118 });
-    expect(s.profiles).toEqual(legacyState.profiles);
+    // Old profiles are organized once: same id and price, original text kept, fields read from the name.
+    expect(s.profiles).toHaveLength(1);
+    expect(s.profiles[0]).toMatchObject({ id: "p1", unitPrice: 1100, originalName: "4300", manufacturerId: "mfr-klil" });
+    expect(s.profiles[0].spec?.series).toBe("4300");
+    expect(typeof s.profilesOrganizedAt).toBe("number");
+    // A second load does not rename again.
+    const again = normalizeState({ ...s, profiles: [{ ...s.profiles[0], name: "שם שלי" }] });
+    expect(again.profiles[0].name).toBe("שם שלי");
     expect(s.dimensionUnit).toBe("mm");
     expect(s.nextPaymentRequestNumber).toBe(13);
     expect(s.ui.tab).toBe("customers");

@@ -70,6 +70,29 @@ export type MarketSpec = {
    * checked from the profiles settings without a specific window size.
    */
   purpose?: "line" | "profile_rate";
+  /**
+   * What the product actually is, in plain words (series family, opening type, what each word of the profile
+   * name means), so the search looks for the right product. Product wording only; not part of the fingerprint.
+   */
+  meaning?: string;
+};
+
+/**
+ * The model's own estimate of today's typical price, used only when no verified source could be averaged,
+ * so the check never comes back empty. Always shown labelled as an AI estimate, never as verified evidence.
+ */
+export type MarketEstimate = {
+  low: number;
+  high: number;
+  typical: number;
+  unit: MarketUnit;
+  vat: "incl" | "excl";
+  scope: InstallScope;
+  /** Year the estimate reflects (the current year, or the latest year with data). */
+  year: number;
+  confidence: "low" | "medium" | "high";
+  /** One or two sentences: what the estimate is based on. */
+  basis: string;
 };
 
 export type PriceKind =
@@ -171,6 +194,9 @@ export type MarketResearchResponse = {
   suggestedSeries?: string[];
   searches?: number;
   dropped?: { url: string; reason: string }[];
+  estimate?: MarketEstimate;
+  /** Year the found prices mostly reflect (current year, or the latest year with published prices). */
+  dataYear?: number;
 };
 
 export type MarketErrorCode =
@@ -293,6 +319,33 @@ export function sanitizeSpec(raw: unknown): MarketSpec | undefined {
     unit: oneOf(r.unit, UNITS, "unit"),
     scope: oneOf(r.scope, SCOPES, "unknown"),
     purpose: r.purpose === "profile_rate" ? "profile_rate" : undefined,
+    meaning: scrubText(str(r.meaning, 1500)) || undefined,
+  };
+}
+
+/** Tolerant parse of the model's estimate; undefined unless it has a sane positive range. */
+export function parseEstimate(raw: unknown, fallbackUnit: MarketUnit, fallbackYear: number): MarketEstimate | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  let low = num(r.low);
+  let high = num(r.high);
+  let typical = num(r.typical);
+  if (low === undefined && typical !== undefined) low = typical;
+  if (high === undefined && typical !== undefined) high = typical;
+  if (low === undefined || high === undefined || low <= 0 || high <= 0) return undefined;
+  if (high < low) [low, high] = [high, low];
+  if (typical === undefined || typical < low || typical > high) typical = (low + high) / 2;
+  const year = num(r.year);
+  return {
+    low,
+    high,
+    typical,
+    unit: oneOf(r.unit, UNITS, fallbackUnit),
+    vat: r.vat === "excl" ? "excl" : "incl",
+    scope: oneOf(r.scope, SCOPES, "unknown"),
+    year: year && year > 2000 && year <= fallbackYear + 1 ? Math.round(year) : fallbackYear,
+    confidence: oneOf(r.confidence, ["low", "medium", "high"] as const, "low"),
+    basis: str(r.basis, 400),
   };
 }
 

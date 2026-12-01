@@ -8,7 +8,7 @@ import {
   VERIFICATION_LABELS,
   type MarketEvidence,
 } from "./contract";
-import { BASIS_LABELS, directionLabel, roleLabel, type EvidenceEvaluation, type LineComparison } from "./compute";
+import { BASIS_LABELS, directionLabel, estimateBeforeVat, roleLabel, type EvidenceEvaluation, type LineComparison } from "./compute";
 import type { SpecBuild } from "./spec";
 import { dateHe, money, openExternal, plain, rate, signedPercent, UNIT_SUFFIX } from "./format";
 import type { MarketLineInputs } from "./types";
@@ -44,6 +44,7 @@ export default function MarketLinePanel({ line, index, comparison: c, build, run
   const unit = c.our.unit;
   const check = build.seriesCheck;
   const confirmed = line.marketInputs?.seriesConfirmed;
+  const estimate = snap?.retrievedAt ? estimateBeforeVat(snap.estimate, snap.spec, snap.vatRate) : undefined;
 
   if (c.status === "not_comparable") {
     return <div className="text-xs text-slate-500 px-2 py-1">השוואת שוק: {c.excludedReason}</div>;
@@ -161,6 +162,19 @@ export default function MarketLinePanel({ line, index, comparison: c, build, run
                   {bench.components.map((p) => `${roleLabel(p.role)} ${money(p.perPiece)} (${p.quantityNote})`).join(" + ")} ליחידה
                 </div>
               )}
+            </>
+          ) : estimate ? (
+            <>
+              <span className="font-semibold">{rate(estimate.typical, estimate.unit)}</span>
+              <div className="text-[11px] text-amber-800">
+                <span className="rounded bg-amber-100 px-1">הערכת AI {estimate.year}</span> · לא אומת בעמודים · טווח {money(estimate.low)}–{money(estimate.high)}
+              </div>
+              {c.our.rate !== undefined && estimate.typical > 0 && (
+                <div className="text-[11px] text-slate-600">
+                  המחיר שלנו {signedPercent(((c.our.rate - estimate.typical) / estimate.typical) * 100)} מול ההערכה
+                </div>
+              )}
+              {estimate.basis && <div className="text-[11px] text-slate-500">{estimate.basis}</div>}
             </>
           ) : snap ? (
             <span className="font-semibold text-slate-700">אין מספיק נתונים להשוואה</span>

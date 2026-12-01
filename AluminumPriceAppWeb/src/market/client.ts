@@ -9,7 +9,10 @@ import {
   type MarketEvidence,
   type MarketResearchResponse,
   type MarketSpec,
+  parseEstimate,
 } from "./contract";
+import { checkGeminiKey, runGeminiResearch } from "./gemini";
+import { appPageFetcher } from "./pageFetch";
 import { isMarketConfigured, type MarketSettings } from "./types";
 import { anthropicCreateMessage, checkAnthropicKey, ProviderError, runResearch } from "./research";
 
@@ -80,6 +83,8 @@ export function parseResearchResponse(raw: unknown): MarketResearchResponse {
     suggestedSeries: strings(r.suggestedSeries),
     searches: typeof r.searches === "number" ? r.searches : undefined,
     dropped: Array.isArray(r.dropped) ? (r.dropped as { url: string; reason: string }[]).slice(0, 50) : [],
+    estimate: parseEstimate(r.estimate, "m2", new Date().getFullYear()),
+    dataYear: typeof r.dataYear === "number" ? r.dataYear : undefined,
   };
 }
 
@@ -94,8 +99,19 @@ async function directResearch(settings: MarketSettings, spec: MarketSpec): Promi
   const clean = sanitizeSpec(spec);
   if (!clean) throw new MarketRequestError("bad_request", "missing spec");
   try {
-    // Pages the model cited but did not open cannot be fetched from the app (browser rules); they stay "not verified".
-    const raw = await runResearch(clean, { createMessage: anthropicCreateMessage(settings.apiKey, { browser: true }) });
+    // Pages the model cited but did not open are read by the app itself (desktop app only) and checked in code.
+    const raw = await runResearch(clean, { createMessage: anthropicCreateMessage(settings.apiKey, { browser: true }), fetchPage: appPageFetcher() });
+    return parseResearchResponse(raw);
+  } catch (e) {
+    throw fromProviderError(e);
+  }
+}
+
+async function geminiResearch(settings: MarketSettings, spec: MarketSpec): Promise<MarketResearchResponse> {
+  const clean = sanitizeSpec(spec);
+  if (!clean) throw new MarketRequestError("bad_request", "missing spec");
+  try {
+    const raw = await runGeminiResearch(clean, { apiKey: settings.geminiApiKey ?? "", fetchPage: appPageFetcher() });
     return parseResearchResponse(raw);
   } catch (e) {
     throw fromProviderError(e);
@@ -105,6 +121,7 @@ async function directResearch(settings: MarketSettings, spec: MarketSpec): Promi
 export async function requestMarketResearch(settings: MarketSettings | undefined, spec: MarketSpec): Promise<MarketResearchResponse> {
   if (!isMarketConfigured(settings)) throw new MarketRequestError("missing_config");
   if (settings.mode === "direct") return directResearch(settings, spec);
+  if (settings.mode === "gemini") return geminiResearch(settings, spec);
   const body = await call(settings, "/v1/market-research", { method: "POST", body: JSON.stringify({ spec }) }, TIMEOUT_MS);
   return parseResearchResponse(body);
 }
@@ -118,6 +135,14 @@ export async function checkMarketEndpoint(settings: MarketSettings | undefined):
       throw fromProviderError(e);
     }
     return { provider: "anthropic", providerConfigured: true };
+  }
+  if (settings.mode === "gemini") {
+    try {
+      await checkGeminiKey(settings.geminiApiKey ?? "");
+    } catch (e) {
+      throw fromProviderError(e);
+    }
+    return { provider: "gemini", providerConfigured: true };
   }
   const body = (await call(settings, "/v1/health", { method: "GET" }, 15000)) as { provider?: string; providerConfigured?: boolean };
   return { provider: body?.provider ?? "unknown", providerConfigured: Boolean(body?.providerConfigured) };

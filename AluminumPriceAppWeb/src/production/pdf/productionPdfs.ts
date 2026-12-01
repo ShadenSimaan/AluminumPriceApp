@@ -1,11 +1,16 @@
 // Internal production documents. Glass and hardware orders go to suppliers and carry no customer
 // prices; the cutting list and the cost report are internal.
-import { rgb } from "pdf-lib";
+import { rgb, type PDFDocument, type PDFImage } from "pdf-lib";
 import { drawLine } from "../../rfq/pdf/pdfText";
 import type { GlassRow, HardwareNeed, ProjectCosting } from "../compute";
 import { OPENING_KIND_LABELS } from "../compute";
 import { barPatterns } from "../cutting";
-import { ACCENT, createDoc, fmtDate, fmtMm, fmtMoney, fmtNum, INK, MUTED, RULE, WARN, WARN_FILL, type TableRow } from "./docKit";
+import { COST_CATEGORY_LABELS, CONFIDENCE_LABELS } from "../estimates";
+import { ACCENT, createDoc, fmtDate, fmtMm, fmtMoney, fmtNum, INK, MUTED, RULE, WARN, WARN_FILL, type Column, type TableRow } from "./docKit";
+import { buildCode, buildText, buildThicknessMm } from "../glassRules";
+import { lineAreaM2, linePrice, orderByBuild, orderNumberText, orderTotals } from "../glassOrders";
+import type { CostingSettings, GlassOrder, GlassSupplierContact } from "../types";
+import { rowCost, rowKg, type ProfileOrderRow } from "../profileOrder";
 
 export type ProjectDocContext = {
   customerName: string;
@@ -21,6 +26,8 @@ const BASIS_UNIT: Record<HardwareNeed["basis"], string> = {
   sash: "יח׳",
   sash_perimeter_m: "מ״א",
   frame_perimeter_m: "מ״א",
+  glass_perimeter_m: "מ״א",
+  extra_leaf: "יח׳",
 };
 
 export async function buildGlassOrderPdf(rows: GlassRow[], ctx: ProjectDocContext): Promise<Uint8Array> {
@@ -32,61 +39,59 @@ export async function buildGlassOrderPdf(rows: GlassRow[], ctx: ProjectDocContex
     ["אסמכתא", ctx.quoteLabel],
   ]);
   kit.gap(4);
-  kit.text("כל המידות במילימטרים והן מידות חיתוך הזכוכית בפועל (רוחב × גובה), לא מידות החלון.", { size: 9, color: MUTED });
+  kit.text("כל המידות במילימטרים והן מידות הזכוכית המוגמרת לחיתוך (רוחב × גובה) — לא מידות החלון. הרכב הזכוכית מפורט מבחוץ פנימה.", { size: 9, color: MUTED });
   kit.gap(4);
+  const composition = (r: GlassRow) => r.buildText || [r.glassTypeName, r.config].filter(Boolean).join(" ");
   const tableRows: TableRow[] = rows.map((r) => ({
     cells: [
       r.reference,
       r.location || "—",
-      r.series || "—",
-      r.openingLabel || "—",
-      r.glassTypeName,
       fmtMm(r.widthMm),
       fmtMm(r.heightMm),
-      r.config || "—",
       String(r.qty),
+      composition(r),
+      r.thicknessMm ? fmtNum(r.thicknessMm, 1) : "—",
       r.areaM2 ? fmtNum(r.areaM2, 2) : "—",
-      [r.needsReview ? "לאימות" : "", r.notes].filter(Boolean).join(" · "),
+      [r.needsReview ? "לאימות" : "", r.series ? `סדרה ${r.series}` : ""].filter(Boolean).join(" · "),
     ],
     fill: r.needsReview ? WARN_FILL : undefined,
   }));
   const totalQty = rows.reduce((s, r) => s + r.qty, 0);
   const totalArea = rows.reduce((s, r) => s + r.areaM2, 0);
-  tableRows.push({ cells: ["סה״כ", "", "", "", "", "", "", "", String(totalQty), fmtNum(totalArea, 2), ""], bold: true });
+  tableRows.push({ cells: ["סה״כ", "", "", "", String(totalQty), "", "", fmtNum(totalArea, 2), ""], bold: true });
   kit.table(
     [
-      { header: "מספר פריט", width: 7 },
-      { header: "מיקום", width: 9 },
-      { header: "סדרת פרופיל", width: 6, align: "center" },
-      { header: "סוג פתיחה", width: 15 },
-      { header: "סוג זכוכית", width: 9 },
-      { header: "רוחב זכוכית (מ״מ)", width: 7, align: "center", ltr: true },
-      { header: "גובה זכוכית (מ״מ)", width: 7, align: "center", ltr: true },
-      { header: "הרכב זכוכית", width: 7, align: "center", ltr: true },
-      { header: "כמות", width: 5, align: "center", ltr: true },
-      { header: "שטח זכוכית במ״ר", width: 7, align: "center", ltr: true },
-      { header: "הערות ומפרט נוסף", width: 21 },
+      { header: "מספר פריט", width: 6 },
+      { header: "מיקום", width: 8 },
+      { header: "רוחב (מ״מ)", width: 5.5, align: "center", ltr: true },
+      { header: "גובה (מ״מ)", width: 5.5, align: "center", ltr: true },
+      { header: "כמות", width: 4, align: "center", ltr: true },
+      { header: "הרכב הזכוכית (מבחוץ פנימה)", width: 34 },
+      { header: "עובי כולל", width: 5, align: "center", ltr: true },
+      { header: "שטח מ״ר", width: 5.5, align: "center", ltr: true },
+      { header: "הערות", width: 9 },
     ],
     tableRows
   );
-  // Totals per glass type and build-up.
-  const byType = new Map<string, { qty: number; area: number }>();
+  // Totals per build-up, so the supplier sees each glass kind once.
+  const byBuild = new Map<string, { qty: number; area: number }>();
   for (const r of rows) {
-    const key = `${r.glassTypeName} ${r.config}`.trim();
-    const t = byType.get(key) ?? { qty: 0, area: 0 };
+    const key = composition(r);
+    const t = byBuild.get(key) ?? { qty: 0, area: 0 };
     t.qty += r.qty;
     t.area += r.areaM2;
-    byType.set(key, t);
+    byBuild.set(key, t);
   }
-  kit.heading("סיכום לפי סוג זכוכית", 11);
+  kit.heading("סיכום לפי הרכב זכוכית", 11);
   kit.table(
     [
-      { header: "סוג והרכב", width: 3 },
+      { header: "הרכב", width: 6 },
       { header: "כמות יחידות", width: 1, align: "center", ltr: true },
       { header: "שטח במ״ר", width: 1, align: "center", ltr: true },
     ],
-    [...byType.entries()].map(([k, v]) => ({ cells: [k, String(v.qty), fmtNum(v.area, 2)] }))
+    [...byBuild.entries()].map(([k, v]) => ({ cells: [k, String(v.qty), fmtNum(v.area, 2)] }))
   );
+  kit.text("מחוסמת = זכוכית מחוסמת (טמפרד). רבודה = טריפלקס עם שכבת PVB. בבידודית: מרווח האוויר וסוג הספייסר לפי המפורט.", { size: 8.5, color: MUTED });
   if (ctx.notes?.trim()) {
     kit.heading("הערות", 11);
     kit.text(ctx.notes.trim());
@@ -100,10 +105,26 @@ export async function buildGlassOrderPdf(rows: GlassRow[], ctx: ProjectDocContex
   return kit.finish(`הזמנת זכוכית · ${ctx.customerName} · ${ctx.quoteLabel}`);
 }
 
+/** Item photos for the order PDF; missing or unreadable photos are skipped. */
+async function loadImages(doc: PDFDocument, urls: string[]): Promise<Map<string, PDFImage>> {
+  const out = new Map<string, PDFImage>();
+  for (const url of [...new Set(urls)]) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) continue;
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      out.set(url, bytes[0] === 0x89 ? await doc.embedPng(bytes) : await doc.embedJpg(bytes));
+    } catch {
+      // Not available (e.g. tests without the app's public folder): the row is printed without a photo.
+    }
+  }
+  return out;
+}
+
 export async function buildHardwareOrderPdf(
   rows: HardwareNeed[],
   ctx: ProjectDocContext,
-  opts: { withPrices: boolean }
+  opts: { withPrices: boolean; photos?: boolean }
 ): Promise<Uint8Array> {
   const kit = await createDoc({
     title: "הזמנת פרזול ואביזרים",
@@ -117,43 +138,103 @@ export async function buildHardwareOrderPdf(
     ["אסמכתא", ctx.quoteLabel],
   ]);
   kit.gap(6);
+  const photos = opts.photos === false ? new Map<string, PDFImage>() : await loadImages(kit.doc, rows.map((h) => h.image).filter((x): x is string => Boolean(x)));
+  const withPhotos = photos.size > 0;
   const cols = [
-    { header: "מק״ט", width: 2, align: "center" as const, ltr: true },
-    { header: "תיאור", width: 7 },
-    { header: "סדרה", width: 1.6, align: "center" as const },
-    { header: "ספק", width: 1.8 },
-    { header: "כמות", width: 1.4, align: "center" as const, ltr: true },
-    { header: "יחידה", width: 1.2, align: "center" as const },
+    ...(withPhotos ? [{ header: "תמונה", width: 2.4, align: "center" as const }] : []),
+    { header: "מק״ט", width: 1.8, align: "center" as const, ltr: true },
+    { header: "תיאור", width: 6.2 },
+    { header: "כמות", width: 1.3, align: "center" as const, ltr: true },
+    { header: "יחידה", width: 1.1, align: "center" as const },
+    { header: "עבור פריטים", width: 3.2 },
     ...(opts.withPrices
       ? [
-          { header: "מחיר יח׳", width: 1.8, align: "center" as const, ltr: true },
-          { header: "סה״כ", width: 1.8, align: "center" as const, ltr: true },
+          { header: "מחיר יח׳", width: 1.6, align: "center" as const, ltr: true },
+          { header: "סה״כ", width: 1.7, align: "center" as const, ltr: true },
         ]
       : []),
   ];
-  const tableRows: TableRow[] = rows.map((h) => ({
-    cells: [
-      h.makat,
-      `${h.name}${h.verified ? "" : " *"}`,
-      h.series === "*" ? "כללי" : h.series,
-      h.supplier,
-      fmtNum(h.qty, 1),
-      BASIS_UNIT[h.basis],
-      ...(opts.withPrices ? [h.unitPrice ? fmtMoney(h.unitPrice) : "—", h.unitPrice ? fmtMoney(h.unitPrice * h.qty) : "—"] : []),
-    ],
-  }));
+  const usesText = (h: HardwareNeed) => {
+    const refs = [...new Set((h.uses ?? []).map((u) => u.reference))];
+    return refs.length > 6 ? `${refs.slice(0, 6).join(", ")} ועוד ${refs.length - 6}` : refs.join(", ");
+  };
+  const rowOf = (h: HardwareNeed): TableRow => {
+    const img = h.image ? photos.get(h.image) : undefined;
+    return {
+      cells: [
+        ...(withPhotos ? [""] : []),
+        h.makat || "—",
+        `${h.name}${h.verified ? "" : " *"}${h.note ? `\n${h.note}` : ""}`,
+        fmtNum(h.qty, h.qty % 1 ? 1 : 0),
+        BASIS_UNIT[h.basis],
+        usesText(h),
+        ...(opts.withPrices ? [h.unitPrice ? fmtMoney(h.unitPrice) : "—", h.unitPrice ? fmtMoney(h.unitPrice * h.qty) : "—"] : []),
+      ],
+      ...(withPhotos ? { images: [img], imageH: 42 } : {}),
+    };
+  };
+  // Arranged for the supplier: one block per supplier, then per catalog section, items in makat order.
+  const groups = new Map<string, Map<string, HardwareNeed[]>>();
+  for (const h of rows) {
+    const sup = h.supplier || ctx.supplierName || "ספק פרזול";
+    const sec = h.section || (h.fromQuote ? "תוספות שנבחרו בהצעה" : "פרזול לפי סדרה");
+    const bySec = groups.get(sup) ?? new Map<string, HardwareNeed[]>();
+    bySec.set(sec, [...(bySec.get(sec) ?? []), h]);
+    groups.set(sup, bySec);
+  }
+  kit.text(`${rows.length} פריטים · ${groups.size} ${groups.size === 1 ? "ספק" : "ספקים"}`, { size: 9, color: MUTED });
+  for (const [sup, bySec] of groups) {
+    kit.heading(sup, 13);
+    for (const [sec, list] of bySec) {
+      kit.heading(sec, 10);
+      list.sort((a, b) => a.makat.localeCompare(b.makat, undefined, { numeric: true }));
+      const tableRows = list.map(rowOf);
+      if (opts.withPrices) {
+        const sub = list.reduce((s, h) => s + h.qty * h.unitPrice, 0);
+        const cells = cols.map(() => "");
+        cells[withPhotos ? 2 : 1] = "סה״כ לקבוצה";
+        cells[cells.length - 1] = fmtMoney(sub);
+        tableRows.push({ cells, bold: true });
+      }
+      kit.table(cols, tableRows);
+    }
+  }
   if (opts.withPrices) {
     const total = rows.reduce((s, h) => s + h.qty * h.unitPrice, 0);
-    tableRows.push({ cells: ["", "סה״כ (לפני מע״מ)", "", "", "", "", "", fmtMoney(total)], bold: true });
+    kit.text(`סה״כ הזמנה (לפני מע״מ): ${fmtMoney(total)}`, { size: 11, bold: true });
   }
-  kit.table(cols, tableRows);
   if (rows.some((h) => !h.verified)) {
-    kit.text("* כמות ברירת מחדל לפי כללי הפרזול — יש לאשר מול קטלוג הספק לפני הזמנה.", { size: 8.5, color: WARN });
+    kit.text("* כמות לפי כללי הפרזול של הסדרה — יש לאשר מול קטלוג הספק לפני הזמנה.", { size: 8.5, color: WARN });
+  }
+
+  // Per window: what each item of the order is for.
+  const byRef = new Map<string, { location: string; items: { makat: string; name: string; qty: number; unit: string }[] }>();
+  for (const h of rows)
+    for (const u of h.uses ?? []) {
+      const e = byRef.get(u.reference) ?? { location: u.location, items: [] };
+      e.items.push({ makat: h.makat, name: h.name, qty: u.qty, unit: BASIS_UNIT[h.basis] });
+      byRef.set(u.reference, e);
+    }
+  if (byRef.size) {
+    kit.heading("פירוט לפי פריט בהצעה", 11);
+    kit.table(
+      [
+        { header: "פריט", width: 2 },
+        { header: "מיקום", width: 2.4 },
+        { header: "אביזרים (מק״ט × כמות)", width: 11 },
+      ],
+      [...byRef.entries()].map(([ref, e]) => ({
+        cells: [ref, e.location || "—", e.items.map((i) => `${i.makat} ${i.name.slice(0, 28)} × ${fmtNum(i.qty, i.qty % 1 ? 1 : 0)} ${i.unit}`).join(" · ")],
+      })),
+      { size: 7.5 }
+    );
   }
   if (ctx.notes?.trim()) {
     kit.heading("הערות", 11);
     kit.text(ctx.notes.trim());
   }
+  kit.gap(6);
+  kit.text("נא לאשר זמינות, מחיר ומועד אספקה. תודה.", { size: 10 });
   return kit.finish(`הזמנת פרזול · ${ctx.customerName} · ${ctx.quoteLabel}`);
 }
 
@@ -307,6 +388,7 @@ export async function buildCostReportPdf(costing: ProjectCosting, ctx: ProjectDo
     ["תאריך", fmtDate(ctx.dateMs)],
     ["הכנסה (לפני מע״מ)", fmtMoney(costing.revenue)],
     ["סה״כ עלויות", fmtMoney(c.total)],
+    ...(c.estimatedTotal > 0 ? ([["מתוכם הערכה", `${fmtMoney(c.estimatedTotal)} (${fmtNum((c.estimatedTotal / Math.max(1, c.total)) * 100, 1)}%)`]] as [string, string][]) : []),
     ["רווח צפוי", fmtMoney(costing.profit)],
     ["שיעור רווח", costing.margin == null ? "—" : `${fmtNum(costing.margin * 100, 1)}%`],
     ["הכנסה כולל מע״מ", fmtMoney(costing.revenueGross)],
@@ -318,18 +400,21 @@ export async function buildCostReportPdf(costing: ProjectCosting, ctx: ProjectDo
       { header: "סעיף", width: 3 },
       { header: "עלות (לפני מע״מ)", width: 1.5, align: "center", ltr: true },
       { header: "חלק מהעלות", width: 1.2, align: "center", ltr: true },
+      { header: "מתוכם הערכה", width: 1.5, align: "center", ltr: true },
     ],
-    [
-      ["אלומיניום (כולל פחת חיתוך)", c.aluminum],
-      ["זכוכית", c.glass],
-      ["פרזול ואביזרים", c.hardware],
-      ["תריסים", c.shutters],
-      ["רשתות", c.screens],
-      ["ייצור והתקנה", c.labor],
-      ["הובלה והוצאות נוספות", c.extras],
-    ]
-      .map(([label, v]) => ({ cells: [label as string, fmtMoney(v as number), pct(v as number)] }))
-      .concat([{ cells: ["סה״כ עלויות", fmtMoney(c.total), "100%"], bold: true } as TableRow])
+    (
+      [
+        ["אלומיניום (כולל פחת חיתוך)", c.aluminum, c.estimatedBy.aluminum ?? 0],
+        ["זכוכית", c.glass, c.estimatedBy.glass ?? 0],
+        ["פרזול ואביזרים", c.hardware, c.estimatedBy.hardware ?? 0],
+        ["תריסים", c.shutters, c.estimatedBy.shutters ?? 0],
+        ["רשתות", c.screens, c.estimatedBy.screens ?? 0],
+        ["ייצור והתקנה", c.labor, c.estimatedBy.labor ?? 0],
+        ["הובלה והוצאות נוספות", c.extras, 0],
+      ] as [string, number, number][]
+    )
+      .map(([label, v, est]): TableRow => ({ cells: [label, fmtMoney(v), pct(v), est > 0 ? fmtMoney(est) : "—"], color: est > 0 ? WARN : undefined }))
+      .concat([{ cells: ["סה״כ עלויות", fmtMoney(c.total), "100%", c.estimatedTotal > 0 ? fmtMoney(c.estimatedTotal) : "—"], bold: true } as TableRow])
   );
   kit.heading("עלות לפי פריט", 12);
   kit.table(
@@ -366,8 +451,26 @@ export async function buildCostReportPdf(costing: ProjectCosting, ctx: ProjectDo
     })),
     { size: 8 }
   );
+  if (costing.estimates.length) {
+    kit.heading("הערכות — מה לא ודאי ועל מה מבוססת ההערכה", 11);
+    kit.table(
+      [
+        { header: "פריט", width: 1.2 },
+        { header: "תחום", width: 1.1 },
+        { header: "מה לא ודאי", width: 3.2 },
+        { header: "בסיס ההערכה", width: 4.2 },
+        { header: "ודאות", width: 0.9, align: "center" },
+        { header: "סכום משוער", width: 1.3, align: "center", ltr: true },
+      ],
+      costing.estimates.map((e) => ({
+        cells: [e.reference ?? "כל הפרויקט", COST_CATEGORY_LABELS[e.category], e.what, e.basis, CONFIDENCE_LABELS[e.confidence], fmtMoney(e.amount)],
+        color: e.confidence === "low" ? WARN : undefined,
+      })),
+      { size: 8 }
+    );
+  }
   if (costing.missing.length) {
-    kit.heading("נתונים חסרים / לאימות", 11);
+    kit.heading("נתונים חסרים במחירון (בינתיים מחושבים לפי הערכה)", 11);
     for (const m of costing.missing) kit.text(`• ${m}`, { size: 9, color: WARN });
   }
   kit.gap(6);
@@ -412,3 +515,211 @@ export function hardwareOrderCsv(rows: HardwareNeed[], withPrices: boolean): str
 }
 
 export { WARN_FILL, MUTED };
+
+/**
+ * Glass order sent to the glass factory from the הזמנת זכוכית page: order number, supplier, supply date and
+ * delivery, finished glass sizes with build-ups, and a summary per build-up. Prices only when asked for
+ * (e.g. to check the factory's quote internally).
+ */
+export async function buildGlassFactoryOrderPdf(
+  order: GlassOrder,
+  settings: CostingSettings,
+  opts: { supplier?: GlassSupplierContact; withPrices?: boolean; jobLabel?: string } = {}
+): Promise<Uint8Array> {
+  const types = new Map(settings.glassTypes.map((t) => [t.id, t]));
+  const kit = await createDoc({ title: `הזמנת זכוכית ${orderNumberText(order)}`, subtitle: [order.customerName, opts.jobLabel].filter(Boolean).join(" · "), landscape: true });
+  const sup = opts.supplier;
+  kit.meta([
+    ["לכבוד", [order.supplierName, sup?.contact].filter(Boolean).join(" — ")],
+    ["טלפון / דוא״ל", [sup?.phone, sup?.email].filter(Boolean).join(" · ")],
+    ["תאריך הזמנה", fmtDate(order.sentAt ?? order.updatedAt)],
+    ["נדרש עד", order.requiredBy ? fmtDate(order.requiredBy) : "בתיאום"],
+    ["אספקה", order.delivery === "pickup" ? "איסוף עצמי מהמפעל" : order.site ? `הובלה ל: ${order.site}` : "הובלה — כתובת בתיאום"],
+    ["פרויקט", order.customerName],
+    ...(order.supplierRef ? ([["מספר הזמנה אצל הספק", order.supplierRef]] as [string, string][]) : []),
+  ]);
+  kit.gap(4);
+  kit.text("כל המידות במילימטרים והן מידות הזכוכית המוגמרת (רוחב × גובה) — לא מידות החלון. הרכב הזכוכית מפורט מבחוץ פנימה.", { size: 9, color: MUTED });
+  kit.gap(4);
+  const rows: TableRow[] = order.lines.map((l, i) => {
+    const area = lineAreaM2(l);
+    const price = linePrice(l, settings).price;
+    return {
+      cells: [
+        String(i + 1),
+        l.reference,
+        l.location || "—",
+        fmtMm(l.widthMm || null),
+        fmtMm(l.heightMm || null),
+        String(l.qty),
+        buildText(l.build, types),
+        fmtNum(buildThicknessMm(l.build), 1),
+        area ? fmtNum(area, 2) : "—",
+        ...(opts.withPrices ? [fmtMoney(price), fmtMoney(area * price)] : []),
+        [l.needsReview ? "לאימות מידה" : "", l.series ? `סדרה ${l.series}` : "", l.notes].filter(Boolean).join(" · "),
+      ],
+      fill: l.needsReview ? WARN_FILL : undefined,
+    };
+  });
+  const t = orderTotals(order, settings);
+  rows.push({
+    cells: ["", "סה״כ", "", "", "", String(t.units), "", "", fmtNum(t.area, 2), ...(opts.withPrices ? ["", fmtMoney(t.cost)] : []), ""],
+    bold: true,
+  });
+  kit.table(
+    [
+      { header: "#", width: 2.5, align: "center", ltr: true },
+      { header: "פריט", width: 5 },
+      { header: "מיקום", width: 7 },
+      { header: "רוחב", width: 5, align: "center", ltr: true },
+      { header: "גובה", width: 5, align: "center", ltr: true },
+      { header: "כמות", width: 3.5, align: "center", ltr: true },
+      { header: "הרכב הזכוכית (מבחוץ פנימה)", width: opts.withPrices ? 28 : 34 },
+      { header: "עובי", width: 4, align: "center", ltr: true },
+      { header: "מ״ר", width: 4.5, align: "center", ltr: true },
+      ...(opts.withPrices
+        ? ([
+            { header: "₪/מ״ר", width: 5, align: "center", ltr: true },
+            { header: "סה״כ ₪", width: 6, align: "center", ltr: true },
+          ] as Column[])
+        : []),
+      { header: "הערות", width: 11 },
+    ],
+    rows
+  );
+  kit.heading("סיכום לפי הרכב זכוכית", 11);
+  kit.table(
+    [
+      { header: "הרכב", width: 6 },
+      { header: "עובי (מ״מ)", width: 1, align: "center", ltr: true },
+      { header: "יחידות", width: 1, align: "center", ltr: true },
+      { header: "מ״ר", width: 1, align: "center", ltr: true },
+    ],
+    orderByBuild(order, types).map((b) => ({ cells: [b.text, fmtNum(b.thickness, 1), String(b.units), fmtNum(b.area, 2)] }))
+  );
+  kit.text("מחוסמת = זכוכית מחוסמת (טמפרד). רבודה = טריפלקס עם שכבת PVB. בבידודית: מרווח האוויר, הספייסר וגז ארגון לפי המפורט.", { size: 8.5, color: MUTED });
+  if (order.notes.trim()) {
+    kit.heading("הערות", 11);
+    kit.text(order.notes.trim());
+  }
+  if (t.review > 0) {
+    kit.gap(4);
+    kit.text(`${t.review} שורות מסומנות "לאימות מידה" — נא לא לייצר לפני אישור המידות.`, { size: 9, color: WARN, bold: true });
+  }
+  kit.gap(8);
+  kit.text("נא לאשר מחיר ומועד אספקה. תודה.", { size: 10 });
+  return kit.finish(`הזמנת זכוכית ${orderNumberText(order)} · ${order.customerName}`);
+}
+
+export function glassFactoryOrderCsv(order: GlassOrder, settings: CostingSettings): string {
+  const types = new Map(settings.glassTypes.map((t) => [t.id, t]));
+  return toCsv([
+    ["#", "מספר פריט", "מיקום", "סדרה", "רוחב (מ״מ)", "גובה (מ״מ)", "כמות", "הרכב", "קוד הרכב", "עובי (מ״מ)", "שטח מ״ר", "מחיר למ״ר", "הערות"],
+    ...order.lines.map((l, i) => [
+      i + 1,
+      l.reference,
+      l.location,
+      l.series,
+      l.widthMm || "",
+      l.heightMm || "",
+      l.qty,
+      buildText(l.build, types),
+      buildCode(l.build),
+      buildThicknessMm(l.build),
+      lineAreaM2(l) ? lineAreaM2(l).toFixed(3) : "",
+      linePrice(l, settings).price,
+      [l.needsReview ? "לאימות" : "", l.notes].filter(Boolean).join(" · "),
+    ]),
+  ]);
+}
+
+/**
+ * Profile order to the aluminium supplier (קליל / אלומיל): whole bars per makat with bar length, colour and
+ * weight; prices only on the internal copy.
+ */
+export async function buildProfileOrderPdf(
+  rows: ProfileOrderRow[],
+  ctx: ProjectDocContext & { color?: string },
+  opts: { withPrices?: boolean } = {}
+): Promise<Uint8Array> {
+  const kit = await createDoc({ title: `הזמנת פרופילים${ctx.supplierName ? ` — ${ctx.supplierName}` : ""}`, subtitle: `${ctx.customerName} · ${ctx.quoteLabel}`, internal: opts.withPrices });
+  kit.meta([
+    ["לכבוד", ctx.supplierName || ""],
+    ["תאריך", fmtDate(ctx.dateMs)],
+    ["פרויקט", ctx.customerName],
+    ["אסמכתא", ctx.quoteLabel],
+    ["גוון / צבע", ctx.color?.trim() || "לפי תיאום"],
+  ]);
+  kit.gap(4);
+  kit.text("הכמויות במוטות שלמים לפי מיטוב החיתוך של הפרויקט.", { size: 9, color: MUTED });
+  kit.gap(4);
+  const bySeries = new Map<string, ProfileOrderRow[]>();
+  for (const r of rows) bySeries.set(r.series || "—", [...(bySeries.get(r.series || "—") ?? []), r]);
+  let totalBars = 0;
+  let totalKg = 0;
+  let totalCost = 0;
+  for (const [series, list] of bySeries) {
+    kit.heading(`סדרה ${series}`, 11);
+    const tableRows: TableRow[] = list.map((r) => {
+      const kg = rowKg(r);
+      const cost = rowCost(r);
+      totalBars += r.bars;
+      totalKg += kg;
+      totalCost += cost ?? 0;
+      return {
+        cells: [
+          r.makat,
+          r.name + (r.extra ? " (נוסף ידנית)" : ""),
+          fmtNum(r.stockMm / 1000, 1),
+          String(r.bars),
+          r.barKg ? fmtNum(r.barKg, 2) : "—",
+          kg ? fmtNum(kg, 1) : "—",
+          ...(opts.withPrices ? [r.kgPrice != null && r.barKg ? fmtMoney(r.barKg * r.kgPrice) : "—", cost != null ? fmtMoney(cost) : "—"] : []),
+        ],
+      };
+    });
+    kit.table(
+      [
+        { header: "מק״ט", width: 1.6, align: "center", ltr: true },
+        { header: "תיאור", width: 6 },
+        { header: "אורך מוט (מ׳)", width: 1.6, align: "center", ltr: true },
+        { header: "מוטות", width: 1.3, align: "center", ltr: true },
+        { header: "ק״ג למוט", width: 1.5, align: "center", ltr: true },
+        { header: "סה״כ ק״ג", width: 1.6, align: "center", ltr: true },
+        ...(opts.withPrices
+          ? ([
+              { header: "מחיר למוט", width: 1.7, align: "center", ltr: true },
+              { header: "סה״כ", width: 1.8, align: "center", ltr: true },
+            ] as Column[])
+          : []),
+      ],
+      tableRows
+    );
+  }
+  kit.gap(4);
+  kit.text(`סה״כ: ${totalBars} מוטות · ${fmtNum(totalKg, 1)} ק״ג${opts.withPrices ? ` · ${fmtMoney(totalCost)} לפני מע״מ` : ""}`, { size: 11, bold: true });
+  if (ctx.notes?.trim()) {
+    kit.heading("הערות", 11);
+    kit.text(ctx.notes.trim());
+  }
+  kit.gap(8);
+  kit.text("נא לאשר זמינות בגוון המבוקש, מחיר ומועד אספקה. תודה.", { size: 10 });
+  return kit.finish(`הזמנת פרופילים · ${ctx.customerName} · ${ctx.quoteLabel}`);
+}
+
+export function profileOrderCsv(rows: ProfileOrderRow[], withPrices = false): string {
+  return toCsv([
+    ["ספק", "סדרה", "מק״ט", "תיאור", "אורך מוט (מ״מ)", "מוטות", "ק״ג למוט", "סה״כ ק״ג", ...(withPrices ? ["מחיר לק״ג", "סה״כ"] : [])],
+    ...rows.map((r) => [
+      r.supplier,
+      r.series,
+      r.makat,
+      r.name,
+      r.stockMm,
+      r.bars,
+      r.barKg ? r.barKg.toFixed(3) : "",
+      rowKg(r).toFixed(2),
+      ...(withPrices ? [r.kgPrice ?? "", rowCost(r)?.toFixed(2) ?? ""] : []),
+    ]),
+  ]);
+}

@@ -37,27 +37,55 @@ export default function MarketSettingsSection({ value, onChange }: { value: Mark
       >
         <span className="text-sm font-semibold text-slate-800">חיבור לאינטרנט ול-AI</span>
         <span className={`text-xs ${configured ? "text-emerald-700" : "text-rose-700"}`}>
-          {configured ? (value.mode === "direct" ? "מחובר ישירות ל-Claude ✓" : "דרך שרת ביניים ✓") : "לא הוגדר — לחצו להגדרה"}
+          {configured
+            ? value.mode === "direct"
+              ? "מחובר ישירות ל-Claude ✓"
+              : value.mode === "gemini"
+                ? "מחובר ל-Gemini (חינם) ✓"
+                : "דרך שרת ביניים ✓"
+            : "לא הוגדר — לחצו להגדרה"}
           <span className="mr-2 text-slate-400">{open ? "▲" : "▼"}</span>
         </span>
       </button>
       {open && (
         <div className="grid gap-2 border-t border-slate-200 px-3 py-3">
           <div className="text-sm text-slate-600">
-            הבדיקה מתחברת לאינטרנט דרך Claude (חיפוש וקריאת דפים), מחפשת מחירים אצל היצרנים המקוריים ואצל מתקינים מובילים, ומחשבת ממוצע למ״ר.
+            הבדיקה מתחברת לאינטרנט דרך AI (Claude או Gemini של Google — חיפוש וקריאת דפים), מחפשת מחירים אצל היצרנים המקוריים ואצל מתקינים מובילים, ומחשבת ממוצע למ״ר.
             לחיפוש נשלח מפרט המוצר בלבד — בלי פרטי לקוח ובלי המחירים שלנו.
           </div>
           <div className="flex flex-wrap gap-4 text-sm">
             <label className="flex items-center gap-2 cursor-pointer">
               <input type="radio" name="marketMode" checked={value.mode === "direct"} onChange={() => onChange({ ...value, mode: "direct" })} />
-              חיבור ישיר (מומלץ)
+              Claude — חיבור ישיר (מומלץ, בתשלום)
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input type="radio" name="marketMode" checked={value.mode === "gemini"} onChange={() => onChange({ ...value, mode: "gemini" })} />
+              Google Gemini (חינם)
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
               <input type="radio" name="marketMode" checked={value.mode === "proxy"} onChange={() => onChange({ ...value, mode: "proxy" })} />
               דרך שרת ביניים
             </label>
           </div>
-          {value.mode === "direct" ? (
+          {value.mode === "gemini" ? (
+            <label className="text-sm">
+              מפתח Gemini API
+              <input
+                type="password"
+                dir="ltr"
+                autoComplete="off"
+                className={input}
+                placeholder="AIza..."
+                value={value.geminiApiKey ?? ""}
+                onChange={(e) => onChange({ ...value, geminiApiKey: e.target.value })}
+              />
+              <span className="mt-1 block text-xs text-slate-500">
+                חינם: נכנסים עם חשבון Google ל-aistudio.google.com/apikey ← Create API key, ומדביקים כאן. Gemini מחפש ב-Google בזמן אמת,
+                והאפליקציה פותחת את העמודים שנמצאו ובודקת שהמחיר אכן מופיע בהם. במסלול החינמי יש מגבלת בקשות ליום — אם נחסמים, מחכים ומנסים שוב.
+                המפתח נשמר רק במחשב הזה.
+              </span>
+            </label>
+          ) : value.mode === "direct" ? (
             <label className="text-sm">
               מפתח Claude API
               <input

@@ -3,7 +3,7 @@
 import type { FreeFormAddition, LineItem } from "../types";
 import { isOpenAreaRate, lineTotal, parseLooseNumber, type QuoteMoney } from "../quote/pricing";
 import { normalizeText } from "../quote/series/matching";
-import type { ComponentRole, MarketEvidence, MarketSpec, MarketUnit } from "./contract";
+import type { ComponentRole, MarketEstimate, MarketEvidence, MarketSpec, MarketUnit } from "./contract";
 import type { MarketLineSnapshot } from "./types";
 
 export type EvidenceRole = "point" | "midpoint" | "lower_bound";
@@ -173,9 +173,12 @@ export function evaluateEvidence(e: MarketEvidence, spec: MarketSpec, vatRate: n
   }
   if (e.unitVerified === false && e.verification !== "fixture") return exclude("יחידת המחיר לא אומתה בעמוד");
   if ((e.currency || "ILS").toUpperCase() !== "ILS") return exclude("מטבע שאינו ₪");
-  if (e.vat === "unknown") return exclude("לא ידוע אם המחיר כולל מע״מ — לא נכלל בממוצע");
-  if (e.scope === "unknown") return exclude("לא ידוע אם המחיר כולל התקנה — לא נכלל בממוצע");
-  if (spec.scope !== "unknown" && e.scope !== spec.scope) {
+  // Israeli consumer prices are quoted with VAT unless stated otherwise; an unstated scope is taken as ours.
+  // Both are labelled assumptions on the row instead of dropping the price.
+  const vat = e.vat === "unknown" ? "incl" : e.vat;
+  if (e.vat === "unknown") notes.push("הנחה: המחיר כולל מע״מ (לא צוין בעמוד)");
+  if (e.scope === "unknown") notes.push(`הנחה: ${spec.scope === "supply_only" ? "אספקה בלבד" : "כולל התקנה"} כמו אצלנו (לא צוין בעמוד)`);
+  if (e.scope !== "unknown" && spec.scope !== "unknown" && e.scope !== spec.scope) {
     return exclude(e.scope === "supply_only" ? "אספקה בלבד — אצלנו כולל התקנה" : "כולל התקנה — אצלנו אספקה בלבד");
   }
   if (e.minimumOrder) {
@@ -188,8 +191,8 @@ export function evaluateEvidence(e: MarketEvidence, spec: MarketSpec, vatRate: n
     notes.push(`מינימום הזמנה ${e.minimumOrder.value} ${unitLabel} — מתקיים`);
   }
 
-  const vatFactor = e.vat === "incl" ? 1 + vatRate : 1;
-  if (e.vat === "incl") notes.push(`נוטרל מע״מ ${round(vatRate * 100)}%`);
+  const vatFactor = vat === "incl" ? 1 + vatRate : 1;
+  if (vat === "incl") notes.push(`נוטרל מע״מ ${round(vatRate * 100)}%`);
   const targetUnit = pool === "component" ? componentUnit(e.componentRole ?? "other") : spec.unit;
   const lowRaw = e.amount / vatFactor;
   const highRaw = role === "midpoint" ? (e.amountHigh as number) / vatFactor : lowRaw;
@@ -205,6 +208,20 @@ export function evaluateEvidence(e: MarketEvidence, spec: MarketSpec, vatRate: n
     return { ...base, included: false, reason: "מחיר ״החל מ-״ — מוצג כגבול תחתון בלבד", value, low, high: low, unit: targetUnit };
   }
   return { ...base, included: true, value, low, high, unit: targetUnit };
+}
+
+export type EstimateView = { typical: number; low: number; high: number; unit: MarketUnit; year: number; confidence: MarketEstimate["confidence"]; basis: string };
+
+/** The AI estimate in the comparison unit, before VAT; undefined when its unit cannot be compared. */
+export function estimateBeforeVat(est: MarketEstimate | undefined, spec: MarketSpec, vatRate: number): EstimateView | undefined {
+  if (!est) return undefined;
+  const f = est.vat === "incl" ? 1 + vatRate : 1;
+  const conv = (v: number) => convertUnit(v / f, est.unit, spec.unit, {}, spec).value;
+  const typical = conv(est.typical);
+  const low = conv(est.low);
+  const high = conv(est.high);
+  if (typical === undefined || low === undefined || high === undefined) return undefined;
+  return { typical, low, high, unit: spec.unit, year: est.year, confidence: est.confidence, basis: est.basis };
 }
 
 /** One representative value per seller (median of that seller's distinct listings), then the median across sellers. */

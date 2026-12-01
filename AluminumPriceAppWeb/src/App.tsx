@@ -1,9 +1,10 @@
 // FILE: src/App.tsx
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Settings } from "lucide-react";
-import { exportQuotePdf, openPdfSaveFolder, printQuotePdf } from "./pdfExporter";
+import { exportQuotePdf, getPdfFilename, openPdfSaveFolder, pdfCompanyNames, printQuotePdf } from "./pdfExporter";
+import { buildWhatsappMessage, normalizeWhatsappPhone, sendPdfOnWhatsapp } from "./share/whatsapp";
 import { AppCurrentState, AppState, Customer, LineItem, Profile, FreeFormAddition, Addon, Quote, documentTypeLabel, normalizeDocumentType } from "./types";
-import { readStateFromFile, writeStateToFile, isTauri, getDataFilePath } from "./storage";
+import { readStateFromFile, writeStateToFile, isTauri, getDataFilePath, SAVED_AT_KEY, chooseStartupSource, stateHasData, logDataEvent } from "./storage";
 import QuotePage from "./QuotePage";
 import AppSidebar from "./shell/AppSidebar";
 import DashboardPage from "./pages/DashboardPage";
@@ -21,6 +22,10 @@ import { defaultSeriesAppendix, normalizeSeriesAppendix } from "./quote/series/s
 import { groupProfilesByManufacturer, logoFileToPngDataUrl } from "./quote/manufacturers";
 import ManufacturerBadge from "./quote/ManufacturerBadge";
 import { CompanySelect } from "./quote/ProfileOptions";
+import { ProfileAnalysisPanel, ProfileSpecEditor, ProfileSpecSummary } from "./quote/ProfileSpecPanel";
+import { organizeProfiles } from "./quote/profileSpec";
+import { linkCatalog } from "./production/catalog";
+import { createGlassOrder } from "./production/glassOrders";
 import type { SupplierRequest } from "./rfq/types";
 import { buildCustomerQuoteFromRfq, type ConvertToQuoteOptions } from "./rfq/toCustomerQuote";
 import { dict, fmt } from "./rfq/i18n";
@@ -37,6 +42,20 @@ const LS_KEY = "aluminum-quote-app:new-mobile-style-v1";
 const RfqPage = React.lazy(() => import("./rfq/RfqPage"));
 const ProductionPage = React.lazy(() => import("./production/ProductionPage"));
 const CostCatalogPage = React.lazy(() => import("./production/CostCatalogPage"));
+const GlassOrdersPage = React.lazy(() => import("./production/GlassOrdersPage"));
+const ShutterMotorPanel = React.lazy(() => import("./quote/ShutterMotorPanel"));
+
+/** The quote's phone, or the phone saved on the customer's card when the quote has none. */
+function customerPhoneFor(state: AppState): string {
+  const own = (state.current.customerPhone ?? "").trim();
+  if (own) return own;
+  const quote = state.quotes.find((q) => q.id === state.current.quoteId);
+  const name = state.current.customerName.trim();
+  const customer =
+    (quote && state.customers.find((c) => c.id === quote.customerId)) ||
+    (name ? state.customers.find((c) => c.name.trim() === name) : undefined);
+  return (customer?.phone ?? "").trim();
+}
 
 function parseLooseNumber(s: string): number {
   if (!s || !s.trim()) return 0;
@@ -508,10 +527,28 @@ export default function App() {
     }, 2800);
   }
 
-  // Persist on change: always localStorage; in Tauri also save to app data file (debounced)
+  // What localStorage held at startup, captured before anything is written back.
+  const initialLocalRef = useRef<{ savedAt: number; hasData: boolean } | null>(null);
+  if (initialLocalRef.current === null) {
+    let savedAt = 0;
+    try {
+      savedAt = Number(localStorage.getItem(LS_KEY + ":" + SAVED_AT_KEY)) || 0;
+    } catch {
+      /* ignore */
+    }
+    initialLocalRef.current = { savedAt, hasData: stateHasData(state) };
+  }
+
+  // Never write before the startup read of the data file finished, or a slow read would let the
+  // initial (empty/stale localStorage) state overwrite the saved data.
+  const fileReadFinishedRef = useRef(false);
+
+  // Persist on change: localStorage (fast cache) and, in Tauri, the app data file (the reliable store).
   useEffect(() => {
+    if (isTauri() && !fileReadFinishedRef.current) return;
     try {
       localStorage.setItem(LS_KEY, JSON.stringify(state));
+      localStorage.setItem(LS_KEY + ":" + SAVED_AT_KEY, String(Date.now()));
     } catch (e) {
       // Quota can be exceeded (e.g. RFQ reference images); the Tauri data file below still persists.
       console.warn("Could not write localStorage:", e);
@@ -520,7 +557,7 @@ export default function App() {
 
   const fileWriteTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!isTauri() || !fileReadFinishedRef.current) return;
     if (fileWriteTimeoutRef.current) clearTimeout(fileWriteTimeoutRef.current);
     fileWriteTimeoutRef.current = setTimeout(() => {
       fileWriteTimeoutRef.current = null;
@@ -531,16 +568,30 @@ export default function App() {
     };
   }, [state]);
 
-  // On startup in Tauri: load from data file if present (overrides localStorage)
+  // On startup in Tauri: load the data file unless localStorage holds newer data.
+  // (WebView localStorage sometimes comes back empty after a restart; the file does not.)
   const fileLoadDoneRef = useRef(false);
   useEffect(() => {
     if (!isTauri() || fileLoadDoneRef.current) return;
     fileLoadDoneRef.current = true;
-    readStateFromFile().then((fileState) => {
-      if (fileState != null && typeof fileState === "object") {
-        setState(normalizeState(fileState));
-      }
-    });
+    readStateFromFile()
+      .then((fileState) => {
+        fileReadFinishedRef.current = true;
+        const local = initialLocalRef.current ?? { savedAt: 0, hasData: false };
+        const source = chooseStartupSource(fileState, local);
+        logDataEvent(
+          `startup source=${source} file(customers=${fileState?.customers?.length ?? "-"} quotes=${fileState?.quotes?.length ?? "-"} savedAt=${fileState?.[SAVED_AT_KEY] ?? 0}) local(hasData=${local.hasData} savedAt=${local.savedAt} customers=${state.customers.length})`
+        );
+        if (source === "file" && fileState) {
+          setState(normalizeState(fileState));
+        } else {
+          // Keep localStorage's newer data and write it to the file.
+          setState((s) => ({ ...s }));
+        }
+      })
+      .catch(() => {
+        fileReadFinishedRef.current = true;
+      });
   }, []);
 
   /** When loading a line into the item calculator for edit, skip one sync so מחיר למ״ר stays as on the line. */
@@ -1023,6 +1074,16 @@ export default function App() {
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   }
 
+  /** Opens a glass order on the הזמנת זכוכית page; with a quote id and no order id, creates one for that job. */
+  function openGlassOrder(target: { orderId?: string; quoteId?: string }) {
+    setState((s) => {
+      if (target.orderId) return { ...s, ui: { ...s.ui, tab: "glassOrders", glassOrderId: target.orderId } };
+      const { production, order } = createGlassOrder(s, target.quoteId);
+      return { ...s, production, ui: { ...s.ui, tab: "glassOrders", glassOrderId: order.id } };
+    });
+    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+  }
+
   function updateProduction(fn: (p: AppState["production"]) => AppState["production"]) {
     setState((s) => ({ ...s, production: fn(s.production) }));
   }
@@ -1236,6 +1297,78 @@ export default function App() {
     }
   };
 
+  /** Saves the quote, exports the PDF exactly like יצוא PDF (same folder and file), and opens the customer's WhatsApp chat with that file. */
+  const handleSendWhatsapp = async () => {
+    const phone = normalizeWhatsappPhone(customerPhoneFor(state));
+    if (!phone) {
+      showToast("לא הוזן מספר טלפון תקין ללקוח — הוסף/י טלפון בכרטיס הלקוח", "error");
+      return;
+    }
+    if (!state.current.customerName.trim()) {
+      showToast("אנא הזן/י שם לקוח לפני שליחה", "error");
+      return;
+    }
+    if (!state.current.items.length && !state.current.freeFormAdditions.length) {
+      showToast("ההצעה ריקה. הוסף/י פריטים לפני שליחה.", "error");
+      return;
+    }
+    try {
+      const { nextState, quote, quoteUnchanged, error: saveError } = saveQuoteToState(state);
+      if (saveError) {
+        showToast(saveError, "error");
+        return;
+      }
+      setState(nextState);
+      const payload = toCustomerPdfPayload(nextState.current, {
+        pdfSaveFolder: nextState.pdfSaveFolder,
+        dimensionUnit: nextState.dimensionUnit ?? "cm",
+        pdfDateMs: quote?.date,
+        quoteUnchanged: quoteUnchanged === true,
+        profiles: nextState.profiles,
+        manufacturers: nextState.manufacturers,
+        glassTypes: nextState.production.settings.glassTypes,
+      });
+      // Same file as יצוא PDF, saved in the PDF folder but not opened in a viewer.
+      const exported = await exportQuotePdf(payload, { openAfterSave: false });
+      if (exported.success === false) {
+        showToast(exported.error, "error");
+        return;
+      }
+      const filename = getPdfFilename(
+        payload.customerName,
+        payload.pdfDateMs,
+        normalizeDocumentType(payload.documentType),
+        payload.documentNumber,
+        pdfCompanyNames(payload.items)
+      );
+      const documentType = normalizeDocumentType(nextState.current.documentType);
+      const message = buildWhatsappMessage({
+        customerName: nextState.current.customerName,
+        documentLabel: documentTypeLabel(documentType),
+        documentNumber: documentType === "payment_request" ? quote?.documentNumber : quote?.quoteNumber ?? nextState.current.quoteNumber,
+        title: nextState.current.title,
+        grandTotal: quote?.totals?.grand,
+        showTotal: nextState.current.showTotals !== false,
+        companyName: nextState.rfqSettings?.companyDefaults?.name,
+      });
+      const result = await sendPdfOnWhatsapp({ savedPath: exported.savedPath, filename, phone, message });
+      if (result.success === false) {
+        showToast(result.error, "error");
+        return;
+      }
+      showToast(
+        result.fileOnClipboard
+          ? "וואטסאפ נפתח עם ההודעה. ה-PDF הועתק — לחצו Ctrl+V בצ׳אט ואז Enter לשליחה."
+          : result.via === "web"
+            ? "וואטסאפ נפתח עם ההודעה. גררו את קובץ ה-PDF (מהתיקייה שנפתחה / ההורדות) לצ׳אט ושלחו."
+            : "וואטסאפ נפתח עם ההודעה. צרפו את ה-PDF ושלחו.",
+        "success"
+      );
+    } catch (err: any) {
+      showToast(err?.message || String(err) || "שגיאה בשליחה לוואטסאפ", "error");
+    }
+  };
+
   const handleOpenPdfFolder = async () => {
     const result = await openPdfSaveFolder(
       state.pdfSaveFolder,
@@ -1281,6 +1414,7 @@ export default function App() {
   /** בדיקת מחירי שוק per profile (profiles settings) */
   const profileMarket = useProfileMarket(state, setState);
   const [expandedMarketProfile, setExpandedMarketProfile] = useState<string | null>(null);
+  const [expandedSpecProfile, setExpandedSpecProfile] = useState<string | null>(null);
   async function checkAllProfilesMarket() {
     const ids = state.profiles.map((p) => p.id);
     if (!ids.length) return;
@@ -1379,13 +1513,27 @@ export default function App() {
     setEditingAddonCell(null);
   }
 
+  /** A new price profile with its fields read from the name (the typed name is kept). */
+  function analyzedProfile(s: AppState, p: Profile): Profile {
+    return organizeProfiles([p], linkCatalog(s.production.settings), { rename: false })[0];
+  }
+
+  function updateProfile(id: string, patch: Partial<Profile>) {
+    setState((s) => ({ ...s, profiles: s.profiles.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
+  }
+
+  function openProfileSpec(id: string) {
+    setExpandedSpecProfile(id);
+    setTimeout(() => document.getElementById(`profile-row-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+  }
+
   function addProfile() {
     const name = profileDraft.name.trim() || `פרופיל חדש`;
     const unitPrice = parseLooseNumber(profileDraft.unitPrice) || 0;
     const manufacturerId = profileDraft.manufacturerId;
     setState((s) => ({
       ...s,
-      profiles: [...s.profiles, { id: uuid(), name, unitPrice, manufacturerId }],
+      profiles: [...s.profiles, analyzedProfile(s, { id: uuid(), name, unitPrice, manufacturerId })],
     }));
     setProfileDraft({ name: "", unitPrice: "", manufacturerId });
   }
@@ -1443,7 +1591,7 @@ export default function App() {
     const id = uuid();
     setState((s) => ({
       ...s,
-      profiles: [...s.profiles, { id, name: trimmedName, unitPrice: price, manufacturerId }],
+      profiles: [...s.profiles, analyzedProfile(s, { id, name: trimmedName, unitPrice: price, manufacturerId })],
     }));
     setActiveProfileId(id);
     setItemEditor((e) => ({
@@ -1701,6 +1849,8 @@ export default function App() {
             hasUnsavedChanges={hasUnsavedChanges}
             onExportPdf={handleExportPdf}
             onPrintPdf={handlePrintPdf}
+            onSendWhatsapp={handleSendWhatsapp}
+            whatsappPhone={customerPhoneFor(state)}
             showPdfFolderControl={isTauri()}
             pdfSaveFolder={state.pdfSaveFolder}
             onOpenPdfFolder={handleOpenPdfFolder}
@@ -1754,6 +1904,18 @@ export default function App() {
               onOpenQuote={openQuote}
               onSetStatus={setQuoteStatus}
               onGoToCatalog={() => navigateTo("costCatalog")}
+              onOpenGlassOrder={openGlassOrder}
+              showToast={showToast}
+            />
+          </React.Suspense>
+        ) : state.ui.tab === "glassOrders" ? (
+          <React.Suspense fallback={<div className="card p-6 text-center text-slate-500">…</div>}>
+            <GlassOrdersPage
+              state={state}
+              orderId={state.ui.glassOrderId}
+              onSelectOrder={(id) => setState((s) => ({ ...s, ui: { ...s.ui, glassOrderId: id } }))}
+              onUpdateProduction={updateProduction}
+              onOpenProduction={openProduction}
               showToast={showToast}
             />
           </React.Suspense>
@@ -1763,6 +1925,8 @@ export default function App() {
               production={state.production}
               onUpdate={updateProduction}
               onBack={state.ui.productionQuoteId ? () => navigateTo("production") : undefined}
+              profiles={state.profiles}
+              manufacturers={state.manufacturers}
             />
           </React.Suspense>
         ) : null}
@@ -2026,10 +2190,19 @@ export default function App() {
                 onClearBanner={profileMarket.clearBanner}
               />
 
+              <ProfileAnalysisPanel
+                profiles={state.profiles}
+                manufacturers={state.manufacturers}
+                settings={state.production.settings}
+                onReplaceProfiles={(profiles) => setState((s) => ({ ...s, profiles }))}
+                onOpenProfile={openProfileSpec}
+              />
+
               <div className="border rounded-lg overflow-x-auto">
-                <table className="w-full min-w-[720px] text-sm table-fixed">
+                <table className="w-full min-w-[900px] text-sm table-fixed">
                   <colgroup>
-                    <col className="w-[32%]" />
+                    <col className="w-[30%]" />
+                    <col className="w-[11rem]" />
                     <col className="w-[7.5rem]" />
                     <col className="w-[11rem]" />
                     <col className="w-[8.5rem]" />
@@ -2038,6 +2211,7 @@ export default function App() {
                   <thead className="bg-slate-50">
                     <tr>
                       <ThSettings>שם</ThSettings>
+                      <ThSettings>מפרט וחיתוך</ThSettings>
                       <ThSettings>מחיר למ״ר</ThSettings>
                       <ThSettings>מחיר שוק למ״ר</ThSettings>
                       <ThSettings>חברה</ThSettings>
@@ -2048,7 +2222,7 @@ export default function App() {
                     {state.profiles.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={5}
+                          colSpan={6}
                           className="py-6 text-center text-slate-500"
                         >
                           אין פרופילים
@@ -2057,7 +2231,7 @@ export default function App() {
                     ) : (
                       groupProfilesByManufacturer(state.profiles, state.manufacturers).flatMap((group) => [
                         <tr key={`group-${group.manufacturer?.id ?? "none"}`} className="border-t bg-slate-100/70">
-                          <td colSpan={5} className="px-3 py-2">
+                          <td colSpan={6} className="px-3 py-2">
                             <div className="flex items-center gap-2">
                               {group.manufacturer ? (
                                 <>
@@ -2076,7 +2250,7 @@ export default function App() {
                         const marketSnap = state.profileMarket[p.id];
                         const marketOpen = expandedMarketProfile === p.id && Boolean(marketSnap);
                         return [
-                        <tr key={p.id} className="border-t">
+                        <tr key={p.id} id={`profile-row-${p.id}`} className="border-t">
                           <TdSettings className="whitespace-normal">
                             {editingProfileCell?.id === p.id && editingProfileCell?.field === "name" ? (
                               <input
@@ -2098,8 +2272,20 @@ export default function App() {
                                 onClick={() => startProfileCellEdit(p.id, "name", p.name)}
                               >
                                 {p.name}
+                                {p.originalName && p.originalName !== p.name && (
+                                  <span className="block text-[11px] text-slate-400 leading-tight" title="השם לפני הסידור">
+                                    {p.originalName}
+                                  </span>
+                                )}
                               </button>
                             )}
+                          </TdSettings>
+                          <TdSettings className="whitespace-normal">
+                            <ProfileSpecSummary
+                              profile={p}
+                              expanded={expandedSpecProfile === p.id}
+                              onToggle={() => setExpandedSpecProfile((cur) => (cur === p.id ? null : p.id))}
+                            />
                           </TdSettings>
                           <TdSettings>
                             {editingProfileCell?.id === p.id && editingProfileCell?.field === "unitPrice" ? (
@@ -2155,10 +2341,19 @@ export default function App() {
                             </button>
                           </TdSettings>
                         </tr>,
+                        ...(expandedSpecProfile === p.id
+                          ? [
+                              <tr key={`${p.id}-spec`}>
+                                <td colSpan={6} className="p-0">
+                                  <ProfileSpecEditor profile={p} settings={state.production.settings} onChange={(patch) => updateProfile(p.id, patch)} />
+                                </td>
+                              </tr>,
+                            ]
+                          : []),
                         ...(marketOpen && marketSnap
                           ? [
                               <tr key={`${p.id}-market`} className="border-t border-sky-100">
-                                <td colSpan={5} className="p-0">
+                                <td colSpan={6} className="p-0">
                                   <ProfileMarketDetails profile={p} stats={marketStats} snapshot={marketSnap} />
                                 </td>
                               </tr>,
@@ -2170,6 +2365,13 @@ export default function App() {
                     )}
                   </tbody>
                 </table>
+              </div>
+
+              {/* Shutter motors: sizes and prices used by motor add-ons */}
+              <div className="border-t pt-4 mt-4">
+                <React.Suspense fallback={null}>
+                  <ShutterMotorPanel value={state.shutterMotors} onChange={(shutterMotors) => setState((s) => ({ ...s, shutterMotors }))} />
+                </React.Suspense>
               </div>
 
               {/* Addons Management Section */}

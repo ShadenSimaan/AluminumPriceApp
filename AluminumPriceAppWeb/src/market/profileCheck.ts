@@ -2,7 +2,7 @@
 // The spec is built from the profile name and company only; the AI finds sources, all arithmetic is here.
 import type { LineItem, Manufacturer, Profile } from "../types";
 import type { MarketResearchResponse, MarketSpec } from "./contract";
-import { computeLineBenchmark, type EvidenceEvaluation } from "./compute";
+import { computeLineBenchmark, estimateBeforeVat, type EstimateView, type EvidenceEvaluation } from "./compute";
 import { buildMarketSpec, researchKey, specKey } from "./spec";
 import type { MarketLineSnapshot } from "./types";
 
@@ -46,12 +46,15 @@ export function profileSnapshot(profile: Profile, manufacturers: Manufacturer[],
     warnings: response.warnings,
     suggestedSeries: response.suggestedSeries?.length ? response.suggestedSeries : undefined,
     dropped: response.dropped?.length ? response.dropped : undefined,
+    estimate: response.estimate,
+    dataYear: response.dataYear,
     vatRate,
   };
 }
 
 export type ProfileMarketStats = {
-  status: "ok" | "insufficient" | "not_checked";
+  /** "estimate" = no verified source could be averaged; the AI estimate is shown instead (clearly labelled). */
+  status: "ok" | "estimate" | "insufficient" | "not_checked";
   /** "exact" = sources for this profile/series; "proxy" = comparable systems only (no exact source found). */
   basis?: "exact" | "proxy";
   /** Mean of one representative price per seller, ₪/מ״ר before VAT. */
@@ -68,6 +71,10 @@ export type ProfileMarketStats = {
   stale: boolean;
   checkedAt?: string;
   error?: string;
+  /** AI estimate (before VAT, ₪/מ״ר); always kept when present, used as the answer when status is "estimate". */
+  estimate?: EstimateView;
+  /** Year the found prices mostly reflect. */
+  dataYear?: number;
 };
 
 function mean(values: number[]): number {
@@ -99,12 +106,23 @@ export function profileMarketStats(profile: Profile, manufacturers: Manufacturer
   const bench = computeLineBenchmark(snapshot);
   const evaluations = bench.evaluations;
   const lowerBounds = bench.lowerBounds;
-  const base = { ...empty, status: "insufficient" as const, evaluations, lowerBounds, stale, checkedAt: snapshot.retrievedAt, error };
+  const estimate = estimateBeforeVat(snapshot.estimate, snapshot.spec, snapshot.vatRate);
+  const base = { ...empty, status: "insufficient" as const, evaluations, lowerBounds, stale, checkedAt: snapshot.retrievedAt, error, estimate, dataYear: snapshot.dataYear };
   const exact = evaluations.filter((x) => x.pool === "exact" && x.included);
   const proxy = evaluations.filter((x) => x.pool === "proxy" && x.included);
   const pool = exact.length ? exact : proxy;
   const values = sellerValues(pool);
-  if (!values.length) return base;
+  if (!values.length) {
+    if (!estimate) return base;
+    return {
+      ...base,
+      status: "estimate",
+      average: estimate.typical,
+      low: estimate.low,
+      high: estimate.high,
+      diffFraction: profile.unitPrice > 0 && estimate.typical > 0 ? (profile.unitPrice - estimate.typical) / estimate.typical : undefined,
+    };
+  }
   const average = mean(values);
   const prices = pool.flatMap((x) => [x.low as number, x.high as number]).filter((n) => Number.isFinite(n));
   return {

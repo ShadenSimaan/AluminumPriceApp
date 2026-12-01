@@ -76,10 +76,34 @@ describe("profile market check", () => {
     expect(profileMarketStats({ ...profile, name: "4300" }, DEFAULT_MANUFACTURERS, snap).stale).toBe(true);
   });
 
-  it("reports insufficient data instead of inventing an average", () => {
-    const snap = profileSnapshot(profile, DEFAULT_MANUFACTURERS, response([ev({ vat: "unknown" })]), 0.18);
+  it("reports insufficient data instead of inventing an average when there is no estimate either", () => {
+    const snap = profileSnapshot(profile, DEFAULT_MANUFACTURERS, response([ev({ verification: "amount_not_found" })]), 0.18);
     expect(profileMarketStats(profile, DEFAULT_MANUFACTURERS, snap).status).toBe("insufficient");
     expect(profileMarketStats(profile, DEFAULT_MANUFACTURERS, undefined).status).toBe("not_checked");
+  });
+
+  it("falls back to the labelled AI estimate (before VAT) when no source could be verified", () => {
+    const r: MarketResearchResponse = {
+      ...response([ev({ verification: "page_not_fetched" })]),
+      estimate: { low: 1770, high: 2950, typical: 2360, unit: "m2", vat: "incl", scope: "installed", year: 2026, confidence: "medium", basis: "מתקינים" },
+      dataYear: 2025,
+    };
+    const s = profileMarketStats(profile, DEFAULT_MANUFACTURERS, profileSnapshot(profile, DEFAULT_MANUFACTURERS, r, 0.18));
+    expect(s.status).toBe("estimate");
+    expect(s.average).toBeCloseTo(2000, 6);
+    expect(s.low).toBeCloseTo(1500, 6);
+    expect(s.diffFraction).toBeCloseTo(-0.1, 6);
+    expect(s.estimate?.year).toBe(2026);
+    expect(s.dataYear).toBe(2025);
+  });
+
+  it("explains what the profile is, so the search looks for the right product", () => {
+    const { spec } = profileMarketSpec({ id: "p2", name: "5600 כנף ורשת", unitPrice: 1500, manufacturerId: KLIL_ID }, DEFAULT_MANUFACTURERS);
+    expect(spec.meaning).toMatch(/KLIL באוהאוס 5600/);
+    expect(spec.meaning).toMatch(/"כנף" = operable sash/);
+    expect(spec.meaning).toMatch(/"רשת" = insect screen/);
+    const light = profileMarketSpec({ id: "p3", name: "1700 זכוכית ורשת ותריס אור", unitPrice: 1500, manufacturerId: KLIL_ID }, DEFAULT_MANUFACTURERS).spec;
+    expect(light.meaning).toMatch(/light shutter/);
   });
 });
 

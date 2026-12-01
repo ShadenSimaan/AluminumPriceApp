@@ -14,6 +14,10 @@ import {
   Plus,
   RotateCcw,
   Scissors,
+  Send,
+  Package,
+  Search,
+  Users,
   Settings2,
   Trash2,
 } from "lucide-react";
@@ -21,19 +25,25 @@ import type { AppState, Quote } from "../types";
 import { customerName, quoteDisplayNumber, quoteStatus, statusLabel, STATUS_STYLES, type QuoteStatus } from "../quote/status";
 import QuoteStatusSelect from "../pages/QuoteStatusSelect";
 import { effectiveCatalog, newProject } from "./catalog";
+import { GlassBuildEditor } from "./GlassBuildEditor";
 import { barPatterns, computeProject, OPENING_KIND_LABELS, quoteLike, type ProjectCosting } from "./compute";
+import { COST_CATEGORY_LABELS, CONFIDENCE_LABELS, type CostCategory } from "./estimates";
 import { templateKind } from "./matching";
-import type { ProductionState, ProjectRecord, TemplateDef } from "./types";
+import type { GlassBuild, GlassOrder, ProductionState, ProjectRecord, TemplateDef } from "./types";
+import { GLASS_ORDER_STATUS_LABELS, GLASS_ORDER_STATUS_STYLES, orderNumberText } from "./glassOrders";
 import { NumberField, Section, TextField, VerifyBadge } from "./ui";
 import { ils, ils2, num1, num2 } from "./format";
 import { productionFilename, saveCsv, saveProductionPdf } from "./exports";
 import type { ProjectDocContext } from "./pdf/productionPdfs";
+import { ProfileOrderTab } from "./ProfileOrderTab";
+import { profileOrderRows } from "./profileOrder";
 
-type Tab = "items" | "costs" | "glass" | "hardware" | "cutting";
+type Tab = "items" | "costs" | "glass" | "profiles" | "hardware" | "cutting";
 const TABS: { key: Tab; label: string; icon: typeof Calculator }[] = [
   { key: "items", label: "פריטים ותבניות", icon: PanelsTopLeft },
   { key: "costs", label: "עלויות ורווחיות", icon: Calculator },
   { key: "glass", label: "הזמנת זכוכית", icon: Layers },
+  { key: "profiles", label: "הזמנת פרופילים", icon: Package },
   { key: "hardware", label: "פרזול ואביזרים", icon: Hammer },
   { key: "cutting", label: "חיתוך פרופילים", icon: Scissors },
 ];
@@ -49,6 +59,8 @@ export type ProductionPageProps = {
   onOpenQuote: (id: string) => void;
   onSetStatus: (id: string, status: QuoteStatus) => void;
   onGoToCatalog: () => void;
+  /** Opens an order on the הזמנת זכוכית page, or creates one for this job (quoteId only). */
+  onOpenGlassOrder?: (target: { orderId?: string; quoteId?: string }) => void;
   showToast: (message: string, variant?: "success" | "error" | "info") => void;
 };
 
@@ -66,53 +78,340 @@ export default function ProductionPage(props: ProductionPageProps) {
     [state.quotes, quoteId]
   );
 
-  if (!quote) {
-    const approved = offers.filter((q) => quoteStatus(q) === "approved");
-    return (
-      <section className="card p-5 grid gap-4">
-        <div>
-          <h2 className="text-xl font-semibold">ייצור ועלויות</h2>
-          <p className="text-sm text-slate-500">
-            בחרו הצעת מחיר שמורה כדי לחשב עלויות ורווחיות, להפיק הזמנת זכוכית והזמנת פרזול, ולקבל רשימת חיתוך ממוטבת לכל מק״ט.
-          </p>
-        </div>
-        {offers.length === 0 ? (
-          <div className="text-slate-500 text-sm py-6 text-center">אין הצעות שמורות. שמרו הצעה (עם שם לקוח) ואז חזרו לכאן.</div>
-        ) : (
-          <div className="grid gap-4">
-            {approved.length > 0 && <QuoteList title="הצעות שאושרו — מוכנות לייצור" quotes={approved} state={state} onPick={onSelectQuote} />}
-            <QuoteList title="כל ההצעות" quotes={offers.filter((q) => quoteStatus(q) !== "approved")} state={state} onPick={onSelectQuote} />
-          </div>
-        )}
-      </section>
-    );
-  }
-  return <ProjectView {...props} quote={quote} offers={offers} />;
+  const [search, setSearch] = useState("");
+  const groups = useMemo(() => groupByCustomer(offers, state.customers), [offers, state.customers]);
+  const shown = useMemo(() => filterGroups(groups, search), [groups, search]);
+
+  return (
+    <div className="grid gap-4 w-full min-w-0">
+      <CustomerStrip groups={groups} shown={shown} search={search} onSearch={setSearch} currentQuote={quote} onSelectQuote={onSelectQuote} />
+      {quote ? (
+        <ProjectView {...props} quote={quote} offers={offers} />
+      ) : (
+        <ProductionHome groups={shown} total={groups.length} searching={!!search.trim()} onSelectQuote={onSelectQuote} />
+      )}
+    </div>
+  );
 }
 
-function QuoteList({ title, quotes, state, onPick }: { title: string; quotes: Quote[]; state: AppState; onPick: (id: string) => void }) {
-  if (!quotes.length) return null;
+type CustomerGroup = {
+  id: string;
+  name: string;
+  phone: string;
+  /** Newest first. */
+  quotes: Quote[];
+  approved: number;
+  lastDate: number;
+};
+
+/** Saved quotes grouped per customer (newest activity first). */
+function groupByCustomer(offers: Quote[], customers: AppState["customers"]): CustomerGroup[] {
+  const byCustomer = new Map<string, Quote[]>();
+  for (const q of offers) {
+    const list = byCustomer.get(q.customerId) ?? [];
+    list.push(q);
+    byCustomer.set(q.customerId, list);
+  }
+  return [...byCustomer.entries()]
+    .map(([id, quotes]) => {
+      const sorted = [...quotes].sort((a, b) => b.date - a.date);
+      const c = customers.find((x) => x.id === id);
+      return {
+        id,
+        name: customerName(customers, id),
+        phone: c?.phone ?? "",
+        quotes: sorted,
+        approved: sorted.filter((q) => quoteStatus(q) === "approved").length,
+        lastDate: sorted[0]?.date ?? 0,
+      };
+    })
+    .sort((a, b) => b.lastDate - a.lastDate);
+}
+
+function filterGroups(groups: CustomerGroup[], search: string): CustomerGroup[] {
+  const term = search.trim().toLowerCase();
+  if (!term) return groups;
+  const digits = term.replace(/\D/g, "");
+  return groups.filter(
+    (g) =>
+      g.name.toLowerCase().includes(term) ||
+      (!!digits && g.phone.replace(/\D/g, "").includes(digits)) ||
+      g.quotes.some((q) => quoteDisplayNumber(q).includes(term))
+  );
+}
+
+/** The quote a customer click opens: the newest approved one, else the newest. */
+function primaryQuote(g: CustomerGroup): Quote | undefined {
+  return g.quotes.find((q) => quoteStatus(q) === "approved") ?? g.quotes[0];
+}
+
+const AVATAR_COLORS = [
+  "bg-sky-100 text-sky-700",
+  "bg-emerald-100 text-emerald-700",
+  "bg-amber-100 text-amber-800",
+  "bg-violet-100 text-violet-700",
+  "bg-rose-100 text-rose-700",
+  "bg-teal-100 text-teal-700",
+];
+
+function avatarColor(id: string): string {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return AVATAR_COLORS[h % AVATAR_COLORS.length];
+}
+
+function Avatar({ g, inverted }: { g: CustomerGroup; inverted?: boolean }) {
   return (
-    <div>
-      <div className="text-sm font-semibold text-slate-600 mb-1.5">{title}</div>
-      <ul className="grid gap-1">
-        {quotes.map((q) => {
-          const s = quoteStatus(q);
-          return (
-            <li key={q.id}>
-              <button type="button" onClick={() => onPick(q.id)} className="w-full flex items-center gap-3 px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-start">
-                <span className="font-semibold tabular-nums">{quoteDisplayNumber(q)}</span>
-                <span className="flex-1 min-w-0 truncate">{customerName(state.customers, q.customerId)}</span>
-                <span className="text-xs text-slate-500">{q.items.length} פריטים</span>
-                <span className={`text-xs border rounded-full px-2 ${STATUS_STYLES[s]}`}>{statusLabel(s, q.documentType)}</span>
-                <span className="tabular-nums text-sm" dir="ltr">{ils.format(q.totals?.grand ?? 0)}</span>
-                <ChevronLeft className="w-4 h-4 text-slate-400" />
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+    <span
+      className={`inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold shrink-0 ${inverted ? "bg-white/20 text-white" : avatarColor(g.id)}`}
+      aria-hidden
+    >
+      {g.name.trim().charAt(0) || "?"}
+    </span>
+  );
+}
+
+const shortDate = new Intl.DateTimeFormat("he-IL", { day: "2-digit", month: "2-digit", year: "2-digit" });
+
+/** Customer cards across the top: a click opens that customer's production; their quotes show below to switch. */
+function CustomerStrip({
+  groups,
+  shown,
+  search,
+  onSearch,
+  currentQuote,
+  onSelectQuote,
+}: {
+  groups: CustomerGroup[];
+  shown: CustomerGroup[];
+  search: string;
+  onSearch: (v: string) => void;
+  currentQuote?: Quote;
+  onSelectQuote: (id: string) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const term = search.trim();
+  const showAll = expanded || !!term;
+  const currentCustomerId = currentQuote?.customerId;
+  const current = groups.find((g) => g.id === currentCustomerId);
+
+  return (
+    <section className="card p-3 sm:p-4 grid gap-3 min-w-0" aria-label="לקוחות">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="flex items-center gap-2 font-semibold text-base">
+          <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-sky-50 text-sky-700">
+            <Users className="w-4 h-4" aria-hidden />
+          </span>
+          לקוחות
+          <span className="text-xs font-normal text-slate-500 tabular-nums">({groups.length})</span>
+        </div>
+        <label className="relative flex-1 min-w-[12rem] max-w-md">
+          <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-2.5 pointer-events-none" aria-hidden />
+          <input
+            type="search"
+            className="input w-full ps-8 py-1.5 text-sm"
+            placeholder="חיפוש לקוח, טלפון או מס׳ הצעה"
+            value={search}
+            onChange={(e) => onSearch(e.target.value)}
+          />
+        </label>
+        <div className="flex items-center gap-3 ms-auto text-sm">
+          {!term && groups.length > 0 && (
+            <button type="button" className="text-sky-700 hover:underline" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded}>
+              {expanded ? "הצג פחות" : `הצג את כל ${groups.length}`}
+            </button>
+          )}
+          {currentQuote && (
+            <button type="button" className="btn btn-ghost py-1" onClick={() => onSelectQuote("")}>
+              כל הלקוחות
+            </button>
+          )}
+        </div>
+      </div>
+
+      {shown.length === 0 ? (
+        <div className="text-sm text-slate-500 py-2 text-center">לא נמצאו לקוחות</div>
+      ) : (
+        <ul className={`flex flex-wrap gap-2 ${showAll ? "max-h-72 overflow-y-auto" : "max-h-[6.25rem] overflow-hidden"}`}>
+          {shown.map((g) => {
+            const isCurrent = g.id === currentCustomerId;
+            return (
+              <li key={g.id}>
+                <button
+                  type="button"
+                  aria-pressed={isCurrent}
+                  title={`ייצור ועלויות — ${g.name}${g.phone ? ` · ${g.phone}` : ""}`}
+                  onClick={() => {
+                    const q = primaryQuote(g);
+                    if (q) onSelectQuote(q.id);
+                  }}
+                  className={`flex items-center gap-2 ps-1.5 pe-3 py-1.5 rounded-xl border text-sm transition-colors ${
+                    isCurrent ? "bg-sky-600 border-sky-600 text-white shadow-sm" : "bg-white border-slate-200 hover:border-sky-300 hover:bg-sky-50/50"
+                  }`}
+                >
+                  <Avatar g={g} inverted={isCurrent} />
+                  <span className="font-medium whitespace-nowrap max-w-[11rem] truncate">{g.name}</span>
+                  <span className={`text-[11px] tabular-nums rounded-full px-1.5 ${isCurrent ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"}`} title="מספר הצעות">
+                    {g.quotes.length}
+                  </span>
+                  {g.approved > 0 && (
+                    <span
+                      className={`text-[11px] rounded-full px-1.5 ${isCurrent ? "bg-emerald-400/30 text-white" : "bg-emerald-50 text-emerald-700 border border-emerald-200"}`}
+                      title="הצעות שאושרו"
+                    >
+                      ✓{g.approved}
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {current && current.quotes.length > 1 && (
+        <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 grid gap-2">
+          <div className="text-xs text-slate-500">
+            הצעות של <span className="font-semibold text-slate-700">{current.name}</span> — בחרו הצעה
+          </div>
+          <ul className="flex flex-wrap gap-2">
+            {current.quotes.map((q) => (
+              <li key={q.id}>
+                <QuotePill q={q} active={q.id === currentQuote?.id} onClick={() => onSelectQuote(q.id)} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function QuotePill({ q, active, onClick }: { q: Quote; active?: boolean; onClick: () => void }) {
+  const st = quoteStatus(q);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={active ? "page" : undefined}
+      className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm ${
+        active ? "bg-white border-sky-500 ring-2 ring-sky-200 font-semibold" : "bg-white border-slate-200 hover:border-sky-300"
+      }`}
+    >
+      <span className="tabular-nums font-semibold">{quoteDisplayNumber(q)}</span>
+      <span className={`text-xs border rounded-full px-1.5 whitespace-nowrap ${STATUS_STYLES[st]}`}>{statusLabel(st, q.documentType)}</span>
+      <span className="text-xs text-slate-500 whitespace-nowrap">{q.items.length} פריטים</span>
+      <span className="tabular-nums text-slate-700 whitespace-nowrap" dir="ltr">
+        {ils.format(q.totals?.grand ?? 0)}
+      </span>
+    </button>
+  );
+}
+
+type HomeSort = "recent" | "name" | "approved";
+
+/** Production home: every customer with their quotes, arranged and sortable; a click opens the production page. */
+function ProductionHome({
+  groups,
+  total,
+  searching,
+  onSelectQuote,
+}: {
+  groups: CustomerGroup[];
+  total: number;
+  searching: boolean;
+  onSelectQuote: (id: string) => void;
+}) {
+  const [sort, setSort] = useState<HomeSort>("recent");
+  const sorted = useMemo(() => {
+    const list = [...groups];
+    if (sort === "name") list.sort((a, b) => a.name.localeCompare(b.name, "he"));
+    else if (sort === "approved") list.sort((a, b) => b.approved - a.approved || b.lastDate - a.lastDate);
+    return list;
+  }, [groups, sort]);
+
+  return (
+    <section className="card p-4 sm:p-5 grid gap-4 min-w-0">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-semibold">ייצור ועלויות</h2>
+          <p className="text-sm text-slate-500">לחצו על לקוח כדי לפתוח את הייצור והעלויות שלו: עלויות ורווחיות, הזמנת זכוכית ופרזול, ורשימת חיתוך.</p>
+        </div>
+        {total > 0 && (
+          <label className="flex items-center gap-2 text-sm text-slate-600">
+            מיון:
+            <select className="input py-1 text-sm w-auto" value={sort} onChange={(e) => setSort(e.target.value as HomeSort)}>
+              <option value="recent">פעילות אחרונה</option>
+              <option value="name">שם לקוח (א–ת)</option>
+              <option value="approved">הצעות שאושרו קודם</option>
+            </select>
+          </label>
+        )}
+      </div>
+
+      {total === 0 ? (
+        <div className="text-slate-500 text-sm py-6 text-center">אין הצעות שמורות. שמרו הצעה (עם שם לקוח) ואז חזרו לכאן.</div>
+      ) : sorted.length === 0 ? (
+        <div className="text-slate-500 text-sm py-6 text-center">{searching ? "לא נמצאו לקוחות שמתאימים לחיפוש" : "אין לקוחות"}</div>
+      ) : (
+        <ul className="grid gap-2">
+          {sorted.map((g) => {
+            const main = primaryQuote(g);
+            const sum = g.quotes.reduce((s, q) => s + (q.totals?.grand ?? 0), 0);
+            return (
+              <li key={g.id} className="rounded-xl border border-slate-200 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => main && onSelectQuote(main.id)}
+                  className="w-full flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 bg-slate-50 hover:bg-sky-50 text-start"
+                  title={`פתיחת ייצור ועלויות — ${g.name}`}
+                >
+                  <Avatar g={g} />
+                  <span className="font-semibold min-w-0 truncate">{g.name}</span>
+                  {g.phone && (
+                    <span className="text-xs text-slate-500 tabular-nums" dir="ltr">
+                      {g.phone}
+                    </span>
+                  )}
+                  <span className="flex-1" />
+                  {g.approved > 0 && (
+                    <span className="text-xs rounded-full px-2 bg-emerald-50 text-emerald-700 border border-emerald-200">✓ {g.approved} אושרו</span>
+                  )}
+                  <span className="text-xs text-slate-500">{g.quotes.length === 1 ? "הצעה אחת" : `${g.quotes.length} הצעות`}</span>
+                  <span className="tabular-nums text-sm font-medium" dir="ltr">
+                    {ils.format(sum)}
+                  </span>
+                  <ChevronLeft className="w-4 h-4 text-slate-400" aria-hidden />
+                </button>
+                <ul className="divide-y divide-slate-100">
+                  {g.quotes.map((q) => {
+                    const st = quoteStatus(q);
+                    return (
+                      <li key={q.id}>
+                        <button
+                          type="button"
+                          onClick={() => onSelectQuote(q.id)}
+                          className="w-full flex items-center gap-3 ps-12 pe-3 py-1.5 text-sm hover:bg-slate-50 text-start"
+                        >
+                          <span className="font-semibold tabular-nums">{quoteDisplayNumber(q)}</span>
+                          <span className={`text-xs border rounded-full px-2 whitespace-nowrap ${STATUS_STYLES[st]}`}>{statusLabel(st, q.documentType)}</span>
+                          <span className="text-xs text-slate-500 whitespace-nowrap">{q.items.length} פריטים</span>
+                          <span className="text-xs text-slate-400 tabular-nums">{shortDate.format(q.date)}</span>
+                          <span className="flex-1" />
+                          <span className="tabular-nums" dir="ltr">
+                            {ils.format(q.totals?.grand ?? 0)}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -127,13 +426,14 @@ function ProjectView({
   onOpenQuote,
   onSetStatus,
   onGoToCatalog,
+  onOpenGlassOrder,
   showToast,
 }: ProductionPageProps & { quote: Quote; offers: Quote[] }) {
   const [tab, setTab] = useState<Tab>(initialTab ?? "items");
   const settings = state.production.settings;
   const catalog = useMemo(() => effectiveCatalog(settings), [settings]);
   const project: ProjectRecord = state.production.projects[quote.id] ?? newProject(quote.id, settings);
-  const costing = useMemo(() => computeProject(quoteLike(quote), project, settings, catalog), [quote, project, settings, catalog]);
+  const costing = useMemo(() => computeProject(quoteLike(quote), project, settings, catalog, state.profiles, state.shutterMotors), [quote, project, settings, catalog, state.profiles, state.shutterMotors]);
   const customer = customerName(state.customers, quote.customerId);
   const quoteLabel = `הצעה מס׳ ${quoteDisplayNumber(quote)}`;
 
@@ -163,6 +463,28 @@ function ProjectView({
       console.error(e);
       showToast(`שגיאה ביצירת המסמך: ${e instanceof Error ? e.message : String(e)}`, "error");
     }
+  }
+
+  async function exportProfileOrder(supplier: string, withPrices: boolean) {
+    try {
+      const m = await import("./pdf/productionPdfs");
+      const rows = profileOrderRows(costing, project).filter((r) => r.supplier === supplier);
+      const bytes = await m.buildProfileOrderPdf(rows, { ...docCtx(supplier), notes: project.profileNotes, color: project.profileColor }, { withPrices });
+      const name = productionFilename("profile_order", `${supplier} ${customer}`, quoteDisplayNumber(quote), "pdf");
+      const res = await saveProductionPdf(bytes, "profile_order", withPrices ? name.replace(".pdf", " (עם מחירים).pdf") : name, state.pdfSaveFolder);
+      if (res.success) showToast(`נשמר: ${res.savedPath}`, "success");
+      else showToast(`שגיאה בשמירה: ${res.error}`, "error");
+    } catch (e) {
+      console.error(e);
+      showToast(`שגיאה ביצירת המסמך: ${e instanceof Error ? e.message : String(e)}`, "error");
+    }
+  }
+
+  async function exportProfileCsv(supplier: string | null) {
+    const m = await import("./pdf/productionPdfs");
+    const rows = profileOrderRows(costing, project).filter((r) => !supplier || r.supplier === supplier);
+    const ok = await saveCsv(m.profileOrderCsv(rows, true), productionFilename("profile_order", `${supplier ?? ""} ${customer}`.trim(), quoteDisplayNumber(quote), "csv"));
+    if (ok) showToast("קובץ Excel (CSV) נשמר", "success");
   }
 
   async function exportCsv(kind: "glass_order" | "hardware_order", withPrices = false) {
@@ -224,11 +546,16 @@ function ProjectView({
       {/* KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Kpi label="הכנסה (לפני מע״מ)" value={ils.format(costing.revenue)} />
-        <Kpi label="סה״כ עלויות" value={ils.format(costing.costs.total)} />
+        <Kpi
+          label="סה״כ עלויות"
+          value={ils.format(costing.costs.total)}
+          note={costing.costs.estimatedTotal > 0 ? `מתוכם הערכה: ${ils.format(costing.costs.estimatedTotal)}` : undefined}
+        />
         <Kpi label="רווח צפוי" value={ils.format(costing.profit)} tone={costing.profit < 0 ? "bad" : "good"} />
         <Kpi label="שיעור רווח" value={costing.margin == null ? "—" : `${num1.format(costing.margin * 100)}%`} tone={costing.margin != null && costing.margin < 0.15 ? "warn" : "good"} />
       </div>
 
+      {costing.estimates.length > 0 && <EstimatesPanel costing={costing} onGoToCatalog={onGoToCatalog} />}
       {(costing.missing.length > 0 || errors > 0) && <MissingPanel costing={costing} errors={errors} onGoToCatalog={onGoToCatalog} />}
 
       <nav className="flex gap-1 border-b border-slate-200 overflow-x-auto" aria-label="חלקי הפרויקט">
@@ -258,6 +585,18 @@ function ProjectView({
           updateProject={updateProject}
           onExportPdf={() => exportPdf("glass_order")}
           onExportCsv={() => exportCsv("glass_order")}
+          factoryOrders={state.production.glassOrders.filter((o) => o.quoteId === quote.id)}
+          onOpenGlassOrder={onOpenGlassOrder ? (orderId) => onOpenGlassOrder(orderId ? { orderId } : { quoteId: quote.id }) : undefined}
+        />
+      )}
+      {tab === "profiles" && (
+        <ProfileOrderTab
+          costing={costing}
+          project={project}
+          settings={settings}
+          updateProject={updateProject}
+          onExportPdf={exportProfileOrder}
+          onExportCsv={exportProfileCsv}
         />
       )}
       {tab === "hardware" && (
@@ -275,7 +614,7 @@ function ProjectView({
   );
 }
 
-function Kpi({ label, value, tone }: { label: string; value: string; tone?: "good" | "bad" | "warn" }) {
+function Kpi({ label, value, tone, note }: { label: string; value: string; tone?: "good" | "bad" | "warn"; note?: string }) {
   const color = tone === "bad" ? "text-rose-700" : tone === "warn" ? "text-amber-700" : tone === "good" ? "text-emerald-700" : "";
   return (
     <div className="card p-3">
@@ -283,6 +622,67 @@ function Kpi({ label, value, tone }: { label: string; value: string; tone?: "goo
       <div className={`text-xl font-bold tabular-nums mt-0.5 ${color}`} dir="ltr" style={{ textAlign: "right" }}>
         {value}
       </div>
+      {note && <div className="text-[11px] text-amber-700 mt-0.5">{note}</div>}
+    </div>
+  );
+}
+
+/** Every estimated value, so the total is never missing a cost and it is clear what is uncertain. */
+function EstimatesPanel({ costing, onGoToCatalog }: { costing: ProjectCosting; onGoToCatalog: () => void }) {
+  const [open, setOpen] = useState(false);
+  const c = costing.costs;
+  const share = c.total > 0 ? c.estimatedTotal / c.total : 0;
+  return (
+    <div className="rounded-lg border border-amber-300 bg-amber-50/70 px-3 py-2 text-sm text-amber-950">
+      <button type="button" className="w-full flex items-center gap-2 text-start" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden />
+        <span className="flex-1">
+          <b>~{ils.format(c.estimatedTotal)}</b> מתוך העלויות ({num1.format(share * 100)}%) הם <b>הערכה</b> — חסרו מחירים או מידות, ובמקום ₪0 נלקח מחיר משוער.{" "}
+          <span className="text-xs">
+            {(Object.entries(c.estimatedBy) as [CostCategory, number][])
+              .filter(([, v]) => v > 0)
+              .map(([k, v]) => `${COST_CATEGORY_LABELS[k]} ~${ils.format(v)}`)
+              .join(" · ")}
+          </span>
+        </span>
+        <ChevronDown className={`w-4 h-4 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+      </button>
+      {open && (
+        <div className="mt-2 grid gap-2">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs min-w-[640px]">
+              <thead>
+                <tr className="text-amber-800 border-b border-amber-200">
+                  <th className="text-start py-1 px-1">פריט</th>
+                  <th className="text-start py-1 px-1">תחום</th>
+                  <th className="text-start py-1 px-1">מה לא ודאי</th>
+                  <th className="text-start py-1 px-1">על מה מבוססת ההערכה</th>
+                  <th className="text-start py-1 px-1">ודאות</th>
+                  <th className="text-end py-1 px-1">סכום משוער</th>
+                </tr>
+              </thead>
+              <tbody>
+                {costing.estimates.map((e, i) => (
+                  <tr key={i} className="border-b border-amber-100 align-top">
+                    <td className="py-1 px-1 whitespace-nowrap">{e.reference ?? "כל הפרויקט"}</td>
+                    <td className="py-1 px-1 whitespace-nowrap">{COST_CATEGORY_LABELS[e.category]}</td>
+                    <td className="py-1 px-1">{e.what}</td>
+                    <td className="py-1 px-1 text-amber-900/80">{e.basis}</td>
+                    <td className={`py-1 px-1 whitespace-nowrap ${e.confidence === "low" ? "text-rose-700" : "text-amber-800"}`}>{CONFIDENCE_LABELS[e.confidence]}</td>
+                    <td className="py-1 px-1 text-end tabular-nums whitespace-nowrap" dir="ltr">~{ils.format(e.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="text-xs">
+            להחלפת הערכה במחיר אמיתי — הזינו את המחיר במחירון הייצור; החישוב מתעדכן מיד והשורה יורדת מהרשימה.
+            <button type="button" className="btn btn-secondary py-1 ms-2" onClick={onGoToCatalog}>
+              מחירון ייצור
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -294,7 +694,7 @@ function MissingPanel({ costing, errors, onGoToCatalog }: { costing: ProjectCost
       <button type="button" className="w-full flex items-center gap-2 text-start" onClick={() => setOpen((o) => !o)}>
         <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden />
         <span className="flex-1">
-          החישוב חלקי: {costing.missing.length > 0 && `${costing.missing.length} נתונים חסרים או לאימות`}
+          להשלמה במחירון: {costing.missing.length > 0 && `${costing.missing.length} נתונים חסרים (בינתיים מחושבים לפי הערכה)`}
           {costing.missing.length > 0 && errors > 0 && " · "}
           {errors > 0 && `${errors} בעיות בפריטים`}
         </span>
@@ -463,8 +863,8 @@ function ItemsTab({
               {l.issues.length > 0 && (
                 <ul className="px-3 pb-2 grid gap-0.5 text-xs">
                   {l.issues.slice(0, isOpen ? 50 : 3).map((i, k) => (
-                    <li key={k} className={i.level === "error" ? "text-rose-700" : "text-amber-700"}>
-                      {i.level === "error" ? "✖" : "⚠"} {i.text}
+                    <li key={k} className={i.level === "error" ? "text-rose-700" : i.level === "info" ? "text-slate-500" : "text-amber-700"}>
+                      {i.level === "error" ? "✖" : i.level === "info" ? "ℹ" : "⚠"} {i.text}
                     </li>
                   ))}
                   {!isOpen && l.issues.length > 3 && <li className="text-slate-500">ועוד {l.issues.length - 3}…</li>}
@@ -482,7 +882,10 @@ function ItemsTab({
                           <th className="text-start py-1 px-1.5">תיאור</th>
                           <th className="text-end py-1 px-1.5">אורך (מ״מ)</th>
                           <th className="text-end py-1 px-1.5">כמות</th>
-                          <th className="text-end py-1 px-1.5">ק״ג</th>
+                          <th className="text-end py-1 px-1.5">ק״ג נטו</th>
+                          <th className="text-end py-1 px-1.5" title="חלק הפריט במוטות השלמים שנקנים למק״ט (כולל פחת)">חלק ממוטות</th>
+                          <th className="text-end py-1 px-1.5">ק״ג לרכישה</th>
+                          <th className="text-end py-1 px-1.5">עלות</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -493,8 +896,20 @@ function ItemsTab({
                             <td className="py-1 px-1.5 text-end tabular-nums">{num1.format(p.lengthMm)}</td>
                             <td className="py-1 px-1.5 text-end tabular-nums">{p.count}</td>
                             <td className="py-1 px-1.5 text-end tabular-nums">{num2.format((p.lengthMm / 1000) * (p.weightGm / 1000) * p.count)}</td>
+                            <td className="py-1 px-1.5 text-end tabular-nums">{p.barShare != null ? num2.format(p.barShare) : "—"}</td>
+                            <td className="py-1 px-1.5 text-end tabular-nums">{p.boughtKg != null ? num2.format(p.boughtKg) : "—"}</td>
+                            <td className="py-1 px-1.5 text-end tabular-nums" dir="ltr">{p.boughtCost != null ? ils.format(p.boughtCost) : "—"}</td>
                           </tr>
                         ))}
+                        <tr className="font-semibold">
+                          <td colSpan={4} className="py-1 px-1.5">
+                            סה״כ לפריט — אלומיניום נקנה במוטות שלמים של {num1.format(settings.cutting.stockLengthMm / 1000)} מ׳; הפחת של כל מק״ט מתחלק בין הפריטים לפי האורך שנחתך
+                          </td>
+                          <td className="py-1 px-1.5 text-end tabular-nums">{num2.format(l.aluminumNetKg)}</td>
+                          <td className="py-1 px-1.5 text-end tabular-nums">{num2.format(l.aluminumBars)}</td>
+                          <td className="py-1 px-1.5 text-end tabular-nums">{num2.format(l.aluminumBoughtKg)}</td>
+                          <td className="py-1 px-1.5 text-end tabular-nums" dir="ltr">{ils.format(l.aluminumCost)}</td>
+                        </tr>
                       </tbody>
                     </table>
                   )}
@@ -527,14 +942,14 @@ function CostsTab({
   onExport: () => void;
 }) {
   const c = costing.costs;
-  const rows: [string, number][] = [
-    ["אלומיניום (כולל פחת חיתוך)", c.aluminum],
-    ["זכוכית", c.glass],
-    ["פרזול ואביזרים", c.hardware],
-    ["תריסים", c.shutters],
-    ["רשתות", c.screens],
-    ["ייצור והתקנה", c.labor],
-    ["הובלה והוצאות נוספות", c.extras],
+  const rows: [string, number, number][] = [
+    ["אלומיניום (כולל פחת חיתוך)", c.aluminum, c.estimatedBy.aluminum ?? 0],
+    ["זכוכית", c.glass, c.estimatedBy.glass ?? 0],
+    ["פרזול ואביזרים", c.hardware, c.estimatedBy.hardware ?? 0],
+    ["תריסים", c.shutters, c.estimatedBy.shutters ?? 0],
+    ["רשתות", c.screens, c.estimatedBy.screens ?? 0],
+    ["ייצור והתקנה", c.labor, c.estimatedBy.labor ?? 0],
+    ["הובלה והוצאות נוספות", c.extras, 0],
   ];
   const max = Math.max(1, ...rows.map(([, v]) => v));
   return (
@@ -550,18 +965,30 @@ function CostsTab({
         }
       >
         <div className="grid gap-1.5">
-          {rows.map(([label, v]) => (
+          {rows.map(([label, v, est]) => (
             <div key={label} className="grid grid-cols-[minmax(9rem,14rem)_1fr_7rem_3.5rem] items-center gap-2 text-sm">
-              <span>{label}</span>
-              <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden">
-                <div className="h-full bg-sky-500 rounded-full" style={{ width: `${(v / max) * 100}%` }} />
+              <span>
+                {label}
+                {est > 0 && (
+                  <span className="block text-[11px] text-amber-700">{est >= v - 0.5 ? "הערכה" : `מתוכם הערכה ~${ils.format(est)}`}</span>
+                )}
+              </span>
+              <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden flex">
+                <div className="h-full bg-sky-500" style={{ width: `${(Math.max(0, v - est) / max) * 100}%` }} />
+                <div className="h-full bg-amber-400" style={{ width: `${(est / max) * 100}%` }} title="הערכה" />
               </div>
-              <span className="tabular-nums text-end" dir="ltr">{ils.format(v)}</span>
+              <span className={`tabular-nums text-end ${est > 0 ? "text-amber-800" : ""}`} dir="ltr">
+                {est > 0 ? "~" : ""}
+                {ils.format(v)}
+              </span>
               <span className="tabular-nums text-end text-xs text-slate-500">{c.total ? `${num1.format((v / c.total) * 100)}%` : "—"}</span>
             </div>
           ))}
           <div className="grid grid-cols-[minmax(9rem,14rem)_1fr_7rem_3.5rem] items-center gap-2 text-sm font-semibold border-t pt-1.5 mt-1">
-            <span>סה״כ עלויות</span>
+            <span>
+              סה״כ עלויות
+              {c.estimatedTotal > 0 && <span className="block text-[11px] font-normal text-amber-700">כולל הערכה ~{ils.format(c.estimatedTotal)}</span>}
+            </span>
             <span />
             <span className="tabular-nums text-end" dir="ltr">{ils.format(c.total)}</span>
             <span />
@@ -652,22 +1079,22 @@ function CostsTab({
                     </td>
                     <td className="py-1.5 px-1.5 text-xs max-w-[14rem]">{l.template?.name ?? <span className="text-amber-700">ללא תבנית</span>}</td>
                     <td className="py-1.5 px-1.5 text-end tabular-nums">{l.units}</td>
-                    <Money v={l.aluminumCost} />
-                    <Money v={l.glassCost} />
-                    <Money v={l.hardwareCost} />
-                    <Money v={l.shutterCost} />
-                    <Money v={l.screenCost} />
+                    <Money v={l.aluminumCost} est={l.estimated.aluminum} />
+                    <Money v={l.glassCost} est={l.estimated.glass} />
+                    <Money v={l.hardwareCost} est={l.estimated.hardware} />
+                    <Money v={l.shutterCost} est={l.estimated.shutters} />
+                    <Money v={l.screenCost} est={l.estimated.screens} />
                     <td className="py-1.5 px-1.5 text-end">
                       <NumberField
                         className="w-24"
                         value={project.lines[l.lineId]?.laborOverride ?? null}
-                        placeholder={String(Math.round(l.laborCost))}
+                        placeholder={`${l.estimated.labor ? "~" : ""}${Math.round(l.laborCost)}`}
                         onCommit={(v) =>
                           updateProject((p) => ({ ...p, lines: { ...p.lines, [l.lineId]: { ...p.lines[l.lineId], laborOverride: v ?? undefined } } }))
                         }
                       />
                     </td>
-                    <Money v={l.totalCost} bold />
+                    <Money v={l.totalCost} bold est={Object.values(l.estimated).reduce((a, b) => a + (b ?? 0), 0)} />
                     <Money v={l.revenue} />
                     <td className={`py-1.5 px-1.5 text-end tabular-nums font-semibold ${profit < 0 ? "text-rose-700" : "text-emerald-700"}`} dir="ltr">
                       {ils.format(profit)}
@@ -683,10 +1110,16 @@ function CostsTab({
   );
 }
 
-function Money({ v, bold }: { v: number; bold?: boolean }) {
+/** A cost cell; "~" in amber when part of the amount is an estimate. */
+function Money({ v, bold, est }: { v: number; bold?: boolean; est?: number }) {
+  const estimated = (est ?? 0) > 0;
   return (
-    <td className={`py-1.5 px-1.5 text-end tabular-nums ${bold ? "font-semibold" : ""}`} dir="ltr">
-      {v ? ils.format(v) : <span className="text-slate-300">—</span>}
+    <td
+      className={`py-1.5 px-1.5 text-end tabular-nums ${bold ? "font-semibold" : ""} ${estimated ? "text-amber-800" : ""}`}
+      dir="ltr"
+      title={estimated ? `כולל הערכה ~${ils.format(est ?? 0)} — פירוט ברשימת ההערכות` : undefined}
+    >
+      {v ? `${estimated ? "~" : ""}${ils.format(v)}` : <span className="text-slate-300">—</span>}
     </td>
   );
 }
@@ -700,6 +1133,8 @@ function GlassTab({
   updateProject,
   onExportPdf,
   onExportCsv,
+  factoryOrders = [],
+  onOpenGlassOrder,
 }: {
   costing: ProjectCosting;
   project: ProjectRecord;
@@ -707,6 +1142,9 @@ function GlassTab({
   updateProject: (fn: (p: ProjectRecord) => ProjectRecord) => void;
   onExportPdf: () => void;
   onExportCsv: () => void;
+  factoryOrders?: GlassOrder[];
+  /** No id = create a new factory order for this job. */
+  onOpenGlassOrder?: (orderId?: string) => void;
 }) {
   const edit = (key: string, patch: Partial<ProjectRecord["glassEdits"][string]>) =>
     updateProject((p) => {
@@ -724,6 +1162,7 @@ function GlassTab({
                   ...(patch.glassTypeId ? { glassTypeId: patch.glassTypeId } : {}),
                   ...(patch.config !== undefined ? { config: patch.config ?? "" } : {}),
                   ...(patch.notes !== undefined ? { notes: patch.notes ?? "" } : {}),
+                  ...(patch.build ? { build: patch.build } : {}),
                 }
               : m
           ),
@@ -738,25 +1177,50 @@ function GlassTab({
         : { ...p, glassEdits: { ...p.glassEdits, [key]: { ...p.glassEdits[key], removed: true } } }
     );
   const removedCount = Object.values(project.glassEdits).filter((e) => e.removed).length;
+  const [openBuild, setOpenBuild] = useState<string | null>(null);
+  const [bulkBuild, setBulkBuild] = useState<GlassBuild | null>(null);
+  const firstBuild = costing.glassRows.find((r) => r.build)?.build ?? { outer: { thickness: "4", typeId: settings.defaultGlassTypeId } };
+  const applyBuildToAll = (b: GlassBuild) =>
+    updateProject((p) => {
+      const glassEdits = { ...p.glassEdits };
+      for (const r of costing.glassRows) if (!r.manual) glassEdits[r.key] = { ...glassEdits[r.key], build: b, glassTypeId: b.outer.typeId };
+      return { ...p, glassEdits, manualGlass: p.manualGlass.map((m) => ({ ...m, build: b, glassTypeId: b.outer.typeId })) };
+    });
   const totalArea = costing.glassRows.reduce((s, r) => s + r.areaM2, 0);
   const review = costing.glassRows.filter((r) => r.needsReview).length;
   return (
     <Section
       title="הזמנת זכוכית"
-      subtitle="מידות חיתוך זכוכית בפועל לפי נוסחאות התבנית (מ״מ, מעוגל כלפי מטה). אפשר לערוך כל ערך לפני הייצוא."
+      subtitle="מידות הזכוכית בפועל (מ״מ, מעוגל כלפי מטה) לפי נוסחת התבנית, או לפי כלל הסדרה כשלתבנית אין נוסחה. בחרו הרכב זכוכית לכל שורה או לכל ההזמנה, ואפשר לערוך כל ערך לפני הייצוא."
       actions={
         <>
           <button type="button" className="btn btn-secondary" onClick={onExportCsv}>
             <FileSpreadsheet className="w-4 h-4" aria-hidden />
             Excel
           </button>
-          <button type="button" className="btn btn-primary" onClick={onExportPdf}>
+          <button type="button" className={onOpenGlassOrder ? "btn btn-secondary" : "btn btn-primary"} onClick={onExportPdf}>
             <FileDown className="w-4 h-4" aria-hidden />
             הזמנת זכוכית PDF
           </button>
+          {onOpenGlassOrder && (
+            <button type="button" className="btn btn-primary" onClick={() => onOpenGlassOrder()} disabled={!costing.glassRows.length} title="יצירת הזמנה בדף הזמנת זכוכית — עם ספק, מועד אספקה, מחירים ושליחה בוואטסאפ">
+              <Send className="w-4 h-4" aria-hidden />
+              הזמנה למפעל הזכוכית
+            </button>
+          )}
         </>
       }
     >
+      {factoryOrders.length > 0 && onOpenGlassOrder && (
+        <div className="flex flex-wrap items-center gap-2 text-sm rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+          <span className="text-slate-600">הזמנות למפעל לעבודה זו:</span>
+          {factoryOrders.map((o) => (
+            <button key={o.id} type="button" className={`text-xs border rounded-full px-2 ${GLASS_ORDER_STATUS_STYLES[o.status]}`} onClick={() => onOpenGlassOrder(o.id)}>
+              {orderNumberText(o)} · {GLASS_ORDER_STATUS_LABELS[o.status]}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <label className="flex items-center gap-2">
           ספק זכוכית
@@ -766,6 +1230,9 @@ function GlassTab({
           {costing.glassRows.reduce((s, r) => s + r.qty, 0)} יחידות · {num2.format(totalArea)} מ״ר
         </span>
         {review > 0 && <VerifyBadge>{review} שורות לאימות</VerifyBadge>}
+        <button type="button" className="btn btn-secondary py-1 text-xs" onClick={() => setBulkBuild((b) => (b ? null : firstBuild))}>
+          הרכב זכוכית לכל ההזמנה
+        </button>
         {removedCount > 0 && (
           <button type="button" className="btn btn-ghost py-1 text-xs" onClick={() => updateProject((p) => ({ ...p, glassEdits: Object.fromEntries(Object.entries(p.glassEdits).map(([k, v]) => [k, { ...v, removed: false }])) }))}>
             <RotateCcw className="w-3.5 h-3.5" aria-hidden />
@@ -773,6 +1240,19 @@ function GlassTab({
           </button>
         )}
       </div>
+      {bulkBuild && (
+        <div className="rounded-lg border border-sky-200 bg-sky-50/50 p-3 grid gap-2">
+          <GlassBuildEditor value={bulkBuild} types={settings.glassTypes} onChange={setBulkBuild} />
+          <div className="flex gap-2">
+            <button type="button" className="btn btn-primary py-1 text-xs" onClick={() => { applyBuildToAll(bulkBuild); setBulkBuild(null); }}>
+              החלה על כל {costing.glassRows.length} השורות
+            </button>
+            <button type="button" className="btn btn-ghost py-1 text-xs" onClick={() => setBulkBuild(null)}>
+              ביטול
+            </button>
+          </div>
+        </div>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full text-sm min-w-[1100px]">
           <thead>
@@ -792,7 +1272,7 @@ function GlassTab({
             </tr>
           </thead>
           <tbody>
-            {costing.glassRows.map((r) => (
+            {costing.glassRows.map((r) => [
               <tr key={r.key} className={`border-b border-slate-100 ${r.needsReview ? "bg-amber-50/60" : ""}`}>
                 <td className="py-1 px-1 font-medium">
                   {r.manual ? (
@@ -811,7 +1291,11 @@ function GlassTab({
                 <td className="py-1 px-1">{r.series}</td>
                 <td className="py-1 px-1 text-xs max-w-[11rem]">{r.openingLabel}</td>
                 <td className="py-1 px-1">
-                  <select className="rounded-md border border-slate-300 bg-white px-1 py-1 text-sm" value={r.glassTypeId} onChange={(e) => edit(r.key, { glassTypeId: e.target.value })}>
+                  <select
+                    className="rounded-md border border-slate-300 bg-white px-1 py-1 text-sm"
+                    value={r.glassTypeId}
+                    onChange={(e) => edit(r.key, { glassTypeId: e.target.value, ...(r.build ? { build: { ...r.build, outer: { ...r.build.outer, typeId: e.target.value } } } : {}) })}
+                  >
                     {settings.glassTypes.map((g) => (
                       <option key={g.id} value={g.id}>
                         {g.name}
@@ -826,7 +1310,17 @@ function GlassTab({
                   <NumberField className="w-20" value={r.heightMm} onCommit={(v) => edit(r.key, { heightMm: v ?? undefined })} />
                 </td>
                 <td className="py-1 px-1">
-                  <TextField className="w-20" dir="ltr" value={r.config} onCommit={(v) => edit(r.key, { config: v })} />
+                  <button
+                    type="button"
+                    className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs hover:bg-slate-50 text-start max-w-[10rem]"
+                    dir="ltr"
+                    title={r.buildText || "בחירת הרכב זכוכית"}
+                    aria-expanded={openBuild === r.key}
+                    onClick={() => setOpenBuild((k) => (k === r.key ? null : r.key))}
+                  >
+                    {r.config || "הרכב…"}
+                    {r.thicknessMm ? <span className="text-slate-400"> · {r.thicknessMm}</span> : null}
+                  </button>
                 </td>
                 <td className="py-1 px-1 text-end">
                   <NumberField className="w-14" value={r.qty} allowEmpty={false} onCommit={(v) => edit(r.key, { qty: v ?? 1 })} />
@@ -855,8 +1349,20 @@ function GlassTab({
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </td>
-              </tr>
-            ))}
+              </tr>,
+              openBuild === r.key ? (
+                <tr key={`${r.key}-build`} className="border-b border-sky-100 bg-sky-50/40">
+                  <td colSpan={12} className="px-2 py-2">
+                    <GlassBuildEditor
+                      value={r.build ?? { outer: { thickness: "4", typeId: r.glassTypeId } }}
+                      types={settings.glassTypes}
+                      onChange={(b) => edit(r.key, { build: b, glassTypeId: b.outer.typeId })}
+                    />
+                    {r.buildText && <div className="text-xs text-slate-600 mt-1">{r.buildText}</div>}
+                  </td>
+                </tr>
+              ) : null,
+            ])}
           </tbody>
         </table>
       </div>
@@ -948,14 +1454,15 @@ function HardwareTab({
       </div>
       {costing.hardware.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-600">
-          אין כללי פרזול שמתאימים לפריטי ההצעה. במאגר של Alumin-Packer נמצאו מק״טים של קליל לסדרות 1700, 4300 ו-7300 בלבד; לסדרות אחרות יש להוסיף כללים
-          במחירון הייצור (מק״ט, כמות לכנף/לפריט, מחיר).
+          אין כללי פרזול שמתאימים לפריטי ההצעה. כללי גרציאני מוגדרים לסדרות 1700, 4300, 4500, 4900, 5500, 7000, 7300 ו-9000/9200; לסדרות
+          אחרות (5600, 7600, 2600, אלומיל) יש להוסיף כללים במחירון הייצור (מק״ט, כמות לכנף/לפריט, מחיר).
         </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm min-w-[820px]">
             <thead>
               <tr className="text-xs text-slate-500 border-b">
+                <th className="py-1.5 px-1.5">תמונה</th>
                 <th className="text-start py-1.5 px-1.5">מק״ט</th>
                 <th className="text-start py-1.5 px-1.5">תיאור</th>
                 <th className="text-start py-1.5 px-1.5">סדרה</th>
@@ -969,9 +1476,15 @@ function HardwareTab({
             <tbody>
               {costing.hardware.map((h) => (
                 <tr key={h.key} className="border-b border-slate-100">
+                  <td className="py-1 px-1.5">
+                    {h.image ? <img src={h.image} alt="" loading="lazy" className="h-12 w-16 object-contain rounded bg-slate-50" /> : <span className="text-xs text-slate-400">—</span>}
+                  </td>
                   <td className="py-1 px-1.5 tabular-nums">{h.makat}</td>
                   <td className="py-1 px-1.5">
                     {h.name} {!h.verified && <VerifyBadge>כמות לאימות</VerifyBadge>}
+                    {h.uses?.length ? (
+                      <div className="text-[11px] text-slate-500">עבור: {[...new Set(h.uses.map((u) => u.reference))].join(", ")}</div>
+                    ) : null}
                   </td>
                   <td className="py-1 px-1.5">{h.series}</td>
                   <td className="py-1 px-1.5">{h.supplier}</td>
@@ -990,7 +1503,7 @@ function HardwareTab({
                 </tr>
               ))}
               <tr className="font-semibold">
-                <td colSpan={6} className="py-1.5 px-1.5">סה״כ פרזול (לפני מע״מ)</td>
+                <td colSpan={7} className="py-1.5 px-1.5">סה״כ פרזול (לפני מע״מ)</td>
                 <td className="py-1.5 px-1.5 text-end tabular-nums" dir="ltr">{ils2.format(total)}</td>
                 <td />
               </tr>

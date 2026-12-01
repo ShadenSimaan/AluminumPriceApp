@@ -66,15 +66,34 @@ export function quoteManufacturers(
   return out;
 }
 
+/** Product type order inside a company: windows and doors first, then other items and services. */
+const CATEGORY_ORDER = ["window", "window_door", "door", "fixed", "entrance_door", "shutter_box", "pergola", "railing", "other", "service"];
+
+/** Organized profiles sort by type, then series (numeric), then name; others keep their saved order. */
+function byTypeAndSeries(list: Profile[]): Profile[] {
+  if (!list.some((p) => p.spec)) return list;
+  const rank = (p: Profile) => (p.spec ? CATEGORY_ORDER.indexOf(p.spec.category) : CATEGORY_ORDER.length);
+  return list
+    .map((p, i) => ({ p, i }))
+    .sort(
+      (a, b) =>
+        rank(a.p) - rank(b.p) ||
+        (a.p.spec?.series ?? "~").localeCompare(b.p.spec?.series ?? "~", "en", { numeric: true }) ||
+        a.p.name.localeCompare(b.p.name, "he", { numeric: true }) ||
+        a.i - b.i
+    )
+    .map((x) => x.p);
+}
+
 /** Profiles grouped by company in catalog order; profiles without a (known) company come last. */
 export function groupProfilesByManufacturer(
   profiles: Profile[],
   manufacturers: Manufacturer[]
 ): { manufacturer?: Manufacturer; profiles: Profile[] }[] {
   const groups = manufacturers
-    .map((m) => ({ manufacturer: m as Manufacturer | undefined, profiles: profiles.filter((p) => p.manufacturerId === m.id) }))
+    .map((m) => ({ manufacturer: m as Manufacturer | undefined, profiles: byTypeAndSeries(profiles.filter((p) => p.manufacturerId === m.id)) }))
     .filter((g) => g.profiles.length);
-  const rest = profiles.filter((p) => !findManufacturer(manufacturers, p.manufacturerId));
+  const rest = byTypeAndSeries(profiles.filter((p) => !findManufacturer(manufacturers, p.manufacturerId)));
   if (rest.length) groups.push({ manufacturer: undefined, profiles: rest });
   return groups;
 }

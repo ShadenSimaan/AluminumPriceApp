@@ -1,7 +1,8 @@
-import { Boxes, Factory, FilePlus2, FileText, Files, LayoutDashboard, ReceiptText, Settings, Truck, Users } from "lucide-react";
+import { Boxes, Factory, FilePlus2, FileText, Files, Layers, LayoutDashboard, ReceiptText, Settings, Truck, Users } from "lucide-react";
 import type { ComponentType } from "react";
 import CompanyLogo from "../brand/CompanyLogo";
 import type { AppState } from "../types";
+import { useIsDevBuild } from "./devBuild";
 
 export type AppTab = AppState["ui"]["tab"];
 
@@ -13,6 +14,7 @@ const MAIN_NAV: NavEntry[] = [
   { key: "quotes", label: "הצעות וחשבונות", icon: Files },
   { key: "customers", label: "לקוחות", icon: Users },
   { key: "production", label: "ייצור ועלויות", icon: Factory, hint: "עלויות ורווחיות, הזמנת זכוכית ופרזול, חיתוך פרופילים" },
+  { key: "glassOrders", label: "הזמנת זכוכית", icon: Layers, hint: "הזמנות למפעל הזכוכית לעבודות שאושרו" },
   { key: "rfq", label: "בקשות לספק", icon: Truck },
   { key: "catalog", label: "קטלוג", icon: Boxes, hint: "פרופילים, תוספות וחברות" },
   { key: "costCatalog", label: "מחירון ייצור", icon: ReceiptText, hint: "מחירי קנייה, זכוכית, פרזול ותבניות חיתוך (פנימי)" },
@@ -59,6 +61,7 @@ export default function AppSidebar({
     );
   };
 
+  const devBuild = useIsDevBuild();
   return (
     <>
       {/* Wide screens: side menu */}
@@ -68,6 +71,11 @@ export default function AppSidebar({
           <div className="min-w-0">
             <div className="font-bold leading-tight">אלום סמעאן סאמי</div>
             <div className="text-xs text-slate-500">הצעות מחיר לאלומיניום</div>
+            {devBuild && (
+              <div className="mt-1 inline-block rounded bg-amber-100 text-amber-900 border border-amber-300 px-1.5 py-0.5 text-[11px] font-semibold" title="גרסת פיתוח — עובדת על עותק של הנתונים. הנתונים המקוריים לא משתנים.">
+                גרסת פיתוח · נתוני ניסיון
+              </div>
+            )}
           </div>
         </div>
         <button type="button" className="btn btn-primary w-full justify-center mb-3" onClick={onNewQuote}>

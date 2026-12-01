@@ -76,7 +76,7 @@ export function toCustomerPdfPayload(
     profiles?: Profile[];
     manufacturers?: Manufacturer[];
     /** Glass types from the production price list; only names and customer descriptions are copied. */
-    glassTypes?: { name: string; nameEn?: string; description?: string }[];
+    glassTypes?: { name: string; nameEn?: string; description?: string; supplierOnly?: boolean }[];
   }
 ): PdfQuotePayload {
   const profiles = extra.profiles ?? [];
@@ -113,7 +113,7 @@ export function toCustomerPdfPayload(
     glassOptions:
       current.glassOptionsSection !== false && extra.glassTypes
         ? extra.glassTypes
-            .filter((g) => g.description?.trim())
+            .filter((g) => g.description?.trim() && !g.supplierOnly)
             .map((g) => ({ name: g.name, nameEn: g.nameEn && g.nameEn !== g.name ? g.nameEn : undefined, description: g.description!.trim() }))
         : undefined,
     originalHardwareNote: current.originalHardwareNote !== false,

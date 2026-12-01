@@ -1,8 +1,10 @@
 // FILE: src/types.ts
 import type { RfqItem, RfqSettings, SupplierRequest } from "./rfq/types";
+import type { ShutterMotorSettings } from "./quote/shutterMotors";
 import type { DiscountMode, PriceBasis } from "./quote/pricing";
 import type { MarketCacheEntry, MarketLineInputs, MarketLineSnapshot, MarketSettings } from "./market/types";
 import type { ProductionState } from "./production/types";
+import type { ProfileSpec } from "./quote/profileSpec";
 
 /** Document kind for PDF / saved file identity (priced documents only) */
 export type DocumentType = "quote" | "payment_request";
@@ -11,11 +13,12 @@ export type DocumentType = "quote" | "payment_request";
 export type PdfDocumentKind = DocumentType | "supplier_rfq" | ProductionDocumentKind;
 
 /** Internal production documents (never sent to the customer). */
-export type ProductionDocumentKind = "glass_order" | "hardware_order" | "cutting_list" | "cost_report";
+export type ProductionDocumentKind = "glass_order" | "hardware_order" | "profile_order" | "cutting_list" | "cost_report";
 
 export const PRODUCTION_DOCUMENT_LABELS: Record<ProductionDocumentKind, string> = {
   glass_order: "הזמנות זכוכית",
   hardware_order: "הזמנות פרזול",
+  profile_order: "הזמנות פרופילים",
   cutting_list: "רשימות חיתוך",
   cost_report: "דוחות עלויות",
 };
@@ -67,6 +70,10 @@ export type Profile = {
   unitPrice: number; // price per m²
   /** Unset means no company is shown for this profile. */
   manufacturerId?: string;
+  /** Structured description and production link (see quote/profileSpec.ts). Unset on old data. */
+  spec?: ProfileSpec;
+  /** Name as it was written before the price list was organized (kept for restore). */
+  originalName?: string;
 };
 
 export type Addon = {
@@ -76,6 +83,10 @@ export type Addon = {
   checked: boolean;
   /** Typed in for this line only (not in settings); shown as its own row under the line. */
   custom?: boolean;
+  /** The price was typed for this line; a motor add-on is no longer re-priced from the window size. */
+  priceManual?: boolean;
+  /** Motor chosen for this line's size, e.g. "20Nm · LT50 20/17 / Era M 20/17" (motor add-ons). */
+  sizedNote?: string;
 };
 
 export type FreeFormAddition = {
@@ -178,9 +189,11 @@ export type Quote = {
 };
 
 export type AppUIState = {
-  tab: "dashboard" | "quote" | "quotes" | "customers" | "rfq" | "catalog" | "settings" | "production" | "costCatalog";
+  tab: "dashboard" | "quote" | "quotes" | "customers" | "rfq" | "catalog" | "settings" | "production" | "costCatalog" | "glassOrders";
   /** Saved quotation shown on the production / costing page. */
   productionQuoteId?: string;
+  /** Glass order open on the הזמנת זכוכית page. */
+  glassOrderId?: string;
   settingsOpen: boolean;
   profilesSettingsOpen: boolean;
 };
@@ -250,4 +263,10 @@ export type AppState = {
   profileMarket: Record<string, MarketLineSnapshot>;
   /** Internal project costing, supplier orders and cutting (never on customer documents). */
   production: ProductionState;
+  /** Shutter motor sizes and prices; motor add-ons are priced from the window size. */
+  shutterMotors: ShutterMotorSettings;
+  /** Version of the profile → template linking rules last applied (see quote/profileSpec.ts). */
+  profileLinkVersion?: number;
+  /** When the price list was first organized into structured profiles (epoch ms). Unset = not yet. */
+  profilesOrganizedAt?: number;
 };

@@ -1,7 +1,7 @@
 // Small RTL document kit for the internal production PDFs (glass order, hardware order, cutting list,
 // cost report): page header with the company logo, Hebrew-safe text, tables with repeated headers and
 // page numbers. Built on the same font handling as the customer quotation and supplier RFQ.
-import { PDFDocument, StandardFonts, rgb, type PDFPage, type RGB } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb, type PDFImage, type PDFPage, type RGB } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import { drawLine, measure, wrap, type PdfFonts } from "../../rfq/pdf/pdfText";
 import { drawCompanyLogoHeader, embedCompanyLogo } from "../../brand/logoAsset";
@@ -24,7 +24,16 @@ export type Column = {
   ltr?: boolean;
 };
 
-export type TableRow = { cells: string[]; bold?: boolean; fill?: RGB; color?: RGB };
+export type TableRow = {
+  cells: string[];
+  bold?: boolean;
+  fill?: RGB;
+  color?: RGB;
+  /** Optional photo per cell (same index as cells), drawn fitted inside the cell. */
+  images?: (PDFImage | undefined)[];
+  /** Row height reserved for photos (pt); default 46. */
+  imageH?: number;
+};
 
 export type DocKit = {
   doc: PDFDocument;
@@ -143,13 +152,21 @@ export async function createDoc(opts: { title: string; subtitle?: string; landsc
       drawHeader();
       rows.forEach((row, ri) => {
         const wrapped = row.cells.map((cell, i) => wrap(cell ?? "", fonts, size, widths[i] - 2 * pad, row.bold));
-        const rh = Math.max(1, ...wrapped.map((w) => w.length)) * lh + 5;
+        const imgH = row.images?.some(Boolean) ? row.imageH ?? 46 : 0;
+        const rh = Math.max(Math.max(1, ...wrapped.map((w) => w.length)) * lh + 5, imgH ? imgH + 6 : 0);
         if (kit.ensure(rh)) drawHeader();
         const fill = row.fill ?? (ri % 2 === 1 ? FILL_ALT : undefined);
         if (fill) kit.page.drawRectangle({ x: M, y: kit.y - rh, width: contentW, height: rh, color: fill });
         let x = right;
         columns.forEach((c, i) => {
           const w = widths[i];
+          const img = row.images?.[i];
+          if (img) {
+            const scale = Math.min((w - 2 * pad) / img.width, imgH / img.height);
+            const iw = img.width * scale;
+            const ih = img.height * scale;
+            kit.page.drawImage(img, { x: x - w / 2 - iw / 2, y: kit.y - 3 - ih - (imgH - ih) / 2, width: iw, height: ih });
+          }
           wrapped[i].forEach((line, li) => {
             const by = kit.y - 3 - size - li * lh;
             const a = c.align ?? "start";

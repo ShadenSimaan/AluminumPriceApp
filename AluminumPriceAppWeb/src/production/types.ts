@@ -57,6 +57,10 @@ export type AccessoryDef = {
   supplier: string;
   /** Unit for ordering and pricing, e.g. יח׳, סט, מ״א. */
   unit?: string;
+  /** Photo of the item (bundled path, e.g. /graziani/p11_966_416.jpg). */
+  image?: string;
+  /** Catalog section the item comes from. */
+  section?: string;
 };
 
 export type KlilCatalog = {
@@ -78,15 +82,46 @@ export type GlassType = {
   pricePerM2: number;
   description?: string;
   builtin?: boolean;
+  /** Offered on supplier glass orders only — not listed on the customer quote's glass options page. */
+  supplierOnly?: boolean;
 };
 
 /** Insulated glass build-up per profile series: outer pane – air gap – inner pane (mm). */
 export type GlassConfig = {
   series: string;
   outerMm: number;
+  /** 0 = single glass (no inner pane). */
   gapMm: number;
   innerMm: number;
+  /** Pane thickness text when it is not a plain number, e.g. laminated "4+4" (overrides outerMm / innerMm). */
+  outerThk?: string;
+  innerThk?: string;
   note?: string;
+  /**
+   * Actual purchase price per m² of this build-up in clear glass (before VAT), from the glass factory.
+   * Unset = priced from the glass price list (panes + insulated assembly).
+   */
+  pricePerM2?: number;
+  /** Where the build-up comes from (series page, catalog, workshop practice). */
+  source?: string;
+  /** false = researched / proposed build-up that still needs checking with the supplier. */
+  verified?: boolean;
+};
+
+/**
+ * Glass purchase prices by pane (₪/m² before VAT). A build-up costs the sum of its panes, plus tempering,
+ * the insulated-unit assembly (spacer + sealing), warm-edge spacer and argon when chosen. Coated or tinted
+ * glass adds the difference between its glass type price and clear glass.
+ */
+export type GlassPriceList = {
+  /** Clear float / laminated pane price by thickness ("4", "6", "4+4"…). */
+  panes: Record<string, number>;
+  temperedPerM2: number;
+  insulatedPerM2: number;
+  warmEdgePerM2: number;
+  argonPerM2: number;
+  /** false = default market estimates, not yet replaced by the factory price list. */
+  verified: boolean;
 };
 
 export type ShutterUnit = "m2" | "width_m" | "height_m" | "unit";
@@ -99,9 +134,10 @@ export const OPENING_KINDS: OpeningKind[] = ["sliding", "casement", "tilt_turn",
 /**
  * How a hardware quantity is counted:
  * item = per window/door, sash = per opening sash or leaf, sash_perimeter_m = metres of sash perimeter,
- * frame_perimeter_m = metres of frame perimeter.
+ * frame_perimeter_m = metres of frame perimeter, glass_perimeter_m = metres around all glass panes
+ * (glazing gaskets), extra_leaf = per leaf beyond the first (bottom bolt of a double door).
  */
-export type HardwareBasis = "item" | "sash" | "sash_perimeter_m" | "frame_perimeter_m";
+export type HardwareBasis = "item" | "sash" | "sash_perimeter_m" | "frame_perimeter_m" | "glass_perimeter_m" | "extra_leaf";
 
 export type HardwareRule = {
   id: string;
@@ -117,6 +153,20 @@ export type HardwareRule = {
   /** false = default quantity that still needs checking against the supplier's catalog. */
   verified: boolean;
   note?: string;
+  /** Only for glass of this total thickness range (mm), e.g. a glazing gasket for 14 mm insulated glass. */
+  glassMm?: [number, number];
+};
+
+/** One glass pane: thickness ("4", "6", laminated "4+4"), glass type, tempered. */
+export type GlassPane = { thickness: string; typeId: string; tempered?: boolean };
+
+/** Glass build-up sent to the supplier: outer pane, then (insulated) air gap and inner pane. */
+export type GlassBuild = {
+  outer: GlassPane;
+  gapMm?: number;
+  inner?: GlassPane;
+  spacer?: "aluminum" | "black" | "warm_edge";
+  argon?: boolean;
 };
 
 export type CuttingSettings = {
@@ -134,6 +184,9 @@ export type CostingSettings = {
   glassTypes: GlassType[];
   defaultGlassTypeId: string;
   glassConfigs: GlassConfig[];
+  /** Version of the bundled series build-ups merged into glassConfigs (see glassRules.ts). */
+  glassConfigsVersion?: number;
+  glassPrices: GlassPriceList;
   /** Kalil purchase price per kg by series, excluding VAT. Missing series = price needed. */
   kgPriceBySeries: Record<string, number>;
   shutter: { price: number; unit: ShutterUnit };
@@ -151,6 +204,8 @@ export type CostingSettings = {
   accessoryPrices: Record<string, number>;
   customAccessories: AccessoryDef[];
   hardwareRules: HardwareRule[];
+  /** Version of the bundled rule set merged into hardwareRules (see graziani.ts). */
+  hardwareRulesVersion?: number;
   /** Weight / bar-length corrections of catalog profiles. */
   profileOverrides: Record<string, { weightGm?: number; stockLengthMm?: number }>;
   customProfiles: ProfileDef[];
@@ -174,6 +229,8 @@ export type ProjectLine = {
   sashCount?: number;
   /** Manual cost replacing the computed manufacturing + installation for this line. */
   laborOverride?: number;
+  /** Glass build-up of this line; unset = the series default with the line's glass type. */
+  glassBuild?: GlassBuild;
 };
 
 export type GlassOrderEdit = {
@@ -184,6 +241,8 @@ export type GlassOrderEdit = {
   config?: string;
   notes?: string;
   removed?: boolean;
+  /** Build-up of this glass row only. */
+  build?: GlassBuild;
 };
 
 export type ManualGlassRow = {
@@ -196,6 +255,7 @@ export type ManualGlassRow = {
   glassTypeId: string;
   config: string;
   notes: string;
+  build?: GlassBuild;
 };
 
 export type ProjectRecord = {
@@ -211,9 +271,75 @@ export type ProjectRecord = {
   glassSupplier: string;
   hardwareSupplier: string;
   notes: string;
+  /** Profile order: paint / anodising colour, notes, bar-count corrections by makat key, extra bars. */
+  profileColor: string;
+  profileNotes: string;
+  profileEdits: Record<string, { bars?: number; removed?: boolean }>;
+  extraProfiles: ExtraProfileRow[];
+};
+
+/** A bar added by hand to the profile order (spare, a profile not in the templates). */
+export type ExtraProfileRow = { id: string; makat: string; name: string; series: string; supplier: string; bars: number; stockMm: number; weightGm: number };
+
+// ---------- Glass orders to the glass factory (הזמנת זכוכית) ----------
+
+export type GlassSupplierContact = {
+  id: string;
+  name: string;
+  contact: string;
+  phone: string;
+  email: string;
+  address: string;
+  notes: string;
+};
+
+export type GlassOrderStatus = "draft" | "sent" | "confirmed" | "supplied" | "cancelled";
+
+/** One glass unit line sent to the factory (sizes are finished glass sizes, mm). */
+export type GlassOrderLine = {
+  id: string;
+  reference: string;
+  location: string;
+  series: string;
+  openingLabel: string;
+  widthMm: number;
+  heightMm: number;
+  qty: number;
+  build: GlassBuild;
+  notes: string;
+  /** Agreed price per m² for this line; unset = price list / series build-up price. */
+  pricePerM2?: number;
+  /** Size came from a series rule or estimate and must be checked before production. */
+  needsReview?: boolean;
+};
+
+export type GlassOrder = {
+  id: string;
+  number: number;
+  /** Job (saved quotation) the order is for; unset = a stand-alone order. */
+  quoteId?: string;
+  customerName: string;
+  /** Delivery site / project address. */
+  site: string;
+  supplierId?: string;
+  supplierName: string;
+  status: GlassOrderStatus;
+  createdAt: number;
+  updatedAt: number;
+  /** Requested supply date (epoch ms). */
+  requiredBy?: number;
+  sentAt?: number;
+  /** Factory order / confirmation number. */
+  supplierRef: string;
+  delivery: "pickup" | "delivery";
+  notes: string;
+  lines: GlassOrderLine[];
 };
 
 export type ProductionState = {
   settings: CostingSettings;
   projects: Record<string, ProjectRecord>;
+  glassOrders: GlassOrder[];
+  glassSuppliers: GlassSupplierContact[];
+  nextGlassOrderNumber: number;
 };

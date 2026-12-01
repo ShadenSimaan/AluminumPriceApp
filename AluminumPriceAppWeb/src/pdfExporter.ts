@@ -529,7 +529,31 @@ export function getPdfFilename(
   return `${safeBase} ${datePart}.pdf`;
 }
 
-export async function exportQuotePdf(payload: PdfQuotePayload): Promise<PdfExportResult> {
+/** Builds the customer PDF in memory (same document as export / print) without saving or opening it. */
+export async function buildQuotePdfForSharing(
+  payload: PdfQuotePayload
+): Promise<{ success: true; bytes: Uint8Array; filename: string } | { success: false; error: string }> {
+  if (!payload.customerName.trim()) return { success: false, error: "אנא הזן/י שם לקוח לפני שליחה" };
+  if (!payload.items.length && !payload.freeFormAdditions?.length) {
+    return { success: false, error: "ההצעה ריקה. הוסף/י פריטים לפני שליחה." };
+  }
+  const filename = getPdfFilename(
+    payload.customerName,
+    payload.pdfDateMs,
+    normalizeDocumentType(payload.documentType),
+    payload.documentNumber,
+    pdfCompanyNames(payload.items)
+  );
+  try {
+    const { buildQuotePdfBytes } = await import("./buildPdfWithPdfLib");
+    return { success: true, bytes: await buildQuotePdfBytes(payload), filename };
+  } catch (e: any) {
+    return { success: false, error: `שגיאה ביצירת PDF: ${e?.message || String(e)}` };
+  }
+}
+
+/** `openAfterSave: false` saves the PDF in the usual place without opening it (used when sending on WhatsApp). */
+export async function exportQuotePdf(payload: PdfQuotePayload, options: { openAfterSave?: boolean } = {}): Promise<PdfExportResult> {
   const { customerName, customerPhone, customerEmail, notes } = payload;
 
   if (!customerName.trim()) {
@@ -596,6 +620,7 @@ export async function exportQuotePdf(payload: PdfQuotePayload): Promise<PdfExpor
     pdfSaveFolder: payload.pdfSaveFolder,
     documentType,
     replaceExisting,
+    openAfterSave: options.openAfterSave,
   });
 }
 
@@ -605,9 +630,10 @@ export async function exportQuotePdf(payload: PdfQuotePayload): Promise<PdfExpor
  */
 export async function savePdfBytes(
   pdfArrayBuffer: ArrayBuffer,
-  opts: { filename: string; year: number; pdfSaveFolder?: string; documentType?: PdfDocumentKind; replaceExisting?: boolean }
+  opts: { filename: string; year: number; pdfSaveFolder?: string; documentType?: PdfDocumentKind; replaceExisting?: boolean; openAfterSave?: boolean }
 ): Promise<PdfExportResult> {
   const { filename, documentType } = opts;
+  const openAfterSave = opts.openAfterSave !== false;
   const yyyy = opts.year;
   const payload = { pdfSaveFolder: opts.pdfSaveFolder };
 
@@ -820,12 +846,12 @@ Scope הוענק: ${scopeGranted ? "כן" : "לא"}
       }
       
       // Open the file that was just written — the same PDF הדפסה shows — and select it in the folder.
-      try {
+      if (openAfterSave) try {
         await openerModule.openPath(finalSavePath);
       } catch (openErr: any) {
         console.warn("Could not open exported PDF:", openErr?.message || openErr);
       }
-      try {
+      if (openAfterSave) try {
         await revealPdfFile(finalSavePath);
         console.log("✓ Revealed PDF in file manager");
       } catch (revealErr: any) {
@@ -849,7 +875,7 @@ Scope הוענק: ${scopeGranted ? "כן" : "לא"}
     console.log("Browser environment, using standard download...");
     const blob = new Blob([pdfArrayBuffer], { type: "application/pdf" });
     const url = URL.createObjectURL(blob);
-    window.open(url, "_blank");
+    if (openAfterSave) window.open(url, "_blank");
     const a = document.createElement("a");
     a.href = url;
     a.download = filename;

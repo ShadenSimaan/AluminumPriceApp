@@ -118,9 +118,14 @@ describe("evidence normalisation", () => {
     expect(r.value).toBeCloseTo(2000, 6);
   });
 
-  it("excludes unknown VAT and unknown installation scope from the average but keeps them visible", () => {
-    expect(evaluateEvidence(ev({ vat: "unknown" }), spec7300, VAT)).toMatchObject({ included: false, reason: expect.stringMatching(/מע״מ/) });
-    expect(evaluateEvidence(ev({ scope: "unknown" }), spec7300, VAT)).toMatchObject({ included: false, reason: expect.stringMatching(/התקנה/) });
+  it("keeps prices with unstated VAT or installation, as labelled assumptions (VAT assumed included)", () => {
+    const vat = evaluateEvidence(ev({ vat: "unknown", amount: 2360 }), spec7300, 0.18);
+    expect(vat.included).toBe(true);
+    expect(vat.value).toBeCloseTo(2000, 6);
+    expect(vat.notes.join(" ")).toMatch(/הנחה: המחיר כולל מע״מ/);
+    const scope = evaluateEvidence(ev({ scope: "unknown" }), spec7300, VAT);
+    expect(scope.included).toBe(true);
+    expect(scope.notes.join(" ")).toMatch(/התקנה/);
     expect(evaluateEvidence(ev({ scope: "supply_only" }), spec7300, VAT)).toMatchObject({ included: false, reason: expect.stringMatching(/אספקה בלבד/) });
   });
 

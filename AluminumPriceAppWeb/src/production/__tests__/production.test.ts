@@ -112,14 +112,19 @@ describe("project costing", () => {
     expect(l1.template?.id).toBe("t45");
     // Glass: L/2-91 × H-172 → 789 × 1558, two panes.
     expect(l1.glass[0]).toMatchObject({ widthMm: 789, heightMm: 1558, qty: 2, config: "6-8-6" });
-    expect(l1.glassCost).toBeCloseTo(0.789 * 1.558 * 2 * 140, 1);
+    // Priced as its build-up from the glass price list: 6 + 6 mm panes + insulated assembly = ₪180/m².
+    expect(l1.glass[0].pricePerM2).toBe(180);
+    expect(l1.glassCost).toBeCloseTo(0.789 * 1.558 * 2 * 180, 1);
     // The "+" formula in Alumin-Packer is reported, not guessed.
     expect(l1.issues.some((i) => i.level === "warn" && i.text.includes("5965") && i.text.includes("לא נכלל"))).toBe(true);
     expect(result.groups.find((g) => g.makat === "5975")?.plan.bars.length).toBe(1);
     expect(result.costs.aluminum).toBeGreaterThan(0);
     expect(result.revenue).toBeCloseTo(1800 * 1.76 * 1.73, 0);
     expect(result.profit).toBeCloseTo(result.revenue - result.costs.total, 6);
-    expect(result.costs.hardware).toBe(0);
+    // Unpriced hardware is estimated (never ₪0) and listed with what is uncertain.
+    expect(result.costs.hardware).toBeGreaterThan(0);
+    expect(result.costs.estimatedBy.hardware).toBeCloseTo(result.costs.hardware, 6);
+    expect(result.estimates.some((e) => e.category === "hardware" && e.what.includes("פרזול"))).toBe(true);
     expect(result.missing.some((m) => m.includes("פרזול"))).toBe(true);
   });
 });

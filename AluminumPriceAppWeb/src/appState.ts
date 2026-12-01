@@ -7,7 +7,9 @@ import { DEFAULT_MANUFACTURERS, normalizeManufacturers } from "./quote/manufactu
 import { normalizeDiscountMode } from "./quote/pricing";
 import { defaultSeriesAppendix, normalizeSeriesAppendix } from "./quote/series/settings";
 import { DEFAULT_MARKET_SETTINGS, type MarketCacheEntry, type MarketLineSnapshot, type MarketSettings } from "./market/types";
-import { defaultProductionState, normalizeProductionState } from "./production/catalog";
+import { defaultProductionState, linkCatalog, normalizeProductionState } from "./production/catalog";
+import { DEFAULT_SHUTTER_MOTORS, normalizeShutterMotors } from "./quote/shutterMotors";
+import { PROFILE_LINK_VERSION, organizeProfiles, relinkProfiles } from "./quote/profileSpec";
 
 export function uuid() {
   if ((crypto as any)?.randomUUID) return crypto.randomUUID();
@@ -86,6 +88,7 @@ export const DEFAULT_STATE: AppState = {
   marketCache: {},
   profileMarket: {},
   production: defaultProductionState(),
+  shutterMotors: structuredClone(DEFAULT_SHUTTER_MOTORS),
 };
 
 function normalizeMarketSettings(raw: unknown): MarketSettings {
@@ -94,8 +97,10 @@ function normalizeMarketSettings(raw: unknown): MarketSettings {
   const accessToken = typeof r.accessToken === "string" ? r.accessToken : "";
   const apiKey = typeof r.apiKey === "string" ? r.apiKey : "";
   // Files saved before the direct connection existed keep using their configured server.
-  const mode = r.mode === "proxy" || r.mode === "direct" ? r.mode : endpointUrl && accessToken && !apiKey ? "proxy" : "direct";
-  return { mode, apiKey, endpointUrl, accessToken };
+  const geminiApiKey = typeof r.geminiApiKey === "string" ? r.geminiApiKey : "";
+  const mode =
+    r.mode === "proxy" || r.mode === "direct" || r.mode === "gemini" ? r.mode : endpointUrl && accessToken && !apiKey ? "proxy" : "direct";
+  return { mode, apiKey, endpointUrl, accessToken, geminiApiKey };
 }
 
 function normalizeMarketCache(raw: unknown): Record<string, MarketCacheEntry> {
@@ -140,8 +145,17 @@ export function normalizeState(obj: unknown): AppState {
       title: q?.title || documentTypeLabel(documentType),
     };
   });
-  const profiles =
+  const production = normalizeProductionState((o as any).production);
+  const rawProfiles: Profile[] =
     Array.isArray(o.profiles) && o.profiles.length > 0 ? o.profiles : defaultProfiles;
+  // First load after the update: read every free-text profile into fields and give it a consistent name
+  // (the original text is kept in originalName). Later, new profiles only get fields; names stay as typed.
+  const firstOrganize = typeof (o as any).profilesOrganizedAt !== "number";
+  const organized = organizeProfiles(rawProfiles, linkCatalog(production.settings), { rename: firstOrganize });
+  // Linking rules improved: re-link the templates of profiles the user has not confirmed, once.
+  const profileLinkVersion = PROFILE_LINK_VERSION;
+  const profiles = (Number((o as any).profileLinkVersion) || 0) < PROFILE_LINK_VERSION ? relinkProfiles(organized, linkCatalog(production.settings)) : organized;
+  const profilesOrganizedAt = firstOrganize ? Date.now() : (o as any).profilesOrganizedAt;
   const addons =
     Array.isArray(o.addons) && o.addons.length > 0
       ? o.addons
@@ -188,7 +202,7 @@ export function normalizeState(obj: unknown): AppState {
   };
   const uiRaw: any = o.ui ?? {};
   // Legacy "supplier_import" tab is gone — quotation prices are imported on בקשה לספק.
-  const tab: AppState["ui"]["tab"] = ["dashboard", "quotes", "catalog", "settings", "production", "costCatalog"].includes(uiRaw.tab) ? uiRaw.tab :
+  const tab: AppState["ui"]["tab"] = ["dashboard", "quotes", "catalog", "settings", "production", "costCatalog", "glassOrders"].includes(uiRaw.tab) ? uiRaw.tab :
     uiRaw.tab === "customers" ? "customers" : uiRaw.tab === "rfq" || uiRaw.tab === "supplier_import" ? "rfq" : "quote";
   const ui = {
     tab,
@@ -196,6 +210,8 @@ export function normalizeState(obj: unknown): AppState {
     profilesSettingsOpen: Boolean(uiRaw.profilesSettingsOpen ?? false),
     productionQuoteId:
       typeof uiRaw.productionQuoteId === "string" && quotes.some((q) => q.id === uiRaw.productionQuoteId) ? uiRaw.productionQuoteId : undefined,
+    glassOrderId:
+      typeof uiRaw.glassOrderId === "string" && production.glassOrders.some((g) => g.id === uiRaw.glassOrderId) ? uiRaw.glassOrderId : undefined,
   };
   const pdfSaveFolder = typeof o.pdfSaveFolder === "string" ? o.pdfSaveFolder : undefined;
   const dimensionUnit = o.dimensionUnit === "mm" ? "mm" : "cm";
@@ -229,6 +245,9 @@ export function normalizeState(obj: unknown): AppState {
     marketSettings: normalizeMarketSettings((o as any).marketSettings),
     marketCache: normalizeMarketCache((o as any).marketCache),
     profileMarket: normalizeProfileMarket((o as any).profileMarket),
-    production: normalizeProductionState((o as any).production),
+    production,
+    shutterMotors: normalizeShutterMotors((o as any).shutterMotors),
+    profileLinkVersion,
+    profilesOrganizedAt,
   };
 }

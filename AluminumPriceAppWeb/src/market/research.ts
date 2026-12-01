@@ -2,7 +2,7 @@
 // Shared by the desktop app (direct connection) and market-proxy/ (server connection).
 // The model finds and structures evidence; this file verifies every cited page and amount in code.
 // No SDK: plain fetch against the Messages API, so the same code runs in the app's webview and on a server.
-import { MARKET_CONTRACT_VERSION, parseEvidence, type MarketEvidence, type MarketResearchResponse, type MarketSpec } from "./contract.ts";
+import { MARKET_CONTRACT_VERSION, parseEstimate, parseEvidence, type MarketEvidence, type MarketResearchResponse, type MarketSpec } from "./contract.ts";
 import { checkAmountOnPage, normalizeUrl } from "./verify.ts";
 
 export const DEFAULT_MODEL = "claude-opus-5-5";
@@ -35,9 +35,14 @@ export class ProviderError extends Error {
   }
 }
 
-const SYSTEM = `You research current Israeli market prices for aluminium windows, doors and shutters, for an aluminium workshop that wants to see how its own selling price compares. You never see the workshop's price and must not guess it.
+/** Research rules shared by every provider (Claude, Gemini). */
+export const RESEARCH_RULES = `You research current Israeli market prices for aluminium windows, doors and shutters, for an aluminium workshop that wants to see how its own selling price compares. You never see the workshop's price and must not guess it.
 
-Search in Hebrew first and prefer Israeli sources (.co.il, Israeli fabricators, installers and manufacturers). Write queries that pin the market to Israel, for example "מחיר למ״ר חלון 7300 קליל", "מחירון חלונות אלומיניום למטר", or add "ישראל" / site:co.il. Ignore prices from outside Israel or not in ₪. Cover the original system companies (the leading Israeli aluminium system manufacturers such as קליל, אלומיל/ALUMIL, אקסטל, and the manufacturer named in the specification) and several leading fabricators / installers that publish prices. Use manufacturer pages to identify the system and its options. Use named fabricators or installers to establish actual installed prices. Open (web_fetch) every page you cite, and copy the price exactly as printed.
+Search in Hebrew first and prefer Israeli sources (.co.il, Israeli fabricators, installers and manufacturers). Write queries that pin the market to Israel, for example "מחיר למ״ר חלון 7300 קליל", "מחירון חלונות אלומיניום למטר", or add "ישראל" / site:co.il. Ignore prices from outside Israel or not in ₪. Cover the original system companies (the leading Israeli aluminium system manufacturers such as קליל, אלומיל/ALUMIL, אקסטל, and the manufacturer named in the specification) and several leading fabricators / installers that publish prices. Use manufacturer pages to identify the system and its options. Use named fabricators or installers to establish actual installed prices. Open every page you cite (web_fetch when available), and copy the price exactly as printed.
+
+Understand the product before you search. The request explains what the profile is (series family, opening type, and what each word of the profile name means — for example "כנף ורשת" in a hinged series is a casement sash with an insect screen, "זכוכית ורשת" in a sliding series is a sliding window with glass and screen, "תריס אור" is a light roller shutter). Search for that product, not just for the number.
+
+Prices must be current. Today's date and year are given in the request; your own memory of prices may be out of date, so rely on what you find now. Prefer pages published or updated in the current year, and record publishedDate (or the year printed on the page, e.g. "מחירון 2026"). If no price from the current year exists, use the most recent year you can find and say which year in warnings. Ignore prices more than three years old unless nothing newer exists.
 
 Rules for the evidence you submit:
 - Only cite pages that appeared in your search or fetch results in this conversation. Never cite a page from memory, never invent a seller, URL or amount, and never report a price you did not read on the page.
@@ -49,6 +54,10 @@ Rules for the evidence you submit:
 - Put the series printed on the page in seriesOnPage. If the entered model code looks like a typo for another real model (for example M9960 vs M9660), keep the entered code, add the alternative to suggestedSeries, and mark evidence for the other model as proxy.
 - A 7300 sliding window with glass and screen is a different assembly from 7300 with glass, screen and electric תריס אור. החלפת שדה תריס אור is a curtain replacement, not a complete shutter. תריס רפפה 1200 is a separate louver system. A shutter box (ארגז) is priced per linear metre; a cylinder (צילינדר) per piece.
 - Prefer 3–8 independent sellers. Fewer real sources are better than padded ones. If nothing usable exists, submit an empty evidence list and explain in warnings.
+
+Always also submit estimate: your best estimate of today's typical price for this exact product in the unit the workshop compares in (low, high, typical, vat, scope, year, confidence, and a one-sentence basis). Base it on the evidence you found; if you found little, base it on comparable systems and the latest prices you know, and set confidence to "low". Never leave the estimate out — the workshop needs an answer even when no page could be verified. Also set dataYear to the year the prices you found mostly reflect.`;
+
+const SYSTEM = `${RESEARCH_RULES}
 
 When you are done, call submit_market_evidence exactly once with everything you found.`;
 
@@ -98,16 +107,36 @@ const SUBMIT_TOOL = {
       assumptions: { type: "array", items: { type: "string" } },
       warnings: { type: "array", items: { type: "string" } },
       suggestedSeries: { type: "array", items: { type: "string" } },
+      dataYear: { type: "number" },
+      estimate: {
+        type: "object",
+        properties: {
+          low: { type: "number" },
+          high: { type: "number" },
+          typical: { type: "number" },
+          unit: { type: "string", enum: ["m2", "linear_m", "opening", "unit"] },
+          vat: { type: "string", enum: ["incl", "excl"] },
+          scope: { type: "string", enum: ["installed", "supply_only", "unknown"] },
+          year: { type: "number" },
+          confidence: { type: "string", enum: ["low", "medium", "high"] },
+          basis: { type: "string" },
+        },
+        required: ["low", "high", "typical", "unit", "vat", "year", "confidence", "basis"],
+      },
     },
-    required: ["evidence", "assumptions", "warnings"],
+    required: ["evidence", "assumptions", "warnings", "estimate"],
   },
 };
 
 export function describeSpec(spec: MarketSpec, today: string): string {
+  const year = Number(today.slice(0, 4));
+  const { meaning, ...fields } = spec;
   const lines = [
-    `Today is ${today}. Find current Israeli prices for this item (product specification only):`,
+    `Today is ${today}; the current year is ${year}. Find current (${year}) Israeli prices for this item. If ${year} prices are not published, use the latest year available (${year - 1}, then ${year - 2}) and say which year.`,
+    ...(meaning ? [`What this product is: ${meaning}`] : []),
+    "Product specification:",
     "```json",
-    JSON.stringify(spec, null, 2),
+    JSON.stringify(fields, null, 2),
     "```",
     "Field notes: unit is the unit the workshop compares in. screen.areaM2 is the screened area of one piece. shutter.box = included means the shutter box is part of this item. scope = installed means supply and installation.",
   ];
@@ -193,8 +222,36 @@ export async function runResearch(spec: MarketSpec, deps: ResearchDeps): Promise
     messages.push({ role: "user", content: "Call submit_market_evidence now with the evidence you verified (an empty list is fine)." });
   }
   if (!submitted) throw new ProviderError("provider returned no structured evidence");
+  return finishResearch(submitted, {
+    spec,
+    now,
+    provider: "anthropic",
+    model: servedModel,
+    searches: collected.searches,
+    lookup: (url) => collected.seen.get(normalizeUrl(url)),
+    fetchedText: (url) => collected.fetched.get(normalizeUrl(url)),
+    fetchPage: deps.fetchPage,
+  });
+}
 
-  const retrievedAt = now().toISOString();
+export type FinishContext = {
+  spec: MarketSpec;
+  now: () => Date;
+  provider: string;
+  model?: string;
+  searches: number;
+  /** The page as the provider's search returned it; undefined = the model cited a page it never retrieved. */
+  lookup: (url: string) => { url: string; title?: string } | undefined;
+  /** Page text the provider already fetched in this session. */
+  fetchedText?: (url: string) => { text: string; retrievedAt?: string | null } | undefined;
+  /** Reads a cited page so its amount can be checked in code. */
+  fetchPage?: (url: string) => Promise<string | undefined>;
+};
+
+/** Verifies every cited page and amount in code and builds the response. Shared by all providers. */
+export async function finishResearch(submitted: Record<string, unknown>, ctx: FinishContext): Promise<MarketResearchResponse> {
+  const retrievedAt = ctx.now().toISOString();
+  const year = ctx.now().getFullYear();
   const evidence: MarketEvidence[] = [];
   const dropped: { url: string; reason: string }[] = [];
   const rawList = Array.isArray(submitted.evidence) ? submitted.evidence : [];
@@ -205,17 +262,22 @@ export async function runResearch(spec: MarketSpec, deps: ResearchDeps): Promise
       dropped.push({ url: String((raw as { url?: unknown })?.url ?? ""), reason: "missing amount or URL" });
       continue;
     }
-    const key = normalizeUrl(parsed.url);
-    const seen = collected.seen.get(key);
-    if (!seen) {
-      // Never pass on a source the model did not actually retrieve in this session.
+    const seen = ctx.lookup(parsed.url);
+    let text = ctx.fetchedText?.(parsed.url)?.text;
+    const fetchedAt = ctx.fetchedText?.(parsed.url)?.retrievedAt;
+    if (text === undefined && ctx.fetchPage) {
+      try {
+        text = await ctx.fetchPage(parsed.url);
+      } catch {
+        text = undefined;
+      }
+    }
+    if (!seen && text === undefined) {
+      // Never pass on a source the model did not actually retrieve and the app could not open.
       dropped.push({ url: parsed.url, reason: "url_not_in_results" });
       continue;
     }
-    if (!parsed.pageTitle && seen.title) parsed.pageTitle = seen.title;
-    let text = collected.fetched.get(key)?.text;
-    const fetchedAt = collected.fetched.get(key)?.retrievedAt;
-    if (text === undefined && deps.fetchPage) text = await deps.fetchPage(parsed.url);
+    if (!parsed.pageTitle && seen?.title) parsed.pageTitle = seen.title;
     if (text === undefined) {
       parsed.verification = "page_not_fetched";
     } else {
@@ -228,18 +290,21 @@ export async function runResearch(spec: MarketSpec, deps: ResearchDeps): Promise
   }
 
   const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").map((s) => s.slice(0, 300)).slice(0, 20) : []);
+  const dataYear = typeof submitted.dataYear === "number" && submitted.dataYear > 2000 && submitted.dataYear <= year + 1 ? Math.round(submitted.dataYear) : undefined;
   return {
     contractVersion: MARKET_CONTRACT_VERSION,
     source: "live",
-    provider: "anthropic",
-    model: servedModel,
+    provider: ctx.provider,
+    model: ctx.model,
     retrievedAt,
     evidence,
     assumptions: strings(submitted.assumptions),
     warnings: strings(submitted.warnings),
     suggestedSeries: strings(submitted.suggestedSeries),
-    searches: collected.searches,
+    searches: ctx.searches,
     dropped,
+    estimate: parseEstimate(submitted.estimate, ctx.spec.unit, year),
+    dataYear,
   };
 }
 

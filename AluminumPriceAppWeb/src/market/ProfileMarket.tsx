@@ -139,10 +139,10 @@ export function ProfileMarketCell({
           <span className="text-xs text-slate-400">{stats.error ? <span className="text-rose-700">{stats.error}</span> : "לא נבדק"}</span>
         ) : (
           <button type="button" className="text-right hover:underline" onClick={onToggle} aria-expanded={expanded} title="הצגת המקורות והחישוב">
-            {stats.status === "ok" && stats.average !== undefined ? (
+            {(stats.status === "ok" || stats.status === "estimate") && stats.average !== undefined ? (
               <>
                 <span className="font-semibold text-slate-800">{money(stats.average)}</span>
-                <span className="text-[11px] text-slate-500"> ממוצע</span>
+                <span className="text-[11px] text-slate-500">{stats.status === "estimate" ? " הערכת AI" : " ממוצע"}</span>
                 {stats.diffFraction !== undefined && <div className={`text-[11px] ${diffTone(stats.diffFraction)}`}>אנחנו {diffText(stats.diffFraction)}</div>}
               </>
             ) : (
@@ -150,6 +150,7 @@ export function ProfileMarketCell({
             )}
             <div className="text-[11px] text-slate-500">
               {dateHe(stats.checkedAt)}
+              {yearOf(stats) && <span> · מחירי {yearOf(stats)}</span>}
               {stats.stale && <span className="text-amber-700"> · לא עדכני</span>}
               {stats.error && <span className="text-rose-700"> · הבדיקה האחרונה נכשלה</span>}
               {" "}
@@ -171,6 +172,13 @@ export function ProfileMarketCell({
     </div>
   );
 }
+
+/** Year the shown price reflects: the estimate's year when it is the answer, else the year of the sources. */
+function yearOf(stats: ProfileMarketStats): number | undefined {
+  return stats.status === "estimate" ? stats.estimate?.year : stats.dataYear;
+}
+
+const CONFIDENCE_LABEL = { low: "נמוכה", medium: "בינונית", high: "גבוהה" } as const;
 
 /** Expanded row: how the average was computed, from which sources, and what was left out and why. */
 export function ProfileMarketDetails({ profile, stats, snapshot }: { profile: Profile; stats: ProfileMarketStats; snapshot: MarketLineSnapshot }) {
@@ -204,8 +212,27 @@ export function ProfileMarketDetails({ profile, stats, snapshot }: { profile: Pr
             {stats.diffFraction !== undefined && <span className={`mr-1 ${diffTone(stats.diffFraction)}`}>({diffText(stats.diffFraction)})</span>}
           </div>
         </div>
+      ) : stats.status === "estimate" && stats.estimate ? (
+        <div className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1.5 text-amber-900">
+          <div>
+            <span className="font-semibold">הערכת AI למחיר שוק למ״ר ({stats.estimate.year}, לפני מע״מ): </span>
+            {money(stats.estimate.typical)} <span className="text-xs">(טווח {money(stats.estimate.low)} – {money(stats.estimate.high)})</span>
+            {stats.diffFraction !== undefined && <span className={`mr-1 ${diffTone(stats.diffFraction)}`}>· המחיר שלנו {money(profile.unitPrice)} ({diffText(stats.diffFraction)})</span>}
+          </div>
+          <div className="text-xs">
+            לא נמצאו מספיק מחירים מאומתים בעמודים עצמם, ולכן מוצגת הערכה (רמת ביטחון: {CONFIDENCE_LABEL[stats.estimate.confidence]}). {stats.estimate.basis}
+          </div>
+        </div>
       ) : (
         <div className="text-amber-800">לא נמצאו מספיק מחירים מאומתים למ״ר כדי לחשב ממוצע. אפשר לעיין במקורות שנמצאו למטה.</div>
+      )}
+      {stats.status === "ok" && stats.estimate && (
+        <div className="text-xs text-slate-600">
+          להשוואה — הערכת AI ל-{stats.estimate.year}: {money(stats.estimate.typical)} למ״ר ({money(stats.estimate.low)} – {money(stats.estimate.high)}).
+        </div>
+      )}
+      {stats.dataYear && stats.dataYear < new Date().getFullYear() && (
+        <div className="text-xs text-amber-800">לא נמצאו מחירים שפורסמו השנה — המחירים מבוססים על {stats.dataYear}.</div>
       )}
       {stats.basis === "proxy" && (
         <div className="text-xs text-amber-800">לא נמצא מחיר לסדרה הזו בדיוק — הממוצע מבוסס על מערכות דומות (קירוב).</div>
@@ -232,7 +259,7 @@ export function ProfileMarketDetails({ profile, stats, snapshot }: { profile: Pr
         </ul>
       )}
       <div className="text-[11px] text-slate-500">
-        מחירים עם מע״מ נוטרלו ממע״מ. נכללים רק מחירים שנמצאו בפועל בעמוד המקור, ביחידה למ״ר (או מחיר לחלון שהמקור ציין את מידותיו). כל מוכר נספר פעם אחת.
+        מחירים עם מע״מ נוטרלו ממע״מ (כשהעמוד לא מציין — מניחים שהמחיר כולל מע״מ). נכללים רק מחירים שנמצאו בפועל בעמוד המקור, ביחידה למ״ר (או מחיר לחלון שהמקור ציין את מידותיו). כל מוכר נספר פעם אחת.
         המחירון שלנו לא משתנה אוטומטית.
       </div>
       {snapshot.retrievedAt && (
@@ -258,7 +285,10 @@ export function ProfileMarketToolbar({
   onCheckAll: () => void;
   onClearBanner: () => void;
 }) {
-  const checked = state.profiles.filter((p) => profileMarketStats(p, state.manufacturers, state.profileMarket[p.id]).status === "ok").length;
+  const checked = state.profiles.filter((p) => {
+    const st = profileMarketStats(p, state.manufacturers, state.profileMarket[p.id]).status;
+    return st === "ok" || st === "estimate";
+  }).length;
   return (
     <div className="border rounded-lg p-3 sm:p-4 bg-sky-50/60 border-sky-200 space-y-2">
       <div className="flex flex-wrap items-start justify-between gap-2">
