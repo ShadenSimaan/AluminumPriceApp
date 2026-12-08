@@ -58,7 +58,7 @@ export function essentialProductSpecRows(item: RfqItem): SpecRow[] {
     const name = a.kind === "custom" ? a.customName.trim() || d.accKind.custom : d.accKind[a.kind];
     const bits = [
       name,
-      a.mode !== "include" ? d.accMode[a.mode] : "",
+      a.mode !== "included" ? d.accMode[a.mode] : "",
       a.quantity != null ? `×${a.quantity}` : "",
       a.model.trim(),
       a.finish.trim(),

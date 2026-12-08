@@ -7,7 +7,7 @@ export type MatchableItem = {
   customerDescription?: string;
   details?: string;
   manufacturer?: { id: string; name: string };
-  configuration?: { customDescription?: string; notes?: string; glass?: string; hardware?: string };
+  configuration?: { customDescription?: string; notes?: string; glass?: string; hardware?: string; openingType?: string };
   addons?: { name: string; checked: boolean }[];
   seriesRefs?: string[];
 };
@@ -293,6 +293,17 @@ export function matchItemSeries(item: MatchableItem): ItemSeriesMatch {
   return pending ?? { ...base, status: "none", seriesKeys: [] };
 }
 
+const EKLIEN_BY_OPENING: Record<string, string> = {
+  sliding_window: "eklien/SW",
+  casement_window: "eklien/CS",
+  tilt_turn_window: "eklien/TT",
+  top_hung_window: "eklien/AW",
+  fixed_window: "eklien/FX",
+  sliding_door: "eklien/SD",
+  hinged_door_single: "eklien/ED",
+  hinged_door_double: "eklien/ED",
+};
+
 /**
  * EKLIEN publishes no series numbers, so its lines are matched by product wording (casement, sliding, door…),
  * read from the profile first and then from the descriptions. Undefined when the line is not EKLIEN.
@@ -311,6 +322,9 @@ function matchEklien(item: MatchableItem, structured: Brand | undefined): Pick<I
     const hit = EKLIEN_RECORDS.find((r) => r.keywords?.test(text));
     if (hit) return { status: "matched", seriesKeys: [hit.key], candidates: [] };
   }
+  // No product word in the text: the drawn item's opening type says what it is (EKLIEN · SWR110-3 + sliding window).
+  const byOpening = EKLIEN_BY_OPENING[item.configuration?.openingType ?? ""];
+  if (byOpening) return { status: "matched", seriesKeys: [byOpening], candidates: [] };
   return {
     status: "ambiguous",
     seriesKeys: [],

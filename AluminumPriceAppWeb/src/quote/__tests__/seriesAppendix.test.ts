@@ -124,6 +124,9 @@ describe("series matching", () => {
     expect(matchItemSeries({ profileName: "EKLIEN", customerDescription: "חלון ציר למטבח" }).seriesKeys).toEqual(["eklien/CS"]);
     expect(matchItemSeries({ profileName: "EKLIEN קיר מסך" }).seriesKeys).toEqual(["eklien/CW"]);
     expect(matchItemSeries({ profileName: "KLIL 4400 EKLIEN" }).status).toBe("conflict");
+    // Supplier model codes with no product word: the drawn opening type decides.
+    expect(matchItemSeries({ profileName: "EKLIEN · SWR110-3", configuration: { openingType: "sliding_window" } }).seriesKeys).toEqual(["eklien/SW"]);
+    expect(matchItemSeries({ profileName: "EKLIEN · AWR75", configuration: { openingType: "hinged_door_double" } }).seriesKeys).toEqual(["eklien/ED"]);
     // KLIL lines are untouched by EKLIEN wording rules.
     expect(matchItemSeries({ profileName: "4400 דלת", manufacturer: KLIL }).seriesKeys).toEqual(["klil/4400"]);
   });
