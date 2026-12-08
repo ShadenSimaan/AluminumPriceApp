@@ -515,6 +515,35 @@ const EKLIEN_SEEDS: EklienSeed[] = [
   },
 ];
 
+/** Gallery pictures saved under public/series/eklien/<code>/ (from each product page on ekleindoor.com, 2026-12-08). */
+const EKLIEN_PHOTOS: Record<string, { photo: string; closeup?: string }> = {
+  CS: { photo: "https://ekleindoor.com/wp-content/uploads/2025/08/%E9%93%9D%E5%90%88%E9%87%91%E5%B9%B3%E5%BC%80%E7%AA%971.jpg", closeup: "https://ekleindoor.com/wp-content/uploads/2025/08/%E9%93%9D%E5%90%88%E9%87%91%E5%B9%B3%E5%BC%80%E7%AA%972.jpg" },
+  SW: { photo: "https://ekleindoor.com/wp-content/uploads/2025/08/%E9%93%9D%E5%90%88%E9%87%91%E6%BB%91%E5%8A%A8%E7%AA%971.jpg", closeup: "https://ekleindoor.com/wp-content/uploads/2025/08/%E9%93%9D%E5%90%88%E9%87%91%E6%BB%91%E5%8A%A8%E7%AA%972.jpg" },
+  TT: { photo: "https://ekleindoor.com/wp-content/uploads/2025/08/%E9%93%9D%E5%90%88%E9%87%91%E5%86%85%E5%80%92%E7%AA%971.jpg", closeup: "https://ekleindoor.com/wp-content/uploads/2025/08/%E9%93%9D%E5%90%88%E9%87%91%E5%86%85%E5%80%92%E7%AA%972.png" },
+  AW: { photo: "https://ekleindoor.com/wp-content/uploads/2025/08/%E9%93%9D%E5%90%88%E9%87%91%E4%B8%8A%E6%82%AC%E7%AA%971.png", closeup: "https://ekleindoor.com/wp-content/uploads/2025/08/%E9%93%9D%E5%90%88%E9%87%91%E4%B8%8A%E6%82%AC%E7%AA%972.jpg" },
+  FX: { photo: "https://ekleindoor.com/wp-content/uploads/2025/08/%E9%93%9D%E5%90%88%E9%87%91%E5%9B%BA%E5%AE%9A%E7%AA%972.jpg" },
+  LW: { photo: "https://ekleindoor.com/wp-content/uploads/2025/08/%E6%8F%90%E5%8D%87%E7%AA%971.jpg", closeup: "https://ekleindoor.com/wp-content/uploads/2025/08/%E6%8F%90%E5%8D%87%E7%AA%972%E6%94%B9.jpg" },
+  FW: { photo: "https://ekleindoor.com/wp-content/uploads/2025/08/%E4%B8%8A%E6%8A%98%E7%AA%971.jpg", closeup: "https://ekleindoor.com/wp-content/uploads/2025/08/%E4%B8%8A%E6%8A%98%E7%AA%972-2.jpg" },
+  LV: { photo: "https://ekleindoor.com/wp-content/uploads/2025/08/%E7%99%BE%E5%8F%B6%E7%AA%971.png", closeup: "https://ekleindoor.com/wp-content/uploads/2025/08/%E7%99%BE%E5%8F%B6%E7%AA%974.jpg" },
+  FD: { photo: "https://ekleindoor.com/wp-content/uploads/2025/08/%E6%8A%98%E5%8F%A0%E9%97%A81.jpg", closeup: "https://ekleindoor.com/wp-content/uploads/2025/08/%E6%8A%98%E5%8F%A0%E9%97%A82-1.png" },
+  SD: { photo: "https://ekleindoor.com/wp-content/uploads/2025/09/image13.webp", closeup: "https://ekleindoor.com/wp-content/uploads/2025/09/image14.webp" },
+  ED: { photo: "https://ekleindoor.com/wp-content/uploads/2025/09/%E5%9B%BE%E7%89%872-3.webp" },
+  CW: { photo: "https://ekleindoor.com/wp-content/uploads/2026/10/%E5%BE%AE%E4%BF%A1%E5%9B%BE%E7%89%87_20261010104329_13_51.webp", closeup: "https://ekleindoor.com/wp-content/uploads/2026/10/%E5%BE%AE%E4%BF%A1%E5%9B%BE%E7%89%87_20261010104330_14_51.webp" },
+};
+
+function eklienAssets(seed: EklienSeed): SeriesAsset[] {
+  const src = EKLIEN_PHOTOS[seed.code];
+  if (!src) return [];
+  const credit = `תמונה: ${BRANDS.eklien.credit}, מתוך גלריית המוצר באתר היצרן`;
+  const out: SeriesAsset[] = [
+    { kind: "photo", path: `/series/eklien/${seed.code}/photo.jpg`, caption: `${seed.nameHe} EKLIEN — תמונת מוצר מגלריית היצרן`, exactModel: true, sourceUrl: src.photo, credit },
+  ];
+  if (src.closeup) {
+    out.push({ kind: "closeup", path: `/series/eklien/${seed.code}/closeup.jpg`, caption: `${seed.nameHe} EKLIEN — מבט נוסף`, exactModel: true, sourceUrl: src.closeup, credit });
+  }
+  return out;
+}
+
 function eklienRecord(seed: EklienSeed): SeriesRecord {
   const page = `${EKLIEN_SITE}product/${seed.slug}/`;
   return {
@@ -532,7 +561,7 @@ function eklienRecord(seed: EklienSeed): SeriesRecord {
       { label: `דף המוצר הרשמי — ${seed.nameEn}`, url: page },
       { label: "אתר היצרן", url: EKLIEN_SITE },
     ],
-    assets: [],
+    assets: eklienAssets(seed),
     language: "he",
     verifiedDate: EKLIEN_VERIFIED,
     keywords: seed.keywords,

@@ -267,6 +267,11 @@ describe("EKLIEN appendix", () => {
     expect(plan.charts[0].available).toBe(true);
     expect(plan.charts[0].quoted).toEqual(["RAL 7016"]);
     expect(seriesLabel(findSeries("eklien/ED")!)).toBe("EKLIEN דלת כניסה / ציר");
+    for (const r of SERIES_CATALOG.filter((x) => x.brand === "eklien")) {
+      const photo = r.assets.find((a) => a.kind === "photo");
+      expect(photo, r.key).toBeDefined();
+      for (const a of r.assets) expect(readFileSync(`public${a.path}`).byteLength, a.path).toBeGreaterThan(1000);
+    }
     expect(PALETTES.eklien.groups.every((g) => g.swatches.every((s) => /^#[0-9A-F]{6}$/i.test(s.hex ?? "")))).toBe(true);
   });
 
