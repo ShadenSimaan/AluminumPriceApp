@@ -1,6 +1,7 @@
-import { ALUMIL_ID, KLIL_ID } from "../manufacturers";
+import { ALUMIL_ID, EKLEIN_ID, KLIL_ID } from "../manufacturers";
+import { EKLIEN_LOGO_URL } from "../eklienLogo";
 
-export type SeriesBrand = "klil" | "alumil";
+export type SeriesBrand = "klil" | "alumil" | "eklien";
 
 export type SeriesAssetKind = "photo" | "section" | "closeup";
 
@@ -41,6 +42,8 @@ export type SeriesRecord = {
   verifiedDate: string;
   /** Internal notes (source discrepancies); not printed. */
   notes?: string[];
+  /** Product-type wording that identifies the record when the brand publishes no numeric series codes (EKLIEN). */
+  keywords?: RegExp;
 };
 
 export type BrandInfo = {
@@ -68,6 +71,14 @@ export const BRANDS: Record<SeriesBrand, BrandInfo> = {
     nameLatin: "ALUMIL",
     logoUrl: "/brand/alumil-logo.png",
     credit: "ALUMIL S.A.",
+  },
+  eklien: {
+    brand: "eklien",
+    manufacturerId: EKLEIN_ID,
+    nameHe: "אקליין",
+    nameLatin: "EKLIEN",
+    logoUrl: EKLIEN_LOGO_URL,
+    credit: "Klein Intelligent Technology Co., Ltd. (Ekleindoor)",
   },
 };
 
@@ -380,13 +391,170 @@ const ALUMIL_RECORDS: SeriesRecord[] = [
   },
 ];
 
-export const SERIES_CATALOG: SeriesRecord[] = [...KLIL_SEEDS.map(klilRecord), ...ALUMIL_RECORDS];
+// EKLIEN (Ekleindoor / Klein Intelligent Technology, Jinan) — product families as published on ekleindoor.com.
+// The site names products by opening type, not by series number, so records are found by keywords.
+const EKLIEN_VERIFIED = "2026-12-08";
+const EKLIEN_SITE = "https://ekleindoor.com/";
+const EKLIEN_GLAZING =
+  "ברירת המחדל באתר היצרן: זכוכית בידודית מחוסמת כפולה 5+19A+5 מ״מ, בהתאמה אישית. אפשרויות: שקופה מחוסמת, Low-E, רפלקטיבית, חלבית או כהה — היצרן מציין מעל 30 סוגי זכוכית.";
+const EKLIEN_SCREENS =
+  "היצרן מציין הגנה מחרקים, אטימות למים ובידוד רעש. סוג הרשת, אופן ההתקנה ושילוב תריס ייקבעו לפי הפתח ויאושרו מול היצרן.";
+const EKLIEN_COMMON =
+  "פרופיל אלומיניום 6063-T5 עם או בלי גשר תרמי, אטמי EPDM תלת־שכבתיים וגימור לבחירה: צביעה אלקטרוסטטית, אנודייז, דמוי עץ או PVDF.";
+
+type EklienSeed = { slug: string; code: string; family: string; nameHe: string; nameEn: string; usage: string; keywords: RegExp; notes?: string[] };
+
+const EKLIEN_SEEDS: EklienSeed[] = [
+  {
+    slug: "glass-curtain-wall",
+    code: "CW",
+    family: "חזיתות",
+    nameHe: "קיר מסך",
+    nameEn: "Glass Curtain Wall",
+    usage: "חזית זכוכית רציפה על שלד אלומיניום, לבניינים, חזיתות מסחריות ופתחים גבוהים.",
+    keywords: /קיר מסך|קירות מסך|CURTAIN/,
+  },
+  {
+    slug: "aluminium-folding-door",
+    code: "FD",
+    family: "דלתות",
+    nameHe: "דלת מתקפלת",
+    nameEn: "Aluminium Folding Door",
+    usage: "דלת אקורדיון שכנפיה מתקפלות לצד ומשחררות עד כ־95% מרוחב הפתח. מתאימה ליציאה למרפסת או לגינה. נעילה בכמה נקודות.",
+    keywords: /דלת (?:מתקפלת|אקורדיון)|דלתות מתקפלות|FOLDING DOOR|BI-?FOLD/,
+  },
+  {
+    slug: "aluminum-alloy-manual-sliding-door",
+    code: "SD",
+    family: "דלתות",
+    nameHe: "דלת הזזה",
+    nameEn: "Manual Sliding Door",
+    usage: "דלת הזזה ידנית לפתחים רחבים. הכנף נעה לאורך הקיר וחוסכת 30–50% מהשטח לעומת דלת ציר. היצרן מציין רעש תפעול עד 35dB.",
+    keywords: /דלת (?:ה)?הזזה|דלתות הזזה|SLIDING DOOR/,
+  },
+  {
+    slug: "residential-aluminium-swing-door",
+    code: "ED",
+    family: "דלתות",
+    nameHe: "דלת כניסה / ציר",
+    nameEn: "Residential Swing Door",
+    usage: "דלת ציר לבית מגורים — דלת כניסה או דלת חוץ. נעילה בכמה נקודות וצירים מתכווננים.",
+    keywords: /דלת|DOOR/,
+  },
+  {
+    slug: "aluminium-tilt-and-turn-window-2",
+    code: "TT",
+    family: "חלונות",
+    nameHe: "חלון דריי־קיפ",
+    nameEn: "Tilt and Turn Window",
+    usage: "חלון שנפתח פנימה על ציר צד לניקוי, או נוטה פנימה מלמעלה לאוורור. נעילה רב־נקודתית.",
+    keywords: /דריי ?-?קיפ|ציר ?-?נטוי|נטוי ?-?ציר|TILT/,
+  },
+  {
+    slug: "aluminium-hopper-window",
+    code: "LW",
+    family: "חלונות",
+    nameHe: "חלון הרמה",
+    nameEn: "Hopper (Lift) Window",
+    usage: "חלון שהכנף שלו עולה ויורדת אנכית, עם משקל נגדי או קפיץ. אפשר לשלב שליטה חכמה.",
+    keywords: /הרמה|גיליוטינה|ליפט|HOPPER|LIFT/,
+  },
+  {
+    slug: "aluminium-folding-windows",
+    code: "FW",
+    family: "חלונות",
+    nameHe: "חלון מתקפל",
+    nameEn: "Folding Window",
+    usage: "חלון שכנפיו מתקפלות כלפי מעלה ופותחות את הפתח כמעט במלואו. מתאים לחלון מטבח או לדלפק הגשה.",
+    keywords: /חלון מתקפל|חלונות מתקפלים|FOLDING WINDOW/,
+  },
+  {
+    slug: "aluminium-shutter-windows",
+    code: "LV",
+    family: "חלונות",
+    nameHe: "חלון רפפה",
+    nameEn: "Shutter (Louver) Window",
+    usage: "חלון עם שלבי רפפה לאוורור והצללה, בלי לפתוח את כל הכנף.",
+    keywords: /חלון רפפה|חלונות רפפה|LOUVER WINDOW|SHUTTER WINDOW/,
+  },
+  {
+    slug: "aluminium-awning-window",
+    code: "AW",
+    family: "חלונות",
+    nameHe: "חלון קיפ",
+    nameEn: "Awning (Top-Hung) Window",
+    usage: "חלון שתלוי מלמעלה ונפתח החוצה מלמטה. מאוורר גם בגשם, ומתאים לחדר רחצה ולחלון גבוה.",
+    keywords: /קיפ|AWNING|TOP ?-?HUNG/,
+  },
+  {
+    slug: "aluminium-sliding-windows-2",
+    code: "SW",
+    family: "חלונות",
+    nameHe: "חלון הזזה",
+    nameEn: "Sliding Window",
+    usage: "חלון שהכנפיים שלו מחליקות על מסילה. לא תופס מקום בפתיחה, ומתאים לפתח רחב.",
+    keywords: /הזזה|SLIDING/,
+  },
+  {
+    slug: "aluminium-casement-window-2",
+    code: "CS",
+    family: "חלונות",
+    nameHe: "חלון ציר",
+    nameEn: "Casement Window",
+    usage: "חלון על ציר צד. היצרן מציין פרזול ציר־נטוי בסגנון גרמני, נעילה ב־8 נקודות ומקדם בידוד K≤1.8.",
+    keywords: /ציר|CASEMENT/,
+  },
+  {
+    slug: "aluminium-fixed-window-2",
+    code: "FX",
+    family: "חלונות",
+    nameHe: "חלון קבוע",
+    nameEn: "Fixed Window",
+    usage: "שדה זכוכית קבוע בלי כנף נפתחת. מתאים לזכוכית גדולה ולנוף רציף.",
+    keywords: /קבוע|FIXED/,
+  },
+];
+
+function eklienRecord(seed: EklienSeed): SeriesRecord {
+  const page = `${EKLIEN_SITE}product/${seed.slug}/`;
+  return {
+    key: `eklien/${seed.code}`,
+    brand: "eklien",
+    code: seed.code,
+    aliases: [],
+    family: seed.family,
+    title: `${BRANDS.eklien.nameLatin} ${seed.nameHe} (${seed.nameEn})`,
+    usage: `${seed.usage} ${EKLIEN_COMMON}`,
+    glazing: EKLIEN_GLAZING,
+    screens: EKLIEN_SCREENS,
+    galleryUrl: page,
+    sources: [
+      { label: `דף המוצר הרשמי — ${seed.nameEn}`, url: page },
+      { label: "אתר היצרן", url: EKLIEN_SITE },
+    ],
+    assets: [],
+    language: "he",
+    verifiedDate: EKLIEN_VERIFIED,
+    keywords: seed.keywords,
+    notes: [
+      "אין מספרי סדרה באתר: הרשומה מזוהה לפי סוג המוצר. יש לאשר עם היצרן את המפרט והזמינות.",
+      ...(seed.notes ?? []),
+    ],
+  };
+}
+
+/** Ordered from the most specific wording to the most general; the first match wins. */
+export const EKLIEN_RECORDS: SeriesRecord[] = EKLIEN_SEEDS.map(eklienRecord);
+
+export const SERIES_CATALOG: SeriesRecord[] = [...KLIL_SEEDS.map(klilRecord), ...ALUMIL_RECORDS, ...EKLIEN_RECORDS];
 
 export function findSeries(key: string | undefined): SeriesRecord | undefined {
   return key ? SERIES_CATALOG.find((r) => r.key === key) : undefined;
 }
 
 export function seriesLabel(record: SeriesRecord): string {
+  // EKLIEN records have no published series number; the product type is the name.
+  if (record.keywords) return record.title.replace(/\s*\(.*\)$/, "");
   return `${BRANDS[record.brand].nameLatin} ${record.code}`;
 }
 

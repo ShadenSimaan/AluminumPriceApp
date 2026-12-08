@@ -233,7 +233,16 @@ async function drawPhotos(w: PageWriter, doc: PDFDocument, cache: ImageCache, sh
   w.y = top - blockH - 6;
 }
 
-function drawSwatchImage(page: PDFPage, img: PDFImage | null, x: number, y: number, size: number, highlight: boolean): void {
+function hexColor(hex: string | undefined): RGB | undefined {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex ?? "");
+  if (!m) return undefined;
+  const n = parseInt(m[1], 16);
+  return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+}
+
+function drawSwatchImage(page: PDFPage, img: PDFImage | null, x: number, y: number, size: number, highlight: boolean, hex?: string): void {
+  const flat = img ? undefined : hexColor(hex);
+  if (flat) page.drawRectangle({ x, y, width: size, height: size, color: flat });
   if (img) {
     const s = Math.min(size / img.width, size / img.height);
     const iw = img.width * s;
@@ -276,7 +285,8 @@ async function drawSheet(
     w.page.drawImage(logo, { x: M, y: w.y - 4 - lhh, width: lw, height: lhh });
   }
   w.text(record.title, 0, CONTENT_W - 130, w.y - 34, { size: 21, bold: true, color: INK });
-  w.text(`יצרן: ${brand.nameHe} (${brand.nameLatin}) · משפחה: ${record.family} · סדרה: ${record.code}`, 0, CONTENT_W, w.y - 52, {
+  const seriesPart = record.keywords ? "" : ` · סדרה: ${record.code}`;
+  w.text(`יצרן: ${brand.nameHe} (${brand.nameLatin}) · משפחה: ${record.family}${seriesPart}`, 0, CONTENT_W, w.y - 52, {
     size: 9.5,
     color: MUTED,
   });
@@ -313,7 +323,7 @@ async function drawSheet(
         const SW = 40;
         w.ensure(SW + 8);
         const img = s.swatch.image ? await embedImage(doc, cache, s.swatch.image) : null;
-        drawSwatchImage(w.page, img, PAGE_W - M - 4 - SW, w.y - SW, SW, true);
+        drawSwatchImage(w.page, img, PAGE_W - M - 4 - SW, w.y - SW, SW, true, s.swatch.hex);
         const off = SW + 14;
         w.text(`${prefix}${swatchName(s.swatch) || s.code}`, off, CONTENT_W - off, w.y - 13, { size: 12, bold: true, color: ACCENT });
         w.text(
@@ -393,7 +403,8 @@ async function drawChart(w: PageWriter, doc: PDFDocument, cache: ImageCache, cha
     w.page.drawImage(logo, { x: M, y: w.y - 2 - lh, width: lw, height: lh });
   }
   w.text(palette.title, 0, CONTENT_W - 120, w.y - 18, { size: 17, bold: true });
-  w.text(`המניפה המלאה כפי שפורסמה על ידי היצרן · ${paletteSwatchCount(palette)} דוגמאות ב־${palette.groups.length} משפחות`, 0, CONTENT_W, w.y - 34, {
+  const subtitle = palette.subtitle ?? "המניפה המלאה כפי שפורסמה על ידי היצרן";
+  w.text(`${subtitle} · ${paletteSwatchCount(palette)} דוגמאות ב־${palette.groups.length} משפחות`, 0, CONTENT_W, w.y - 34, {
     size: 9.5,
     color: MUTED,
   });
@@ -420,7 +431,7 @@ async function drawChart(w: PageWriter, doc: PDFDocument, cache: ImageCache, cha
       w.y -= 4;
       w.page.drawRectangle({ x: M, y: w.y - 17, width: CONTENT_W, height: 17, color: FILL, borderColor: RULE, borderWidth: 0.5 });
       w.text(`${brand.nameHe} · ${group.name}${cont ? " (המשך)" : ""}`, 6, CONTENT_W - 12, w.y - 12.5, { size: 10.5, bold: true, color: ACCENT });
-      w.text(`${group.swatches.length} גוונים`, 6, 80, w.y - 12.5, { size: 8.5, color: MUTED, align: "end" });
+      w.text(`${group.swatches.length} גוונים`, CONTENT_W - 86, 80, w.y - 12.5, { size: 8.5, color: MUTED, align: "end" });
       w.y -= 24;
     };
     w.ensure(28 + rowH(rows[0]));
@@ -437,8 +448,8 @@ async function drawChart(w: PageWriter, doc: PDFDocument, cache: ImageCache, cha
         const cellRight = PAGE_W - M - off;
         const quoted = chart.quoted.includes(s.code);
         const img = s.image ? await embedImage(doc, cache, s.image) : null;
-        drawSwatchImage(w.page, img, cellRight - cellW / 2 - SW / 2, w.y - SW, SW, quoted);
-        if (!img) w.text("אין דוגמה", off, cellW, w.y - SW / 2 - 3, { size: 7, color: MUTED, align: "center" });
+        drawSwatchImage(w.page, img, cellRight - cellW / 2 - SW / 2, w.y - SW, SW, quoted, s.hex);
+        if (!img && !s.hex) w.text("אין דוגמה", off, cellW, w.y - SW / 2 - 3, { size: 7, color: MUTED, align: "center" });
         let ty = w.y - SW - 6;
         w.text(s.code, off, cellW, ty - 8.5, { size: 8.8, bold: true, align: "center", ltr: true });
         ty -= 11;

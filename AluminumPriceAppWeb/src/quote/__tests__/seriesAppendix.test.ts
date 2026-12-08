@@ -8,13 +8,14 @@ import { createRfqItem } from "../../rfq/presets";
 import { toCustomerPdfItem } from "../customerPayload";
 import { lineItemFromWindow, withSubtotal } from "../windowLine";
 import { appendixSummary, computeAppendixPlan, explainGlassFormula, hasAppendix } from "../series/appendix";
-import { SERIES_CATALOG } from "../series/catalog";
+import { findSeries, SERIES_CATALOG, seriesLabel } from "../series/catalog";
 import { matchItemSeries } from "../series/matching";
 import { PALETTES, paletteSwatchCount } from "../series/palettes";
 import { defaultSeriesAppendix, normalizeSeriesAppendix } from "../series/settings";
 
 const KLIL = { id: "mfr-klil", name: "קליל", logoUrl: "/brand/klil-logo.png" };
 const ALUMIL = { id: "mfr-alumil", name: "Alumil", logoUrl: "/brand/alumil-logo.png" };
+const EKLIEN = { id: "mfr-eklein", name: "EKLEIN", logoUrl: "/brand/eklein-logo.png" };
 
 function configuredLine(opts: {
   id: string;
@@ -108,9 +109,23 @@ describe("series matching", () => {
     expect(m.seriesKeys).toEqual([]);
   });
 
-  it("does not auto-convert 440 → 4400 and leaves EKLIEN unresolved", () => {
+  it("does not auto-convert 440 → 4400; EKLIEN without a product type asks the estimator", () => {
     expect(matchItemSeries({ profileName: "440", manufacturer: KLIL }).status).not.toBe("matched");
-    expect(matchItemSeries({ profileName: "EKLIEN 9960" }).status).toBe("unresolved");
+    const m = matchItemSeries({ profileName: "EKLIEN 9960" });
+    expect(m.status).toBe("ambiguous");
+    expect(m.candidates).toContain("eklien/CS");
+  });
+
+  it("matches EKLIEN lines by product type", () => {
+    expect(matchItemSeries({ profileName: "EKLEIN דלת כניסה" }).seriesKeys).toEqual(["eklien/ED"]);
+    expect(matchItemSeries({ profileName: "חלון הזזה", manufacturer: EKLIEN }).seriesKeys).toEqual(["eklien/SW"]);
+    expect(matchItemSeries({ profileName: "אקליין דלת הזזה" }).seriesKeys).toEqual(["eklien/SD"]);
+    expect(matchItemSeries({ profileName: "EKLIEN חלון דריי קיפ" }).seriesKeys).toEqual(["eklien/TT"]);
+    expect(matchItemSeries({ profileName: "EKLIEN", customerDescription: "חלון ציר למטבח" }).seriesKeys).toEqual(["eklien/CS"]);
+    expect(matchItemSeries({ profileName: "EKLIEN קיר מסך" }).seriesKeys).toEqual(["eklien/CW"]);
+    expect(matchItemSeries({ profileName: "KLIL 4400 EKLIEN" }).status).toBe("conflict");
+    // KLIL lines are untouched by EKLIEN wording rules.
+    expect(matchItemSeries({ profileName: "4400 דלת", manufacturer: KLIL }).seriesKeys).toEqual(["klil/4400"]);
   });
 
   it("links KLIL 1200 as an accessory on a hinged series", () => {
@@ -237,6 +252,57 @@ describe("series appendix plan", () => {
     expect(paletteSwatchCount(PALETTES.klil)).toBeGreaterThanOrEqual(46);
     expect(PALETTES.alumil.status).toBe("unavailable");
   });
+});
+
+describe("EKLIEN appendix", () => {
+  it("builds an EKLIEN sheet with its RAL chart and finds the quoted RAL colour", () => {
+    const items = [
+      configuredLine({ id: "e1", openingType: "hinged_door_single", profileName: "EKLEIN דלת כניסה", manufacturer: EKLIEN, frameFinish: "RAL 7016 מט" }),
+    ];
+    const plan = computeAppendixPlan(items, { enabled: true, excluded: [], content: { photos: true, glass: true, colors: true, screens: true } });
+    expect(plan.sheets.map((s) => s.record.key)).toEqual(["eklien/ED"]);
+    expect(plan.sheets[0].finishes[0].swatches.map((s) => s.code)).toEqual(["RAL 7016"]);
+    expect(plan.charts).toHaveLength(1);
+    expect(plan.charts[0].brand).toBe("eklien");
+    expect(plan.charts[0].available).toBe(true);
+    expect(plan.charts[0].quoted).toEqual(["RAL 7016"]);
+    expect(seriesLabel(findSeries("eklien/ED")!)).toBe("EKLIEN דלת כניסה / ציר");
+    expect(PALETTES.eklien.groups.every((g) => g.swatches.every((s) => /^#[0-9A-F]{6}$/i.test(s.hex ?? "")))).toBe(true);
+  });
+
+  it("prints the EKLIEN sheet and colour chart in the quote PDF", async () => {
+    const restore = installAssetFetch();
+    try {
+      const items = [
+        configuredLine({ id: "e1", openingType: "sliding_window", profileName: "EKLIEN חלון הזזה", manufacturer: EKLIEN, frameFinish: "RAL9016" }),
+      ];
+      const bytes = await buildQuotePdfBytes({
+        title: "הצעת מחיר",
+        documentType: "quote",
+        quoteNumber: 100,
+        customerName: "בדיקת אקליין",
+        customerPhone: "0500000000",
+        taxPercentText: "18",
+        validityText: "30 יום",
+        paymentTerms: "",
+        installationTerms: "",
+        notes: "",
+        items,
+        freeFormAdditions: [],
+        dimensionUnit: "mm",
+        showTotals: true,
+        includeProductDetails: false,
+        pdfDateMs: Date.UTC(2026, 11, 8),
+        seriesAppendix: { enabled: true, excluded: [], content: { photos: true, glass: true, colors: true, screens: true } },
+      });
+      const doc = await PDFDocument.load(bytes);
+      expect(doc.getPageCount()).toBeGreaterThanOrEqual(3);
+      mkdirSync("tmp", { recursive: true });
+      writeFileSync(join("tmp", "series-appendix-eklien.pdf"), bytes);
+    } finally {
+      restore();
+    }
+  }, 120000);
 });
 
 describe("series appendix PDF", () => {

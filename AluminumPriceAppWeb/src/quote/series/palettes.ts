@@ -11,6 +11,8 @@ export type PaletteSwatch = {
   ral?: string;
   /** Bundled swatch artwork. */
   image?: string;
+  /** Approximate screen/print colour (#RRGGBB) when no swatch artwork exists; drawn as a flat sample. */
+  hex?: string;
   imageSource?: "web" | "catalog";
   note?: string;
 };
@@ -28,6 +30,8 @@ export type ManufacturerPalette = {
   verifiedDate: string;
   /** Internal notes about missing data or source discrepancies; not printed. */
   notes: string[];
+  /** Printed under the chart title; defaults to the manufacturer-chart wording. */
+  subtitle?: string;
 };
 
 export const PALETTE_DISCLAIMER = "הגוונים להמחשה. לבחירה סופית יש לאשר דוגמה פיזית וזמינות לסדרה.";
@@ -147,7 +151,79 @@ const ALUMIL_PALETTE: ManufacturerPalette = {
   ],
 };
 
-export const PALETTES: Record<SeriesBrand, ManufacturerPalette> = { klil: KLIL_PALETTE, alumil: ALUMIL_PALETTE };
+type HexRow = [code: string, nameHe: string, nameEn: string, hex: string];
+
+function hexGroup(name: string, texture: string, rows: HexRow[]): PaletteGroup {
+  return { name, swatches: rows.map(([code, nameHe, nameEn, hex]) => ({ code, nameHe, nameEn, hex, texture })) };
+}
+
+/**
+ * ekleindoor.com publishes finish families (powder coating, anodizing, wood grain, PVDF) and "over 200 colours",
+ * but no printed chart. The common architectural RAL shades are shown as flat colour samples (approximate RAL values);
+ * any other RAL code can be ordered and is confirmed with the manufacturer.
+ */
+const EKLIEN_PALETTE: ManufacturerPalette = {
+  brand: "eklien",
+  title: "מניפת גוונים EKLIEN — לפי RAL",
+  subtitle: "EKLIEN מציעה מעל 200 גוונים וגוון בהתאמה אישית. מוצגים הגוונים הנפוצים לפי קוד RAL וגימורי היצרן",
+  status: "available",
+  groups: [
+    hexGroup("צביעה אלקטרוסטטית — לבנים ובהירים", "POWDER", [
+      ["RAL 9016", "לבן תנועה", "Traffic white", "#F1F0EA"],
+      ["RAL 9010", "לבן טהור", "Pure white", "#F1ECE1"],
+      ["RAL 9003", "לבן איתות", "Signal white", "#ECECE7"],
+      ["RAL 9001", "שמנת", "Cream", "#E9E0D2"],
+      ["RAL 1013", "לבן צדפה", "Oyster white", "#E3D9C6"],
+      ["RAL 1015", "שנהב בהיר", "Light ivory", "#E6D2B5"],
+      ["RAL 7035", "אפור בהיר", "Light grey", "#CBD0CC"],
+      ["RAL 9006", "אלומיניום לבן", "White aluminium", "#A1A1A0"],
+    ]),
+    hexGroup("צביעה אלקטרוסטטית — אפורים ושחורים", "POWDER", [
+      ["RAL 7040", "אפור חלון", "Window grey", "#9DA3A6"],
+      ["RAL 9007", "אלומיניום אפור", "Grey aluminium", "#8F8F8C"],
+      ["RAL 7039", "אפור קוורץ", "Quartz grey", "#6B665E"],
+      ["RAL 7012", "אפור בזלת", "Basalt grey", "#4E5754"],
+      ["RAL 7024", "אפור גרפיט", "Graphite grey", "#474A50"],
+      ["RAL 7016", "אפור אנתרציט", "Anthracite grey", "#383E42"],
+      ["RAL 7021", "אפור שחור", "Black grey", "#2F3234"],
+      ["RAL 9004", "שחור איתות", "Signal black", "#2B2B2C"],
+      ["RAL 9005", "שחור עמוק", "Jet black", "#0E0E10"],
+    ]),
+    hexGroup("צביעה אלקטרוסטטית — חומים וצבעוניים", "POWDER", [
+      ["RAL 8019", "חום אפרפר", "Grey brown", "#3D3635"],
+      ["RAL 8017", "חום שוקולד", "Chocolate brown", "#45302B"],
+      ["RAL 8014", "חום ספיה", "Sepia brown", "#4A3526"],
+      ["RAL 1019", "בז׳ אפרפר", "Grey beige", "#A48F7A"],
+      ["RAL 6005", "ירוק אזוב", "Moss green", "#0F4336"],
+      ["RAL 6009", "ירוק אשוח", "Fir green", "#27352A"],
+      ["RAL 5011", "כחול פלדה", "Steel blue", "#1A2B3C"],
+      ["RAL 3004", "אדום סגול", "Purple red", "#6B1C23"],
+    ]),
+    hexGroup("אנודייז", "ANODIZED", [
+      ["ANOD SILVER", "כסף טבעי", "Natural silver", "#C6C8C9"],
+      ["ANOD CHAMPAGNE", "שמפניה", "Champagne", "#CDB891"],
+      ["ANOD BRONZE", "ברונזה", "Bronze", "#6E5A43"],
+      ["ANOD BLACK", "שחור", "Black", "#1E1E1F"],
+    ]),
+    hexGroup("דמוי עץ", "WOOD GRAIN", [
+      ["WOOD OAK", "אלון זהוב", "Golden oak", "#B07B3E"],
+      ["WOOD WALNUT", "אגוז", "Walnut", "#5C3B24"],
+      ["WOOD CHERRY", "דובדבן", "Cherry", "#8A3F2A"],
+      ["WOOD TEAK", "טיק", "Teak", "#9A6A3C"],
+    ]),
+  ],
+  sources: [
+    { label: "ekleindoor.com — גימורים: Powder Coating, Anodizing, Wood Grain, PVDF Coating", url: "https://ekleindoor.com/product/aluminium-casement-window-2/" },
+    { label: "אתר היצרן", url: "https://ekleindoor.com/" },
+  ],
+  credit: "Klein Intelligent Technology Co., Ltd. (Ekleindoor)",
+  verifiedDate: "2026-12-08",
+  notes: [
+    "באתר אין מניפה מודפסת: גוונים לפי RAL (ערכי מסך משוערים). גוון אנודייז ודמוי עץ — שמות תיאוריים, יאושרו מול דוגמת היצרן.",
+  ],
+};
+
+export const PALETTES: Record<SeriesBrand, ManufacturerPalette> = { klil: KLIL_PALETTE, alumil: ALUMIL_PALETTE, eklien: EKLIEN_PALETTE };
 
 export function paletteSwatchCount(p: ManufacturerPalette): number {
   return p.groups.reduce((n, g) => n + g.swatches.length, 0);

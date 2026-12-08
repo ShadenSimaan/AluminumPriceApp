@@ -161,7 +161,7 @@ function quotedConfigLines(item: PdfLineItem): ConfigLine[] {
   return lines;
 }
 
-const FINISH_CODE_RE = /(?<![A-Z0-9])(\d{2}[FI]|K\d{3})(?![A-Z0-9])/g;
+const FINISH_CODE_RE = /(?<![A-Z0-9])(\d{2}[FI]|K\d{3}|RAL\s?-?\d{4})(?![A-Z0-9])/g;
 
 function quotedFinish(item: PdfLineItem, brand: SeriesBrand): Omit<QuotedFinish, "itemNumbers"> {
   const recordedText = item.configuration?.frameFinish?.trim() ?? "";
@@ -169,7 +169,8 @@ function quotedFinish(item: PdfLineItem, brand: SeriesBrand): Omit<QuotedFinish,
   const swatches: QuotedFinish["swatches"] = [];
   for (const t of scan) {
     for (const m of normalizeText(t).matchAll(FINISH_CODE_RE)) {
-      const hit = findSwatch(brand, m[1]);
+      const code = m[1].startsWith("RAL") ? `RAL ${m[1].replace(/\D/g, "")}` : m[1];
+      const hit = findSwatch(brand, code);
       if (hit && !swatches.some((s) => s.code === hit.swatch.code)) swatches.push({ code: hit.swatch.code, ...hit });
     }
   }

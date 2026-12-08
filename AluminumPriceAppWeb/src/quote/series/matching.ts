@@ -1,5 +1,5 @@
 import { ALUMIL_ID, EKLEIN_ID, KLIL_ID } from "../manufacturers";
-import { ACCESSORIES, HINGED_SERIES, SERIES_CATALOG, type SeriesBrand, type SeriesRecord } from "./catalog";
+import { ACCESSORIES, EKLIEN_RECORDS, HINGED_SERIES, SERIES_CATALOG, type SeriesBrand, type SeriesRecord } from "./catalog";
 
 /** The parts of a quote line (as sent to the PDF) that may name a window or door series. */
 export type MatchableItem = {
@@ -59,7 +59,7 @@ const HEB_PREFIX = "[והבלמכש]?";
 const BRAND_PATTERNS: [Brand, RegExp][] = [
   ["klil", new RegExp(`(?:^|[^A-Zא-ת])(?:${HEB_PREFIX}קליל|KLIL|KALIL)(?![A-Zא-ת])`)],
   ["alumil", new RegExp(`(?:^|[^A-Zא-ת])(?:${HEB_PREFIX}אלומיל|ALUMIL|SMARTIA|${HEB_PREFIX}סמארטיה)(?![A-Zא-ת])`)],
-  ["other", new RegExp(`(?:^|[^A-Zא-ת])(?:EKLEIN|EKLIEN|EKLIN|${HEB_PREFIX}אקליין|${HEB_PREFIX}אקלין)(?![A-Zא-ת])`)],
+  ["eklien", new RegExp(`(?:^|[^A-Zא-ת])(?:EKLEIN|EKLIEN|EKLIN|EKLEINDOOR|${HEB_PREFIX}אקליין|${HEB_PREFIX}אקלין)(?![A-Zא-ת])`)],
 ];
 
 export function brandsInText(normalized: string): Brand[] {
@@ -70,7 +70,7 @@ function brandOfManufacturer(m: MatchableItem["manufacturer"]): Brand | undefine
   if (!m) return undefined;
   if (m.id === KLIL_ID) return "klil";
   if (m.id === ALUMIL_ID) return "alumil";
-  if (m.id === EKLEIN_ID) return "other";
+  if (m.id === EKLEIN_ID) return "eklien";
   const found = brandsInText(normalizeText(m.name));
   return found.length === 1 ? found[0] : "other";
 }
@@ -141,6 +141,9 @@ function analyseField(text: string, structured: Brand | undefined, bareAllowed: 
   }
   if (known.length > 1) return { kind: "conflict", candidates: [], reason: "בטקסט מופיעים שני יצרנים" };
   const brand: Brand | undefined = structured ?? (textBrands.length === 1 ? textBrands[0] : textBrands.includes("other") ? "other" : undefined);
+
+  // EKLIEN lines are resolved by product type in matchItemSeries, never by number.
+  if (brand === "eklien") return { kind: "nothing" };
 
   const tokens = codeTokens(n).filter((t) => !(ACCESSORY_CODES.has(t.code) && !t.prefix && (SHUTTER_WORD.test(n) || brand)));
   if (!tokens.length) {
@@ -267,6 +270,8 @@ export function matchItemSeries(item: MatchableItem): ItemSeriesMatch {
   }
 
   const structured = brandOfManufacturer(item.manufacturer);
+  const eklien = matchEklien(item, structured);
+  if (eklien) return withFlags({ ...base, ...eklien });
   const fields: { text: string; bare: boolean }[] = [
     { text: item.profileName ?? "", bare: true },
     { text: item.customerDescription ?? "", bare: false },
@@ -286,4 +291,30 @@ export function matchItemSeries(item: MatchableItem): ItemSeriesMatch {
     pending ??= result;
   }
   return pending ?? { ...base, status: "none", seriesKeys: [] };
+}
+
+/**
+ * EKLIEN publishes no series numbers, so its lines are matched by product wording (casement, sliding, door…),
+ * read from the profile first and then from the descriptions. Undefined when the line is not EKLIEN.
+ */
+function matchEklien(item: MatchableItem, structured: Brand | undefined): Pick<ItemSeriesMatch, "status" | "seriesKeys" | "candidates" | "reason"> | undefined {
+  const fields = [item.profileName, item.customerDescription, item.details, item.configuration?.customDescription].map(normalizeText);
+  const all = fields.join(" ");
+  const named = brandsInText(all).filter((b) => b !== "other");
+  const isEklien = structured === "eklien" || ((!structured || structured === "other") && named.length === 1 && named[0] === "eklien");
+  if (!isEklien) return undefined;
+  if (named.some((b) => b !== "eklien")) {
+    return { status: "conflict", seriesKeys: [], candidates: [], reason: "היצרן בשורה שונה מהיצרן הכתוב בטקסט" };
+  }
+  for (const text of fields) {
+    if (!text) continue;
+    const hit = EKLIEN_RECORDS.find((r) => r.keywords?.test(text));
+    if (hit) return { status: "matched", seriesKeys: [hit.key], candidates: [] };
+  }
+  return {
+    status: "ambiguous",
+    seriesKeys: [],
+    candidates: EKLIEN_RECORDS.map((r) => r.key),
+    reason: "EKLIEN — סוג המוצר (חלון ציר, הזזה, דלת…) לא צוין. יש לבחור את דף המוצר",
+  };
 }

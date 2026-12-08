@@ -1,7 +1,7 @@
 // Explains what a profile / quote line actually is, so the market search looks for the right product.
 // Example: "5600 כנף ורשת" → KLIL Bauhaus 5600, a hinged (casement) window sash with an insect screen.
 // Built from the series catalogue and a glossary of Israeli aluminium terms; product wording only.
-import type { SeriesRecord } from "../quote/series/catalog";
+import { BRANDS, type SeriesRecord } from "../quote/series/catalog";
 import type { MarketCategory, MarketSpec } from "./contract";
 
 type Term = { re: RegExp; he: string; en: string };
@@ -62,7 +62,7 @@ export function describeMeaning(spec: Pick<MarketSpec, "category" | "manufacture
   const parts: string[] = [];
   const series = spec.seriesConfirmed ?? spec.seriesEntered;
   if (record) {
-    const brandLatin = record.brand === "klil" ? "KLIL" : "ALUMIL";
+    const brandLatin = BRANDS[record.brand].nameLatin;
     parts.push(
       `Series: ${brandLatin} ${record.family} ${record.code} (${record.title}). What it is: ${record.usage} Glazing: ${record.glazing} Screens/shutters: ${record.screens}`
     );
@@ -72,7 +72,7 @@ export function describeMeaning(spec: Pick<MarketSpec, "category" | "manufacture
   parts.push(`Product type: ${CATEGORY_EN[spec.category]}${spec.openingType ? `, opening: ${spec.openingType}` : ""}.`);
   const terms = termsIn(spec.productText);
   if (terms.length) parts.push(`Words in the name: ${terms.map((t) => `"${t.he}" = ${t.en}`).join("; ")}.`);
-  const brandHe = record ? (record.brand === "klil" ? "קליל" : "אלומיל") : spec.manufacturer;
+  const brandHe = record ? BRANDS[record.brand].nameHe : spec.manufacturer;
   const code = record?.code ?? series;
   const typeHe =
     spec.category === "door" ? "דלת" : spec.category === "window" ? (/הזזה/.test(spec.openingType ?? "") ? "חלון הזזה" : /ציר|פתיחה|נטוי/.test(spec.openingType ?? "") ? "חלון ציר" : "חלון") : "";

@@ -3,7 +3,7 @@ import type { LineItem, Manufacturer, Profile, SeriesAppendixSettings } from "..
 import { lineManufacturer } from "../manufacturers";
 import { toCustomerPdfItem } from "../customerPayload";
 import { appendixSummary, computeAppendixPlan, type AppendixPlan } from "./appendix";
-import { BRANDS, SERIES_CATALOG, seriesLabel } from "./catalog";
+import { SERIES_CATALOG, seriesLabel } from "./catalog";
 import { normalizeSeriesAppendix } from "./settings";
 
 const CONTENT_OPTIONS: { key: keyof SeriesAppendixSettings["content"]; label: string }[] = [
@@ -99,7 +99,7 @@ export function SeriesAppendixControls({
                       onChange={(e) => toggleSeries(r.key, e.target.checked)}
                     />
                     <span>
-                      {BRANDS[r.record.brand].nameLatin} {r.record.code}
+                      {seriesLabel(r.record)}
                       <span className="text-slate-500"> · {r.record.family}</span>
                       <span className="text-slate-500"> · {r.count} פריטים</span>
                     </span>
