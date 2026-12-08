@@ -1,12 +1,19 @@
-// קטלוג — מנועים לתריסים: the motor classes (torque, lifting weight, tube, Somfy/Nice models), purchase and
-// sale prices, slat weight and a quick size check. Motor add-ons on a quotation line are priced from here.
+// מנועים לתריסים — the supplier's price list by lifting capacity (Open Art), weight per m², the markup added per
+// motor for the customer, automatic motor on roller-shutter lines and a quick size check. Motor add-ons on a
+// quotation line and the motor order are priced from here.
 import { useState } from "react";
-import { DEFAULT_SHUTTER_MOTORS, pickMotor, type MotorClass, type ShutterMotorSettings } from "./shutterMotors";
+import { DEFAULT_SHUTTER_MOTORS, OPEN_ART_CAPACITIES, sizedMotor, type MotorCapacity, type ShutterMotorSettings } from "./shutterMotors";
 
 const n = (v: string) => (v.trim() === "" || !isFinite(Number(v)) ? null : Number(v));
+const ils = (v: number) => `₪${v.toLocaleString("he-IL")}`;
 
 function Num({ value, onChange, w = "w-20", label }: { value: number; onChange: (v: number) => void; w?: string; label: string }) {
   const [text, setText] = useState(String(value));
+  const [last, setLast] = useState(value);
+  if (last !== value) {
+    setLast(value);
+    setText(String(value));
+  }
   return (
     <input
       className={`${w} rounded-md bg-white border border-slate-300 px-1.5 py-0.5 text-sm text-end tabular-nums`}
@@ -26,113 +33,121 @@ function Num({ value, onChange, w = "w-20", label }: { value: number; onChange: 
 
 export default function ShutterMotorPanel({ value, onChange }: { value: ShutterMotorSettings; onChange: (v: ShutterMotorSettings) => void }) {
   const [w, setW] = useState("200");
-  const [h, setH] = useState("150");
-  const setClass = (i: number, patch: Partial<MotorClass>) => onChange({ ...value, classes: value.classes.map((c, k) => (k === i ? { ...c, ...patch } : c)) });
-  const pick = pickMotor(Number(w) || 0, Number(h) || 0, value);
+  const [h, setH] = useState("180");
+  const caps = value.capacities;
+  const setCap = (i: number, patch: Partial<MotorCapacity>) => onChange({ ...value, capacities: caps.map((c, k) => (k === i ? { ...c, ...patch } : c)) });
+  const sortCaps = (list: MotorCapacity[]) => [...list].sort((a, b) => a.maxKg - b.maxKg);
+  const check = sizedMotor("מנוע", Number(w) || 0, Number(h) || 0, value);
   return (
     <div className="border rounded-lg p-3 sm:p-4 bg-slate-50 border-slate-200 space-y-3">
       <div>
-        <div className="text-base font-semibold text-slate-800">מנועים לתריסים — לפי גודל החלון</div>
+        <div className="text-base font-semibold text-slate-800">מנועים לתריסים חשמליים — מחירון {value.supplier}</div>
         <div className="text-sm text-slate-600">
-          תוספת שהשם שלה מכיל ״מנוע״ מתומחרת בפריט לפי משקל התריס: רוחב × (גובה + {value.rollAllowanceCm} ס״מ גלילה) × משקל השלב, כפול מקדם ביטחון — והמנוע הקטן שמרים את המשקל נבחר.
-          ״סומפי/נייס״ = מחיר אירופאי, ״סיני״ = מחיר כלכלי. מחיר שהוקלד ידנית בפריט נשאר.
+          משקל התריס = רוחב (מ׳) × גובה (מ׳) × {value.kgPerM2} ק״ג/מ״ר. נבחר המנוע הקטן ביותר שמרים את המשקל, ומחירו נספר פעם אחת לכל מנוע. המחיר ללקוח = מחיר
+          המפעל + תוספת למנוע. תריס כבד מ-{caps[caps.length - 1]?.maxKg ?? 240} ק״ג מסומן לתמחור ידני. מחיר שהוקלד ידנית בפריט נשאר.
         </div>
-        {!value.verified && <div className="text-xs text-amber-800 mt-1">המחירים הם הערכת שוק (דצמבר 2026) מכוילת למחירי התוספות שלכם — לעדכן לפי מחירון ספק המנועים.</div>}
       </div>
       <div className="flex flex-wrap items-end gap-3 text-sm">
         <label className="grid gap-1">
-          סוג שלב
-          <select className="rounded-md border border-slate-300 bg-white px-2 py-1" value={value.slatId} onChange={(e) => onChange({ ...value, slatId: e.target.value })}>
-            {value.slats.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} ({s.kgPerM2} ק״ג/מ״ר)
-              </option>
-            ))}
-          </select>
+          ספק המנועים
+          <input className="w-32 rounded-md border border-slate-300 bg-white px-2 py-0.5" defaultValue={value.supplier} onBlur={(e) => e.target.value.trim() && e.target.value !== value.supplier && onChange({ ...value, supplier: e.target.value.trim() })} />
         </label>
         <label className="grid gap-1">
-          גלילה + ארגז (ס״מ)
-          <Num value={value.rollAllowanceCm} onChange={(v) => onChange({ ...value, rollAllowanceCm: v })} label="תוספת גובה לגלילה" />
+          משקל לכל מ״ר (ק״ג)
+          <Num value={value.kgPerM2} onChange={(v) => onChange({ ...value, kgPerM2: v || DEFAULT_SHUTTER_MOTORS.kgPerM2 })} w="w-16" label="משקל למ״ר" />
         </label>
         <label className="grid gap-1">
-          מקדם ביטחון
-          <Num value={value.safetyFactor} onChange={(v) => onChange({ ...value, safetyFactor: v || 1 })} label="מקדם ביטחון" />
+          תוספת למנוע ללקוח (₪)
+          <Num value={value.markup} onChange={(v) => onChange({ ...value, markup: v })} label="תוספת למנוע" />
         </label>
-        <label className="flex items-center gap-1.5">
-          <input type="checkbox" checked={value.verified} onChange={(e) => onChange({ ...value, verified: e.target.checked })} />
-          מחירים עודכנו מול הספק
+        <label className="grid gap-1">
+          טלפון להזמנות
+          <input className="w-32 rounded-md border border-slate-300 bg-white px-2 py-0.5" dir="ltr" defaultValue={value.supplierPhone} onBlur={(e) => e.target.value !== value.supplierPhone && onChange({ ...value, supplierPhone: e.target.value.trim() })} />
         </label>
-        <button type="button" className="text-xs text-sky-700 hover:underline" onClick={() => onChange(structuredClone(DEFAULT_SHUTTER_MOTORS))}>
-          איפוס לברירת המחדל
-        </button>
+        <label className="grid gap-1">
+          דוא״ל להזמנות
+          <input className="w-44 rounded-md border border-slate-300 bg-white px-2 py-0.5" dir="ltr" defaultValue={value.supplierEmail} onBlur={(e) => e.target.value !== value.supplierEmail && onChange({ ...value, supplierEmail: e.target.value.trim() })} />
+        </label>
       </div>
+      <label className="flex items-start gap-2 text-sm rounded-lg border border-sky-200 bg-sky-50/60 px-3 py-2">
+        <input type="checkbox" className="mt-0.5 w-4 h-4" checked={value.autoAdd} onChange={(e) => onChange({ ...value, autoAdd: e.target.checked })} />
+        <span>
+          <span className="font-medium">הוספת מנוע אוטומטית לפריט עם תריס גלילה</span>
+          <span className="block text-xs text-slate-600">
+            כשבוחרים בפריט פרופיל מחירון עם תריס אור / ארגז תריס, תוספת המנוע מסומנת מעצמה במחיר המתאים לגודל (אפשר לבטל את הסימון בפריט). אם אין תוספת מנוע בהגדרות
+            התוספות, תיווסף לפריט תוספת בשם:
+          </span>
+          <input
+            className="mt-1 w-56 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-sm"
+            defaultValue={value.addonName}
+            aria-label="שם תוספת המנוע"
+            onBlur={(e) => e.target.value.trim() && e.target.value !== value.addonName && onChange({ ...value, addonName: e.target.value.trim() })}
+          />
+        </span>
+      </label>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm min-w-[760px] bg-white rounded-lg">
+        <table className="w-full text-sm min-w-[560px] bg-white rounded-lg">
           <thead>
             <tr className="text-xs text-slate-500 border-b">
-              <th className="text-start py-1 px-1.5">מומנט (Nm)</th>
               <th className="text-start py-1 px-1.5">מרים עד (ק״ג)</th>
-              <th className="text-start py-1 px-1.5">צינור Ø</th>
-              <th className="text-start py-1 px-1.5">Somfy</th>
-              <th className="text-start py-1 px-1.5">Nice</th>
-              <th className="text-start py-1 px-1.5">סומפי/נייס קנייה</th>
-              <th className="text-start py-1 px-1.5">סומפי/נייס ללקוח</th>
-              <th className="text-start py-1 px-1.5">סיני קנייה</th>
-              <th className="text-start py-1 px-1.5">סיני ללקוח</th>
+              <th className="text-start py-1 px-1.5">מחיר מפעל (₪, לפני מע״מ)</th>
+              <th className="text-start py-1 px-1.5">ללקוח (+ {ils(value.markup)})</th>
+              <th className="text-start py-1 px-1.5">דגם / מק״ט אצל הספק</th>
+              <th className="py-1 px-1.5" />
             </tr>
           </thead>
           <tbody>
-            {value.classes.map((c, i) => (
-              <tr key={i} className={`border-b border-slate-100 ${pick?.cls === c ? "bg-sky-50" : ""}`}>
+            {caps.map((c, i) => (
+              <tr key={`${i}-${c.maxKg}`} className={`border-b border-slate-100 ${check && !check.overLimit && check.cap === c ? "bg-sky-50" : ""}`}>
                 <td className="py-1 px-1.5">
-                  <Num value={c.nm} onChange={(v) => setClass(i, { nm: v })} w="w-14" label="מומנט" />
+                  <Num value={c.maxKg} onChange={(v) => onChange({ ...value, capacities: sortCaps(caps.map((x, k) => (k === i ? { ...x, maxKg: v } : x))) })} w="w-16" label="משקל מרבי" />
                 </td>
                 <td className="py-1 px-1.5">
-                  <Num value={c.maxKg} onChange={(v) => setClass(i, { maxKg: v })} w="w-14" label="משקל מרבי" />
+                  <Num value={c.price} onChange={(v) => setCap(i, { price: v })} label="מחיר מפעל" />
                 </td>
+                <td className="py-1 px-1.5 tabular-nums text-slate-700">{ils(c.price + value.markup)}</td>
                 <td className="py-1 px-1.5">
-                  <Num value={c.tubeMm} onChange={(v) => setClass(i, { tubeMm: v })} w="w-12" label="צינור" />
+                  <input className="w-36 rounded-md border border-slate-300 px-1.5 py-0.5 text-sm" dir="ltr" defaultValue={c.model} onBlur={(e) => e.target.value !== c.model && setCap(i, { model: e.target.value.trim() })} aria-label="דגם" />
                 </td>
-                <td className="py-1 px-1.5">
-                  <input className="w-28 rounded-md border border-slate-300 px-1.5 py-0.5 text-sm" dir="ltr" defaultValue={c.somfy} onBlur={(e) => e.target.value !== c.somfy && setClass(i, { somfy: e.target.value })} aria-label="דגם Somfy" />
-                </td>
-                <td className="py-1 px-1.5">
-                  <input className="w-28 rounded-md border border-slate-300 px-1.5 py-0.5 text-sm" dir="ltr" defaultValue={c.nice} onBlur={(e) => e.target.value !== c.nice && setClass(i, { nice: e.target.value })} aria-label="דגם Nice" />
-                </td>
-                <td className="py-1 px-1.5">
-                  <Num value={c.premium.cost} onChange={(v) => setClass(i, { premium: { ...c.premium, cost: v } })} label="קנייה סומפי" />
-                </td>
-                <td className="py-1 px-1.5">
-                  <Num value={c.premium.sale} onChange={(v) => setClass(i, { premium: { ...c.premium, sale: v } })} label="ללקוח סומפי" />
-                </td>
-                <td className="py-1 px-1.5">
-                  <Num value={c.economy.cost} onChange={(v) => setClass(i, { economy: { ...c.economy, cost: v } })} label="קנייה סיני" />
-                </td>
-                <td className="py-1 px-1.5">
-                  <Num value={c.economy.sale} onChange={(v) => setClass(i, { economy: { ...c.economy, sale: v } })} label="ללקוח סיני" />
+                <td className="py-1 px-1.5 text-end">
+                  <button type="button" className="text-xs text-rose-700 hover:underline" onClick={() => onChange({ ...value, capacities: caps.filter((_, k) => k !== i) })}>
+                    הסרה
+                  </button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <button
+          type="button"
+          className="text-sky-700 hover:underline"
+          onClick={() => onChange({ ...value, capacities: sortCaps([...caps, { maxKg: (caps[caps.length - 1]?.maxKg ?? 0) + 40, price: 0, model: "" }]) })}
+        >
+          + הוספת מנוע
+        </button>
+        <button type="button" className="text-xs text-slate-600 hover:underline" onClick={() => onChange({ ...value, capacities: structuredClone(OPEN_ART_CAPACITIES) })}>
+          החזרת מחירון Open Art המקורי
+        </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm rounded-lg bg-white border border-slate-200 px-3 py-2">
         <span>בדיקה מהירה: רוחב</span>
         <input className="w-16 rounded-md border border-slate-300 px-1.5 py-0.5 text-end" dir="ltr" value={w} onChange={(e) => setW(e.target.value)} aria-label="רוחב בס״מ" />
         <span>× גובה</span>
         <input className="w-16 rounded-md border border-slate-300 px-1.5 py-0.5 text-end" dir="ltr" value={h} onChange={(e) => setH(e.target.value)} aria-label="גובה בס״מ" />
         <span>ס״מ →</span>
-        {pick ? (
-          <span className={pick.overLimit ? "text-amber-800" : "text-slate-800"}>
-            תריס ~{pick.weightKg} ק״ג · מנוע {pick.cls.nm}Nm ({pick.cls.somfy} / {pick.cls.nice}) · סומפי/נייס ₪{pick.cls.premium.sale}, סיני ₪{pick.cls.economy.sale}
-            {pick.overLimit ? " · מעל טווח המנועים — לפצל לשני תריסים" : ""}
-          </span>
+        {check ? (
+          check.overLimit ? (
+            <span className="text-amber-800 font-medium">⚠ {check.label}</span>
+          ) : (
+            <span className="text-slate-800">
+              תריס {check.weightKg} ק״ג → מנוע {check.cap.maxKg} ק״ג · מפעל {ils(check.cost ?? 0)} · ללקוח <b>{ils(check.sale ?? 0)}</b>
+            </span>
+          )
         ) : (
           <span className="text-slate-500">—</span>
         )}
-      </div>
-      <div className="text-xs text-slate-500">
-        מקורות: טבלת מומנט לפי משקל של משווקי סומפי בישראל (10Nm עד 20 ק״ג, 20Nm עד 40, 30Nm עד 60, 40Nm עד 80); משקל שלב אלומיניום כ-4 ק״ג/מ״ר (Rademacher); מחירי מנועים בישראל — alumi.co.il, trisimhashmalim.co.il, מחירון מנועים כלכליים (₪294.5 / 323 / 361).
       </div>
     </div>
   );

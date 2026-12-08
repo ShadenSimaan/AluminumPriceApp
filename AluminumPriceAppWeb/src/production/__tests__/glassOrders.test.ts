@@ -88,8 +88,10 @@ describe("glass orders to the factory", () => {
     const msg = orderMessage(o, production.settings, "אלום");
     expect(msg).toContain("ז-0001");
     expect(msg).toContain("4 יחידות");
+    expect(msg).toContain("6 | 8 | 6");
     const csv = glassFactoryOrderCsv(o, production.settings);
-    expect(csv).toContain("6-8-6");
+    expect(csv).toContain("חוץ (מ״מ),מרווח,פנים (מ״מ)");
+    expect(csv).toContain(",6,8,6,");
     for (const withPrices of [false, true]) {
       const bytes = await buildGlassFactoryOrderPdf(o, production.settings, { withPrices });
       const doc = await PDFDocument.load(bytes);

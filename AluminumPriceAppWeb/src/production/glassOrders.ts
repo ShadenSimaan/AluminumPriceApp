@@ -5,7 +5,7 @@ import type { AppState, Quote } from "../types";
 import { customerName, quoteDisplayNumber } from "../quote/status";
 import { effectiveCatalog, newProject } from "./catalog";
 import { computeProject, quoteLike, type GlassRow } from "./compute";
-import { buildCode, buildText, buildThicknessMm, findGlassConfig, priceOfBuild } from "./glassRules";
+import { buildCode, buildShort, buildText, buildThicknessMm, findGlassConfig, priceOfBuild } from "./glassRules";
 import type { CostingSettings, GlassOrder, GlassOrderLine, GlassOrderStatus, GlassType, ProductionState } from "./types";
 
 export const GLASS_ORDER_STATUS_LABELS: Record<GlassOrderStatus, string> = {
@@ -120,11 +120,13 @@ export function orderTotals(o: GlassOrder, settings: CostingSettings): OrderTota
 }
 
 /** Units and area per build-up, so the factory sees each glass kind once. */
-export function orderByBuild(o: GlassOrder, types: Map<string, GlassType>): { code: string; text: string; thickness: number; units: number; area: number }[] {
-  const map = new Map<string, { code: string; text: string; thickness: number; units: number; area: number }>();
+export type BuildTotal = { code: string; short: string; text: string; thickness: number; units: number; area: number };
+
+export function orderByBuild(o: GlassOrder, types: Map<string, GlassType>): BuildTotal[] {
+  const map = new Map<string, BuildTotal>();
   for (const l of o.lines) {
     const text = buildText(l.build, types);
-    const hit = map.get(text) ?? { code: buildCode(l.build), text, thickness: buildThicknessMm(l.build), units: 0, area: 0 };
+    const hit = map.get(text) ?? { code: buildCode(l.build), short: buildShort(l.build, types), text, thickness: buildThicknessMm(l.build), units: 0, area: 0 };
     hit.units += l.qty;
     hit.area += lineAreaM2(l);
     map.set(text, hit);
@@ -141,7 +143,7 @@ export function orderMessage(o: GlassOrder, settings: CostingSettings, businessN
     `שלום${o.supplierName ? ` ${o.supplierName}` : ""},`,
     `מצורפת הזמנת זכוכית ${orderNumberText(o)} מ${businessName}${o.customerName ? ` — פרויקט ${o.customerName}` : ""}.`,
     `${t.units} יחידות · ${fmt(t.area)} מ״ר.`,
-    ...orderByBuild(o, types).map((b) => `• ${b.text}: ${b.units} יח׳, ${fmt(b.area)} מ״ר`),
+    ...orderByBuild(o, types).map((b) => `• ${b.short} (${fmt(b.thickness)} מ״מ): ${b.units} יח׳, ${fmt(b.area)} מ״ר`),
     o.requiredBy ? `נדרש לאספקה עד ${new Date(o.requiredBy).toLocaleDateString("he-IL")}${o.delivery === "pickup" ? " (איסוף עצמי)" : o.site ? ` — אספקה ל${o.site}` : ""}.` : "",
     "פירוט המידות בקובץ ה-PDF המצורף. נא לאשר מחיר ומועד אספקה. תודה.",
   ];

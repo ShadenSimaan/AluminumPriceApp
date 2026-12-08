@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import { DEFAULT_COSTING_SETTINGS, effectiveCatalog, newProject, normalizeCostingSettings } from "../catalog";
 import { computeProject } from "../compute";
-import { buildGlassOrderPdf, buildHardwareOrderPdf } from "../pdf/productionPdfs";
+import { buildHardwareOrderPdf } from "../pdf/productionPdfs";
 import {
   DEFAULT_GLASS_PRICES,
   buildCode,
@@ -171,7 +171,5 @@ describe("Graziani accessories", () => {
     const ctx = { customerName: "לקוח", quoteLabel: "הצעה 1", dateMs: Date.UTC(2026, 10, 27), supplierName: "גרציאני" };
     const hw = await PDFDocument.load(await buildHardwareOrderPdf(c.hardware, ctx, { withPrices: false }));
     expect(hw.getPageCount()).toBeGreaterThan(0);
-    const glass = await PDFDocument.load(await buildGlassOrderPdf(c.glassRows, ctx));
-    expect(glass.getPageCount()).toBeGreaterThan(0);
   }, 30000);
 });

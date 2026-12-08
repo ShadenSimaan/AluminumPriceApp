@@ -234,7 +234,7 @@ export type ProjectCosting = {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-function lineRef(item: LineItem, index: number): string {
+export function lineRef(item: LineItem, index: number): string {
   return item.configuration?.reference?.trim() || `פריט ${index + 1}`;
 }
 
@@ -614,26 +614,27 @@ export function computeProject(
       if (series && kind && kind !== "fixed" && !hardware.some((h) => !h.fromQuote)) issues.push({ level: "warn", text: `לא הוגדרו כללי פרזול לסדרה ${series} (${OPENING_KIND_LABELS[kind]})` });
     }
     const ruleHardware = hardware.length;
-    // Add-ons chosen on the quotation (motor, tilt-turn mechanism…) are ordered too; a motor is sized to the
-    // window (shutter weight → torque class) and costed at its purchase price.
+    // Add-ons chosen on the quotation (motor, tilt-turn mechanism…) are ordered too. A motor is sized to the
+    // window (W × H × kg/m² → smallest capacity that lifts it) and costed at the supplier's price; one heavier than
+    // the largest motor has no price and is flagged.
     for (const a of item.addons ?? []) {
       if (!a.checked || !a.name.trim() || units <= 0 || /התקנה|הובלה|פירוק|שירות|עבודה|הנחה/.test(a.name)) continue;
       const motor = sizedMotor(a.name, widthMm / 10, heightMm / 10, motors);
-      const model = motor ? (motor.brand === "premium" ? `${motor.cls.somfy} / ${motor.cls.nice}` : `${motor.cls.nm}Nm Ø${motor.cls.tubeMm}`) : "";
+      if (motor?.overLimit) issues.push({ level: "warn", text: `${reference}: תריס ~${motor.weightKg} ק״ג — מעל המנוע הגדול (${motor.cap.maxKg} ק״ג), לתמחור ידני` });
       hardware.push({
-        key: motor ? `addon|motor|${motor.brand}|${motor.cls.nm}` : `addon|${a.name.trim()}`,
+        key: motor ? `addon|motor|${motor.overLimit ? "over" : motor.cap.maxKg}` : `addon|${a.name.trim()}`,
         ruleId: "",
-        makat: motor ? `${motor.cls.nm}Nm` : "",
-        name: motor ? `${a.name.trim()} — ${model}` : a.name.trim(),
-        supplier: motor ? (motor.brand === "premium" ? "Somfy / Nice" : "מנוע כלכלי") : "",
+        makat: motor ? motor.cap.model || `${motor.cap.maxKg} ק״ג` : "",
+        name: motor ? `מנוע לתריס עד ${motor.cap.maxKg} ק״ג${motor.overLimit ? " (חריגה)" : ""}` : a.name.trim(),
+        supplier: motor ? motors.supplier : "",
         series: series ?? "",
         basis: "item",
         qty: units,
-        unitPrice: motor ? motor.cost : 0,
-        verified: true,
+        unitPrice: motor?.cost ?? 0,
+        verified: !motor?.overLimit,
         section: motor ? "מנועים לתריסים" : "תוספות שנבחרו בהצעה",
         fromQuote: true,
-        note: motor ? `תריס ~${motor.weightKg} ק״ג · צינור Ø${motor.cls.tubeMm}${motor.overLimit ? " · מעל טווח — לפצל" : ""}` : undefined,
+        note: motor ? `תריס ~${motor.weightKg} ק״ג${motor.overLimit ? " · מעל טווח המנועים — לתמחור ידני" : ""}` : undefined,
         uses: [{ reference, location, qty: units }],
       });
     }

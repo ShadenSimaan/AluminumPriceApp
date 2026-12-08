@@ -1,4 +1,4 @@
-// Production page tab: הזמנת פרופילים — whole bars per makat for the job, split by supplier (קליל / אלומיל),
+// הזמנת פרופילים (order page) — whole bars per makat for the job, split by supplier (קליל / אלומיל),
 // editable before export; PDF per supplier (with or without prices) and Excel.
 import { useMemo, useState } from "react";
 import { FileDown, FileSpreadsheet, Plus, RotateCcw, Trash2 } from "lucide-react";
@@ -7,6 +7,7 @@ import { bySupplier, profileOrderRows, rowCost, rowKg } from "./profileOrder";
 import type { CostingSettings, ProjectRecord } from "./types";
 import { NumberField, Section, TextField, VerifyBadge } from "./ui";
 import { ils, num1, num2 } from "./format";
+import { makatImageUrl } from "./profileImages";
 
 export function ProfileOrderTab({
   costing,
@@ -65,7 +66,7 @@ export function ProfileOrderTab({
       }
     >
       {rows.length === 0 ? (
-        <div className="text-sm text-slate-500">אין פרופילים להזמנה. בחרו תבניות ייצור בלשונית &quot;פריטים ותבניות&quot; וודאו שלפריטים יש מידות.</div>
+        <div className="text-sm text-slate-500">אין פרופילים להזמנה. בחרו תבניות ייצור בייצור ועלויות ← &quot;פריטים ותבניות&quot; וודאו שלפריטים יש מידות.</div>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -112,6 +113,7 @@ export function ProfileOrderTab({
                   <table className="w-full text-sm min-w-[820px]">
                     <thead>
                       <tr className="text-xs text-slate-500 border-b">
+                        <th className="py-1.5 px-1.5">שרטוט</th>
                         <th className="text-start py-1.5 px-1.5">סדרה</th>
                         <th className="text-start py-1.5 px-1.5">מק״ט</th>
                         <th className="text-start py-1.5 px-1.5">תיאור</th>
@@ -129,6 +131,13 @@ export function ProfileOrderTab({
                         const cost = rowCost(r);
                         return (
                           <tr key={r.key} className="border-b border-slate-100">
+                            <td className="py-1 px-1.5">
+                              {makatImageUrl(r.makat) ? (
+                                <img src={makatImageUrl(r.makat)} alt={`שרטוט ${r.makat}`} loading="lazy" className="h-12 w-16 object-contain rounded bg-white border border-slate-100" />
+                              ) : (
+                                <span className="text-xs text-slate-300">—</span>
+                              )}
+                            </td>
                             <td className="py-1 px-1.5">{r.series}</td>
                             <td className="py-1 px-1.5 font-medium tabular-nums">{r.makat}</td>
                             <td className="py-1 px-1.5">

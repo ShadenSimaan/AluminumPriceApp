@@ -14,11 +14,13 @@ import type {
   KlilCatalog,
   ProductionState,
   ProfileDef,
+  ProfileOverride,
   ProjectRecord,
   TemplateDef,
 } from "./types";
 import { OPENING_KINDS } from "./types";
 import { templateKind } from "./matching";
+import { setUploadedMakatImages } from "./profileImages";
 import type { LinkCatalog } from "../quote/profileSpec";
 import { GRAZIANI_ACCESSORIES, GRAZIANI_RULES, HARDWARE_RULES_VERSION, LEGACY_RULE_ID } from "./graziani";
 import { BUNDLED_GLASS_CONFIGS, DEFAULT_GLASS_PRICES, GLASS_CONFIGS_VERSION, findGlassConfig, glassConfigCode, normalizeBuild } from "./glassRules";
@@ -313,6 +315,7 @@ export function normalizeCostingSettings(raw: unknown): CostingSettings {
     overrides[k] = {
       ...(isFinite(Number(o.weightGm)) && o.weightGm != null ? { weightGm: Number(o.weightGm) } : {}),
       ...(isFinite(Number(o.stockLengthMm)) && o.stockLengthMm != null ? { stockLengthMm: Number(o.stockLengthMm) } : {}),
+      ...profileExtras(o),
     };
   }
   const shutter = rec(r.shutter);
@@ -356,11 +359,33 @@ export function normalizeCostingSettings(raw: unknown): CostingSettings {
     profileOverrides: overrides,
     customProfiles: arr<ProfileDef>(r.customProfiles, (p) =>
       p && str(p.id)
-        ? { id: str(p.id), series: str(p.series), makat: str(p.makat), name: str(p.name), weightGm: num(p.weightGm), supplier: str(p.supplier, "קליל"), stockLengthMm: p.stockLengthMm ? num(p.stockLengthMm) : undefined }
+        ? {
+            id: str(p.id),
+            series: str(p.series),
+            makat: str(p.makat),
+            name: str(p.name),
+            weightGm: num(p.weightGm),
+            supplier: str(p.supplier, "קליל"),
+            stockLengthMm: p.stockLengthMm ? num(p.stockLengthMm) : undefined,
+            ...profileExtras(p),
+          }
         : null
     ),
     customTemplates: arr(r.customTemplates, normalizeTemplate),
   };
+}
+
+/** Text fields of a profile (or of an override of a catalog profile) kept from saved data. */
+function profileExtras(raw: any): ProfileOverride {
+  const o = rec(raw);
+  const out: ProfileOverride = {};
+  if (typeof o.name === "string") out.name = o.name;
+  if (typeof o.supplier === "string" && o.supplier) out.supplier = o.supplier;
+  if (typeof o.image === "string" && /^(data:image\/|\/)/.test(o.image)) out.image = o.image;
+  if (typeof o.category === "string" && o.category) out.category = o.category;
+  if (typeof o.notes === "string" && o.notes) out.notes = o.notes;
+  if (o.hidden === true) out.hidden = true;
+  return out;
 }
 
 function normalizeProject(quoteId: string, raw: any): ProjectRecord {
@@ -396,6 +421,8 @@ function normalizeProject(quoteId: string, raw: any): ProjectRecord {
     profileColor: str(r.profileColor),
     profileNotes: str(r.profileNotes),
     profileEdits: rec(r.profileEdits) as ProjectRecord["profileEdits"],
+    motorEdits: rec(r.motorEdits) as ProjectRecord["motorEdits"],
+    motorNotes: str(r.motorNotes),
     extraProfiles: arr(r.extraProfiles, (x) =>
       x && str(x.id)
         ? { id: str(x.id), makat: str(x.makat), name: str(x.name), series: str(x.series), supplier: str(x.supplier, "קליל"), bars: num(x.bars, 1), stockMm: num(x.stockMm, 6000), weightGm: num(x.weightGm) }
@@ -485,6 +512,8 @@ export function newProject(quoteId: string, settings: CostingSettings): ProjectR
     profileNotes: "",
     profileEdits: {},
     extraProfiles: [],
+    motorEdits: {},
+    motorNotes: "",
   };
 }
 
@@ -507,6 +536,8 @@ export function effectiveCatalog(settings: CostingSettings, base: KlilCatalog = 
     profiles.set(p.id, o ? { ...fixed, ...o } : fixed);
   }
   for (const p of settings.customProfiles) profiles.set(p.id, p);
+  // Uploaded photos replace the bundled drawings everywhere the makat is shown (orders, cutting lists, PDFs).
+  setUploadedMakatImages([...profiles.values()].filter((p) => p.image).map((p) => [p.makat, p.image!]));
   const customById = new Map(settings.customTemplates.map((t) => [t.id, t]));
   const templates = [
     ...base.templates.map((t) => customById.get(t.id) ?? t),

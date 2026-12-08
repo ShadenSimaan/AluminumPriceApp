@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import { DEFAULT_COSTING_SETTINGS, effectiveCatalog, newProject } from "../catalog";
 import { computeProject } from "../compute";
-import { buildCostReportPdf, buildCuttingPdf, buildGlassOrderPdf, buildHardwareOrderPdf, glassOrderCsv } from "../pdf/productionPdfs";
+import { buildCostReportPdf, buildCuttingPdf, buildHardwareOrderPdf } from "../pdf/productionPdfs";
 import { toCustomerPdfPayload } from "../../quote/customerPayload";
 import { buildQuotePdfBytes } from "../../buildPdfWithPdfLib";
 import { DEFAULT_STATE } from "../../appState";
@@ -68,10 +68,9 @@ describe("production documents", () => {
     expect(c.costs.aluminum).toBeGreaterThan(0);
   });
 
-  it("builds the glass order, hardware order, cutting list and cost report PDFs", async () => {
+  it("builds the hardware order, cutting list and cost report PDFs", async () => {
     const c = sampleCosting();
     for (const bytes of [
-      await buildGlassOrderPdf(c.glassRows, ctx),
       await buildHardwareOrderPdf(c.hardware, ctx, { withPrices: false }),
       await buildHardwareOrderPdf(c.hardware, ctx, { withPrices: true }),
       await buildCuttingPdf(c, ctx, { kerfMm: 4, trimMm: 10 }),
@@ -82,12 +81,6 @@ describe("production documents", () => {
     }
   }, 30_000);
 
-  it("exports the glass order as CSV with the requested columns", () => {
-    const csv = glassOrderCsv(sampleCosting().glassRows);
-    expect(csv.startsWith("﻿")).toBe(true);
-    expect(csv).toContain("רוחב זכוכית (מ״מ)");
-    expect(csv).toContain("שטח זכוכית במ״ר");
-  });
 });
 
 describe("customer PDF stays free of internal costs", () => {

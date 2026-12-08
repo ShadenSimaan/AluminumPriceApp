@@ -1,140 +1,170 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- saved settings are untyped JSON */
-// Roller-shutter motors sized by the window: the shutter's weight (width × (height + roll) × slat weight) picks
-// the smallest motor class that lifts it with a safety margin, and the motor add-on on the quotation line is
-// priced from that class — Somfy / Nice (European) or economy (Chinese) motors.
+// Electric roller-shutter motors, sized by the shutter and priced from the Open Art price list.
 //
-// Sources (Dec 2026): motor class by weight — Israeli Somfy dealers list 10 Nm up to 20 kg, 20 Nm up to 40 kg,
-// 30 Nm up to 60 kg, 40 Nm up to 80 kg (17 rpm, Ø45–50 tube); Rademacher's selection aid uses 4 kg/m² for an
-// aluminium slat. Prices — trade list of economy motors ₪294.5 / ₪323 / ₪361 (10 / 20 / 30 Nm); Somfy retail
-// about ₪600–700 (≤20 kg) and ₪750–850 (≤40 kg), ₪1,200–2,000 for heavy motors (alumi.co.il, trisimhashmalim.co.il).
-// The sale prices are anchored to the business' own add-on prices (Somfy/Nice ₪800, Chinese ₪400 for a typical
-// 20 Nm window). All values are editable in the catalog.
+// Weight = width (m) × height (m) × 15 kg/m². The smallest motor whose lifting capacity carries that weight is
+// chosen and its factory price is used once per motor; the customer price is that price + a markup per motor
+// (set in the catalog). A shutter heavier than the largest motor (240 kg) is flagged for manual pricing.
+// Prices are the Open Art list (Dec 2026), before VAT; all values are editable.
 
-export type MotorBrand = "premium" | "economy";
+import type { Addon } from "../types";
+import type { ProfileSpec } from "./profileSpec";
 
-export type MotorClass = {
-  nm: number;
+/** What the motor needs from a price profile. */
+type ProfileLike = { name: string; spec?: Pick<ProfileSpec, "shutter" | "category"> };
+
+export type MotorCapacity = {
   /** Shutter weight the motor lifts (kg). */
   maxKg: number;
-  tubeMm: number;
-  /** Matching models, for the order. */
-  somfy: string;
-  nice: string;
-  /** ₪ before VAT: purchase cost and the add-on price on the quotation. */
-  premium: { cost: number; sale: number };
-  economy: { cost: number; sale: number };
+  /** Factory price per motor (₪, before VAT). */
+  price: number;
+  /** Supplier's model / catalog number, printed on the order (optional). */
+  model: string;
 };
 
-export type SlatType = { id: string; name: string; kgPerM2: number };
-
 export type ShutterMotorSettings = {
-  /** Selected slat (weight per m²). */
-  slatId: string;
-  slats: SlatType[];
-  /** Shutter height added to the window for the roll and the box (cm). */
-  rollAllowanceCm: number;
-  /** Weight × this must not exceed the motor's maxKg. */
-  safetyFactor: number;
-  classes: MotorClass[];
-  /** false = market estimates, not yet checked with the motor supplier. */
+  /** Motor supplier, printed on the order. */
+  supplier: string;
+  /** Shutter weight per m² of window (width × height). */
+  kgPerM2: number;
+  capacities: MotorCapacity[];
+  /** ₪ added to the factory price of every motor for the customer price. */
+  markup: number;
+  /** A line whose price profile has a roller shutter gets the motor add-on ticked when the profile is chosen. */
+  autoAdd: boolean;
+  /** Name of the add-on created when no motor add-on exists in the settings. */
+  addonName: string;
+  /** Order contact at the supplier. */
+  supplierPhone: string;
+  supplierEmail: string;
+  /** false = not yet checked against the supplier's current list. */
   verified: boolean;
 };
 
+export const OPEN_ART_CAPACITIES: MotorCapacity[] = [
+  { maxKg: 16, price: 517, model: "" },
+  { maxKg: 20, price: 558, model: "" },
+  { maxKg: 30, price: 622, model: "" },
+  { maxKg: 40, price: 695, model: "" },
+  { maxKg: 50, price: 760, model: "" },
+  { maxKg: 60, price: 816, model: "" },
+  { maxKg: 70, price: 877, model: "" },
+  { maxKg: 80, price: 946, model: "" },
+  { maxKg: 110, price: 1123, model: "" },
+  { maxKg: 140, price: 1282, model: "" },
+  { maxKg: 170, price: 1439, model: "" },
+  { maxKg: 200, price: 1814, model: "" },
+  { maxKg: 240, price: 1999, model: "" },
+];
+
 export const DEFAULT_SHUTTER_MOTORS: ShutterMotorSettings = {
-  slatId: "light39",
-  slats: [
-    { id: "light39", name: "תריס אור — שלב אלומיניום מוקצף 39 מ״מ", kgPerM2: 3.5 },
-    { id: "foam55", name: "שלב אלומיניום מוקצף 55 מ״מ", kgPerM2: 4.5 },
-    { id: "extruded", name: "שלב אלומיניום משוך / ביטחון", kgPerM2: 9 },
-  ],
-  rollAllowanceCm: 25,
-  safetyFactor: 1.15,
-  classes: [
-    { nm: 10, maxKg: 20, tubeMm: 50, somfy: "LT50 10/17", nice: "Era M 10/17", premium: { cost: 450, sale: 700 }, economy: { cost: 295, sale: 350 } },
-    { nm: 20, maxKg: 40, tubeMm: 50, somfy: "LT50 20/17", nice: "Era M 20/17", premium: { cost: 520, sale: 800 }, economy: { cost: 323, sale: 400 } },
-    { nm: 30, maxKg: 60, tubeMm: 50, somfy: "LT50 30/17", nice: "Era M 30/17", premium: { cost: 600, sale: 900 }, economy: { cost: 361, sale: 450 } },
-    { nm: 40, maxKg: 80, tubeMm: 50, somfy: "LT50 40/17", nice: "Era M 40/17", premium: { cost: 700, sale: 1050 }, economy: { cost: 420, sale: 520 } },
-    { nm: 50, maxKg: 100, tubeMm: 60, somfy: "LT50 50/12", nice: "Era M 50/12", premium: { cost: 850, sale: 1250 }, economy: { cost: 480, sale: 600 } },
-    { nm: 80, maxKg: 160, tubeMm: 70, somfy: "LT60 80/17", nice: "Era L 80/17", premium: { cost: 1100, sale: 1600 }, economy: { cost: 600, sale: 750 } },
-  ],
-  verified: false,
+  supplier: "Open Art",
+  kgPerM2: 15,
+  capacities: OPEN_ART_CAPACITIES,
+  markup: 0,
+  autoAdd: true,
+  addonName: "מנוע חשמלי לתריס",
+  supplierPhone: "",
+  supplierEmail: "",
+  verified: true,
 };
 
-/** Which motor family an add-on is ("מנוע חשמלי סומפי/נייס" → premium, "מנוע סיני" → economy); null = not a motor. */
-export function motorBrandOf(addonName: string): MotorBrand | null {
-  if (!/מנוע|motor/i.test(addonName)) return null;
-  if (/סיני|סין|china|chinese|זול|כלכלי/i.test(addonName)) return "economy";
-  return "premium";
+/** An add-on that stands for a shutter motor ("מנוע חשמלי סומפי/נייס", "מנוע סיני"…). */
+export function isMotorAddon(addonName: string): boolean {
+  return /מנוע|motor/i.test(addonName);
 }
 
-export function shutterWeightKg(widthCm: number, heightCm: number, s: ShutterMotorSettings): number {
-  const slat = s.slats.find((x) => x.id === s.slatId) ?? s.slats[0];
-  const area = (Math.max(0, widthCm) / 100) * ((Math.max(0, heightCm) + s.rollAllowanceCm) / 100);
-  return Math.round(area * (slat?.kgPerM2 ?? 4) * 10) / 10;
+/** Shutter weight in kg (one decimal): width (m) × height (m) × kg/m². */
+export function shutterWeightKg(widthCm: number, heightCm: number, s: Pick<ShutterMotorSettings, "kgPerM2">): number {
+  const kg = (Math.max(0, widthCm) / 100) * (Math.max(0, heightCm) / 100) * s.kgPerM2;
+  return Math.round(kg * 10) / 10;
 }
 
 export type MotorPick = {
-  cls: MotorClass;
+  /** The chosen capacity; the largest one when the shutter is heavier than every motor. */
+  cap: MotorCapacity;
   weightKg: number;
-  /** Heavier than the largest class: split the shutter or use an industrial motor. */
+  /** Heavier than the largest motor: price by hand (split the shutter or a special motor). */
   overLimit: boolean;
 };
 
 export function pickMotor(widthCm: number, heightCm: number, s: ShutterMotorSettings): MotorPick | null {
-  if (!(widthCm > 0) || !(heightCm > 0) || !s.classes.length) return null;
+  if (!(widthCm > 0) || !(heightCm > 0) || !s.capacities.length) return null;
   const weightKg = shutterWeightKg(widthCm, heightCm, s);
-  const need = weightKg * s.safetyFactor;
-  const sorted = [...s.classes].sort((a, b) => a.maxKg - b.maxKg);
-  const cls = sorted.find((c) => c.maxKg >= need) ?? sorted[sorted.length - 1];
-  return { cls, weightKg, overLimit: cls.maxKg < need };
+  const sorted = [...s.capacities].sort((a, b) => a.maxKg - b.maxKg);
+  const cap = sorted.find((c) => c.maxKg >= weightKg);
+  return cap ? { cap, weightKg, overLimit: false } : { cap: sorted[sorted.length - 1], weightKg, overLimit: true };
 }
 
-export type SizedMotor = MotorPick & { brand: MotorBrand; sale: number; cost: number; label: string };
+export type SizedMotor = MotorPick & {
+  /** Factory price; null when over the limit (manual pricing). */
+  cost: number | null;
+  /** Customer price = factory price + markup; null when over the limit. */
+  sale: number | null;
+  label: string;
+};
 
-/** The motor an add-on stands for on a window of this size; null when the add-on is not a motor or no size. */
+export function motorLabel(p: MotorPick): string {
+  return p.overLimit ? `תריס ~${p.weightKg} ק״ג — מעל ${p.cap.maxKg} ק״ג, לתמחור ידני` : `מנוע ${p.cap.maxKg} ק״ג · תריס ~${p.weightKg} ק״ג`;
+}
+
+/** The motor an add-on stands for on a window of this size; null when the add-on is not a motor or there is no size. */
 export function sizedMotor(addonName: string, widthCm: number, heightCm: number, s: ShutterMotorSettings): SizedMotor | null {
-  const brand = motorBrandOf(addonName);
-  if (!brand) return null;
+  if (!isMotorAddon(addonName)) return null;
   const pick = pickMotor(widthCm, heightCm, s);
   if (!pick) return null;
-  const p = pick.cls[brand];
-  const model = brand === "premium" ? `${pick.cls.somfy} / ${pick.cls.nice}` : `${pick.cls.nm}Nm Ø${pick.cls.tubeMm}`;
-  return {
-    ...pick,
-    brand,
-    sale: p.sale,
-    cost: p.cost,
-    label: `${pick.cls.nm}Nm · ${model} · תריס ~${pick.weightKg} ק״ג${pick.overLimit ? " · מעל טווח המנועים — לפצל" : ""}`,
-  };
+  const cost = pick.overLimit ? null : pick.cap.price;
+  return { ...pick, cost, sale: cost == null ? null : cost + (s.markup || 0), label: motorLabel(pick) };
+}
+
+/** Whether a price profile is sold with a roller shutter that can be motorised (תריס אור, ארגז תריס). */
+export function profileHasRollerShutter(profile: ProfileLike | undefined): boolean {
+  if (!profile) return false;
+  const spec = profile.spec;
+  if (spec) return spec.shutter === "roller" || spec.shutter === "unspecified" || spec.category === "shutter_box";
+  return /תריס\s*(אור|גלילה|חשמלי)|ארגז/.test(profile.name);
+}
+
+/**
+ * Ticks the motor add-on on a line whose profile has a roller shutter (when `autoAdd` is on and no motor is ticked):
+ * the motor add-on from the settings (a non-"סיני" one first), or a line add-on named `addonName` when there is none.
+ * The price follows the window size (see QuotePage); returns the same array when nothing changes.
+ */
+export function withAutoMotor(addons: Addon[], globalAddons: Addon[], profile: ProfileLike | undefined, widthCm: number, heightCm: number, s: ShutterMotorSettings, newId: () => string): Addon[] {
+  if (!s.autoAdd || !profileHasRollerShutter(profile)) return addons;
+  if (addons.some((a) => a.checked && isMotorAddon(a.name))) return addons;
+  const motors = globalAddons.filter((a) => isMotorAddon(a.name));
+  const preferred = motors.find((a) => !/סיני|כלכלי/.test(a.name)) ?? motors[0];
+  const sized = sizedMotor(preferred?.name ?? s.addonName, widthCm, heightCm, s);
+  const priced = sized?.sale != null ? { price: String(sized.sale), sizedNote: sized.label } : sized ? { sizedNote: sized.label } : {};
+  if (preferred) {
+    const current = addons.find((a) => a.id === preferred.id || a.name === preferred.name);
+    const next: Addon = { ...(current ?? preferred), ...(current?.priceManual ? {} : priced), id: preferred.id, name: preferred.name, checked: true };
+    return [...addons.filter((a) => a.id !== preferred.id && a.name !== preferred.name), next];
+  }
+  return [...addons, { id: newId(), name: s.addonName, price: priced.price ?? "0", checked: true, custom: true, autoMotor: true, ...(priced.sizedNote ? { sizedNote: priced.sizedNote } : {}) }];
 }
 
 const num = (v: unknown, d: number) => (typeof v === "number" && isFinite(v) ? v : typeof v === "string" && v.trim() && isFinite(Number(v)) ? Number(v) : d);
+const str = (v: unknown, d = "") => (typeof v === "string" ? v : d);
 
+/** Reads saved settings; the earlier torque-class model (no `capacities`) is replaced by the Open Art list. */
 export function normalizeShutterMotors(raw: unknown): ShutterMotorSettings {
   const d = DEFAULT_SHUTTER_MOTORS;
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const classes = Array.isArray(r.classes)
-    ? (r.classes as Record<string, any>[])
-        .filter((c) => c && num(c.nm, 0) > 0)
-        .map((c) => ({
-          nm: num(c.nm, 0),
-          maxKg: num(c.maxKg, 0),
-          tubeMm: num(c.tubeMm, 50),
-          somfy: typeof c.somfy === "string" ? c.somfy : "",
-          nice: typeof c.nice === "string" ? c.nice : "",
-          premium: { cost: num(c.premium?.cost, 0), sale: num(c.premium?.sale, 0) },
-          economy: { cost: num(c.economy?.cost, 0), sale: num(c.economy?.sale, 0) },
-        }))
-    : [];
-  const slats = Array.isArray(r.slats)
-    ? (r.slats as Record<string, any>[]).filter((x) => x && typeof x.id === "string").map((x) => ({ id: x.id, name: String(x.name ?? ""), kgPerM2: num(x.kgPerM2, 4) }))
-    : [];
+  if (!Array.isArray(r.capacities)) return structuredClone(d);
+  const capacities = (r.capacities as Record<string, any>[])
+    .filter((c) => c && num(c.maxKg, 0) > 0)
+    .map((c) => ({ maxKg: num(c.maxKg, 0), price: num(c.price, 0), model: str(c.model) }))
+    .sort((a, b) => a.maxKg - b.maxKg);
   return {
-    slatId: typeof r.slatId === "string" ? r.slatId : d.slatId,
-    slats: slats.length ? slats : structuredClone(d.slats),
-    rollAllowanceCm: num(r.rollAllowanceCm, d.rollAllowanceCm),
-    safetyFactor: num(r.safetyFactor, d.safetyFactor) || d.safetyFactor,
-    classes: classes.length ? classes : structuredClone(d.classes),
-    verified: r.verified === true,
+    supplier: str(r.supplier, d.supplier) || d.supplier,
+    kgPerM2: num(r.kgPerM2, d.kgPerM2) || d.kgPerM2,
+    capacities: capacities.length ? capacities : structuredClone(d.capacities),
+    markup: num(r.markup, 0),
+    autoAdd: r.autoAdd !== false,
+    addonName: str(r.addonName, d.addonName) || d.addonName,
+    supplierPhone: str(r.supplierPhone),
+    supplierEmail: str(r.supplierEmail),
+    verified: r.verified !== false,
   };
 }

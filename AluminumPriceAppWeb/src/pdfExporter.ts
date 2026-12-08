@@ -4,7 +4,7 @@
 import type { DocumentType, PdfDocumentKind, SeriesAppendixSettings } from "./types";
 import type { RfqItem } from "./rfq/types";
 import type { DiscountMode, PriceBasis } from "./quote/pricing";
-import { ADDITION_PROFILE_LABEL, documentTypeFolderName, normalizeDocumentType } from "./types";
+import { ADDITION_PROFILE_LABEL, normalizeDocumentType, pdfFolderSegments } from "./types";
 
 // Check if running in Tauri
 function isTauri(): boolean {
@@ -17,7 +17,8 @@ async function getPdfSavePath(
   filename: string,
   year: number,
   customFolder?: string,
-  documentType?: PdfDocumentKind
+  documentType?: PdfDocumentKind,
+  group?: string
 ): Promise<string | null> {
   if (!isTauri()) {
     return null; // Browser - use download
@@ -111,24 +112,12 @@ async function getPdfSavePath(
       throw new Error("Base path is empty or undefined");
     }
     
-    // Build folder structure using path.join for proper path handling
-    // [BASE_PATH]/[YEAR]/filename.pdf
-    // If using Desktop, add document-type folder; otherwise use base directly
-    const typeFolder = documentTypeFolderName(documentType);
-    let quotesFolder: string;
-    if (customFolder && customFolder.trim()) {
-      // Custom folder: organize directly by year
-      quotesFolder = basePath;
-    } else {
-      // Desktop: use type subfolder (הצעת מחיר / חשבון עסקה)
-      quotesFolder = await pathApi.join(basePath, typeFolder);
-    }
-    
-    const yearFolder = await pathApi.join(quotesFolder, String(year));
-    const fullPath = await pathApi.join(yearFolder, filename);
-    
-    console.log("Quotes folder:", quotesFolder);
-    console.log("Year folder:", yearFolder);
+    // [BASE_PATH]/[document type]/[YEAR]/[customer or supplier]/filename.pdf
+    // Every kind of PDF gets its own folder, in the Settings folder as well as on the Desktop.
+    const targetFolder = await pathApi.join(basePath, ...pdfFolderSegments(documentType, year, group));
+    const fullPath = await pathApi.join(targetFolder, filename);
+
+    console.log("Target folder:", targetFolder);
     console.log("Full path:", fullPath);
     
     // Create folders if they don't exist
@@ -208,21 +197,8 @@ async function getPdfSavePath(
         }
       };
       
-      // Create quotes folder
-      if (!(await fsApi.exists(quotesFolder))) {
-        console.log("Creating quotes folder...");
-        await ensureDirectory(quotesFolder);
-      } else {
-        console.log("Quotes folder already exists");
-      }
-      
-      // Create year folder
-      if (!(await fsApi.exists(yearFolder))) {
-        console.log("Creating year folder...");
-        await ensureDirectory(yearFolder);
-      } else {
-        console.log("Year folder already exists");
-      }
+      // Create the target folder (and its type / year parents)
+      await ensureDirectory(targetFolder);
     } catch (folderError: any) {
       console.error("Failed to create folders:", folderError);
       if (customFolder && customFolder.trim()) {
@@ -573,6 +549,8 @@ export async function exportQuotePdf(payload: PdfQuotePayload, options: { openAf
     payload.documentNumber,
     pdfCompanyNames(payload.items)
   );
+  // Each customer gets a folder of their own: הצעת מחיר/2026/משה כהן/...
+  const group = pdfCustomerFolder(customerName);
 
   // Always write the PDF that הדפסה opens. Reusing an older file showed a different document.
   let replaceExisting = false;
@@ -583,13 +561,13 @@ export async function exportQuotePdf(payload: PdfQuotePayload, options: { openAf
         filename,
         yyyy,
         payload.pdfSaveFolder,
-        documentType
+        documentType,
+        group
       );
       if (!savePath && payload.pdfSaveFolder?.trim()) {
         const pathModule = await import("@tauri-apps/api/path");
         const base = payload.pdfSaveFolder.trim();
-        const yearFolder = await pathModule.join(base, String(yyyy));
-        savePath = await pathModule.join(yearFolder, filename);
+        savePath = await pathModule.join(base, ...pdfFolderSegments(documentType, yyyy, group), filename);
       }
       if (savePath && (await fsModule.exists(savePath))) replaceExisting = true;
     } catch (existingCheckErr: any) {
@@ -619,20 +597,26 @@ export async function exportQuotePdf(payload: PdfQuotePayload, options: { openAf
     year: yyyy,
     pdfSaveFolder: payload.pdfSaveFolder,
     documentType,
+    group,
     replaceExisting,
     openAfterSave: options.openAfterSave,
   });
 }
 
+/** Customer folder name for quotes / payment requests ("לכבוד משה כהן" → "משה כהן"). */
+export function pdfCustomerFolder(customerName: string): string {
+  return (customerName || "").trim().replace(/^לכבוד\s+/, "");
+}
+
 /**
- * Save already-built PDF bytes: Tauri → [custom folder or Desktop/{type}]/[year]/filename and reveal it;
- * browser → open in a new tab and download.
+ * Save already-built PDF bytes: Tauri → [custom folder or Desktop]/{type}/[year]/[group]/filename and reveal it;
+ * browser → open in a new tab and download. `group` is the customer / supplier / job folder inside the year.
  */
 export async function savePdfBytes(
   pdfArrayBuffer: ArrayBuffer,
-  opts: { filename: string; year: number; pdfSaveFolder?: string; documentType?: PdfDocumentKind; replaceExisting?: boolean; openAfterSave?: boolean }
+  opts: { filename: string; year: number; pdfSaveFolder?: string; documentType?: PdfDocumentKind; group?: string; replaceExisting?: boolean; openAfterSave?: boolean }
 ): Promise<PdfExportResult> {
-  const { filename, documentType } = opts;
+  const { filename, documentType, group } = opts;
   const openAfterSave = opts.openAfterSave !== false;
   const yyyy = opts.year;
   const payload = { pdfSaveFolder: opts.pdfSaveFolder };
@@ -660,13 +644,14 @@ export async function savePdfBytes(
         filename,
         yyyy,
         payload.pdfSaveFolder,
-        documentType
+        documentType,
+        group
       );
-      
+
       if (!savePath && payload.pdfSaveFolder && payload.pdfSaveFolder.trim()) {
         console.warn("getPdfSavePath returned null; using shown folder path");
         const base = payload.pdfSaveFolder.trim();
-        const yearFolder = await pathModule.join(base, String(yyyy));
+        const yearFolder = await pathModule.join(base, ...pdfFolderSegments(documentType, yyyy, group));
         savePath = await pathModule.join(yearFolder, filename);
         console.log("Built save path from shown folder:", savePath);
         // Scope and create year folder so the write can succeed
@@ -1002,17 +987,13 @@ export async function getPdfSaveFolderPath(
     let basePath: string;
     if (customFolder && customFolder.trim()) {
       basePath = customFolder.trim();
+    } else if (typeof pathApi.desktopDir === "function") {
+      basePath = await pathApi.desktopDir();
     } else {
-      if (typeof pathApi.desktopDir === "function") {
-        basePath = await pathApi.desktopDir();
-      } else {
-        const homeDir = await pathApi.homeDir();
-        basePath = await pathApi.join(homeDir, "Desktop");
-      }
-      basePath = await pathApi.join(basePath, documentTypeFolderName(documentType));
+      const homeDir = await pathApi.homeDir();
+      basePath = await pathApi.join(homeDir, "Desktop");
     }
-    const yearFolder = await pathApi.join(basePath, String(year));
-    return yearFolder;
+    return await pathApi.join(basePath, ...pdfFolderSegments(documentType, year));
   } catch {
     return null;
   }

@@ -1,5 +1,6 @@
 // Small shared inputs for the production pages.
 import { useEffect, useState, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 
 /** Number input that keeps the typed text while editing and commits a number (or null) on blur/Enter. */
 export function NumberField({
@@ -102,4 +103,36 @@ export function Section({ title, subtitle, actions, children }: { title: ReactNo
 
 export function VerifyBadge({ children = "לאימות" }: { children?: ReactNode }) {
   return <span className="inline-block rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] px-1.5 leading-5 whitespace-nowrap">{children}</span>;
+}
+
+/** Card with a title that opens and closes its content. */
+export function Collapsible({ title, subtitle, children, defaultOpen = false, badge }: { title: string; subtitle?: string; children: ReactNode; defaultOpen?: boolean; badge?: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className="card w-full min-w-0">
+      <button type="button" className="w-full flex items-center gap-2 px-4 py-3 text-start" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        <div className="flex-1 min-w-0">
+          <div className="font-semibold">
+            {title} {badge}
+          </div>
+          {subtitle && <div className="text-sm text-slate-500">{subtitle}</div>}
+        </div>
+        <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+      </button>
+      {open && <div className="px-4 pb-4 grid gap-3">{children}</div>}
+    </section>
+  );
+}
+
+export function Kpi({ label, value, tone, note }: { label: string; value: string; tone?: "good" | "bad" | "warn"; note?: string }) {
+  const color = tone === "bad" ? "text-rose-700" : tone === "warn" ? "text-amber-700" : tone === "good" ? "text-emerald-700" : "";
+  return (
+    <div className="card p-3">
+      <div className="text-xs text-slate-500">{label}</div>
+      <div className={`text-xl font-bold tabular-nums mt-0.5 ${color}`} dir="ltr" style={{ textAlign: "right" }}>
+        {value}
+      </div>
+      {note && <div className="text-[11px] text-amber-700 mt-0.5">{note}</div>}
+    </div>
+  );
 }

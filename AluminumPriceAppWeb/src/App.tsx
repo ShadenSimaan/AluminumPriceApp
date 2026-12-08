@@ -1,5 +1,5 @@
 // FILE: src/App.tsx
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Settings } from "lucide-react";
 import { exportQuotePdf, getPdfFilename, openPdfSaveFolder, pdfCompanyNames, printQuotePdf } from "./pdfExporter";
 import { buildWhatsappMessage, normalizeWhatsappPhone, sendPdfOnWhatsapp } from "./share/whatsapp";
@@ -17,6 +17,8 @@ import { confirmDestructive } from "./confirmDialog";
 import { applyCustomerImport, type DraftRow } from "./customers/customerImport";
 import { normalizeDiscountMode, parseMoneyInput, quoteMoney } from "./quote/pricing";
 import { duplicateLineItem, lineAfterProfileSync, remapQuoteItems, withSubtotal } from "./quote/windowLine";
+import { withAutoMotor } from "./quote/shutterMotors";
+import type { OrderKind } from "./production/ProductionPage";
 import { toCustomerPdfPayload } from "./quote/customerPayload";
 import { defaultSeriesAppendix, normalizeSeriesAppendix } from "./quote/series/settings";
 import { groupProfilesByManufacturer, logoFileToPngDataUrl } from "./quote/manufacturers";
@@ -24,7 +26,9 @@ import ManufacturerBadge from "./quote/ManufacturerBadge";
 import { CompanySelect } from "./quote/ProfileOptions";
 import { ProfileAnalysisPanel, ProfileSpecEditor, ProfileSpecSummary } from "./quote/ProfileSpecPanel";
 import { organizeProfiles } from "./quote/profileSpec";
-import { linkCatalog } from "./production/catalog";
+import { effectiveCatalog, linkCatalog } from "./production/catalog";
+import { profileUnitCosts } from "./production/profileUnitCost";
+import { ProfileUnitCostCell, ProfileUnitCostDetails } from "./production/ProfileUnitCostCell";
 import { createGlassOrder } from "./production/glassOrders";
 import type { SupplierRequest } from "./rfq/types";
 import { buildCustomerQuoteFromRfq, type ConvertToQuoteOptions } from "./rfq/toCustomerQuote";
@@ -43,7 +47,10 @@ const RfqPage = React.lazy(() => import("./rfq/RfqPage"));
 const ProductionPage = React.lazy(() => import("./production/ProductionPage"));
 const CostCatalogPage = React.lazy(() => import("./production/CostCatalogPage"));
 const GlassOrdersPage = React.lazy(() => import("./production/GlassOrdersPage"));
-const ShutterMotorPanel = React.lazy(() => import("./quote/ShutterMotorPanel"));
+const JobOrdersPage = React.lazy(() => import("./production/JobOrdersPage"));
+/** Sidebar tab of each job page (order pages and the cutting list), and back. */
+const JOB_PAGE_TAB = { profiles: "profileOrders", hardware: "hardwareOrders", motors: "motorOrders", cutting: "cuttingJobs" } as const;
+const JOB_PAGE_KIND = { profileOrders: "profiles", hardwareOrders: "hardware", motorOrders: "motors", cuttingJobs: "cutting" } as const;
 
 /** The quote's phone, or the phone saved on the customer's card when the quote has none. */
 function customerPhoneFor(state: AppState): string {
@@ -611,7 +618,14 @@ export default function App() {
     const p = state.profiles.find((pr) => pr.id === activeProfileId);
     const preserveUnitPrice = skipProfileUnitPriceSyncRef.current;
     skipProfileUnitPriceSyncRef.current = false;
-    setItemEditor((e) => lineAfterProfileSync(e, p, preserveUnitPrice));
+    setItemEditor((e) => {
+      const next = lineAfterProfileSync(e, p, preserveUnitPrice);
+      // Choosing a profile with a roller shutter ticks the motor add-on (setting "auto add"), priced by size.
+      if (!p || e.profileId === p.id) return next;
+      const addons = withAutoMotor(next.addons, state.addons, p, parseLooseNumber(next.widthCm), parseLooseNumber(next.heightCm), state.shutterMotors, uuid);
+      return addons === next.addons ? next : withSubtotal({ ...next, addons });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the chosen profile changes
   }, [activeProfileId, state.profiles]);
 
   const rfqSlice: RfqSlice = {
@@ -1077,10 +1091,36 @@ export default function App() {
   /** Opens a glass order on the הזמנת זכוכית page; with a quote id and no order id, creates one for that job. */
   function openGlassOrder(target: { orderId?: string; quoteId?: string }) {
     setState((s) => {
-      if (target.orderId) return { ...s, ui: { ...s.ui, tab: "glassOrders", glassOrderId: target.orderId } };
+      if (target.orderId) return { ...s, ui: { ...s.ui, tab: "glassOrders", glassOrderId: target.orderId, glassSettings: false } };
       const { production, order } = createGlassOrder(s, target.quoteId);
-      return { ...s, production, ui: { ...s.ui, tab: "glassOrders", glassOrderId: order.id } };
+      return { ...s, production, ui: { ...s.ui, tab: "glassOrders", glassOrderId: order.id, glassSettings: false } };
     });
+    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+  }
+
+  /**
+   * Opens a job on an order page. Glass: the job's newest order, or a new one when it has none.
+   * Profiles / hardware: the job's order on that page.
+   */
+  function openOrders(kind: OrderKind, quoteId: string) {
+    if (kind === "glass") {
+      const latest = [...state.production.glassOrders].filter((o) => o.quoteId === quoteId).sort((a, b) => b.number - a.number)[0];
+      openGlassOrder(latest ? { orderId: latest.id } : { quoteId });
+      return;
+    }
+    setState((s) => ({ ...s, ui: { ...s.ui, tab: JOB_PAGE_TAB[kind], orderQuoteId: quoteId, orderSettings: false } }));
+    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+  }
+
+  /** Opens the settings of an order page (the prices that moved out of מחירון ייצור). */
+  function openOrderSettings(kind: OrderKind) {
+    setState((s) => ({
+      ...s,
+      ui:
+        kind === "glass"
+          ? { ...s.ui, tab: "glassOrders", glassOrderId: undefined, glassSettings: true }
+          : { ...s.ui, tab: JOB_PAGE_TAB[kind], orderSettings: true },
+    }));
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   }
 
@@ -1415,11 +1455,23 @@ export default function App() {
   const profileMarket = useProfileMarket(state, setState);
   const [expandedMarketProfile, setExpandedMarketProfile] = useState<string | null>(null);
   const [expandedSpecProfile, setExpandedSpecProfile] = useState<string | null>(null);
+  /** עלות למ״ר: expense of a 1 m² sample of each profile, from the production price list. */
+  const [expandedCostProfile, setExpandedCostProfile] = useState<string | null>(null);
+  const profileCosts = useMemo(
+    () => profileUnitCosts(state.profiles, state.production.settings, effectiveCatalog(state.production.settings), state.shutterMotors, state.addons),
+    [state.profiles, state.production.settings, state.shutterMotors, state.addons]
+  );
   async function checkAllProfilesMarket() {
     const ids = state.profiles.map((p) => p.id);
     if (!ids.length) return;
+    const costNote =
+      state.marketSettings.mode === "gemini"
+        ? "החיפוש דרך Gemini בחינם (במסלול החינמי יש מגבלת בקשות ליום — אם נחסמים, ממתינים ומנסים שוב)."
+        : state.marketSettings.mode === "proxy"
+          ? "העלות לפי שרת הביניים."
+          : `כל בדיקה עולה כ-1–3 ₪ (סה״כ כ-${ids.length}–${ids.length * 3} ₪).`;
     const ok = await confirmDestructive(
-      `לבדוק מחיר שוק ל-${ids.length} פרופילים? כל בדיקה מחפשת באינטרנט 1–3 דקות ועולה כ-1–3 ₪ (סה״כ כ-${ids.length}–${ids.length * 3} ₪).`,
+      `לבדוק מחיר שוק ל-${ids.length} פרופילים? כל בדיקה מחפשת באינטרנט 1–3 דקות. ${costNote}`,
       { title: "בדיקת מחירי שוק", okLabel: "כן, לבדוק", cancelLabel: "ביטול" }
     );
     if (ok) void profileMarket.check(ids);
@@ -1446,7 +1498,7 @@ export default function App() {
   }
 
   function navigateTo(tab: AppState["ui"]["tab"]) {
-    setState((s) => ({ ...s, ui: { ...s.ui, tab, settingsOpen: false, profilesSettingsOpen: false } }));
+    setState((s) => ({ ...s, ui: { ...s.ui, tab, settingsOpen: false, profilesSettingsOpen: false, orderSettings: false, glassSettings: false } }));
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   }
   function closeSettings() {
@@ -1797,6 +1849,7 @@ export default function App() {
         onNewQuote={() => startNewEmptyQuote()}
         customerCount={state.customers.length}
         quoteCount={state.quotes.length}
+        onOpenSettings={openOrderSettings}
       />
       <main className="app-main">
         {/* Pages */}
@@ -1904,7 +1957,7 @@ export default function App() {
               onOpenQuote={openQuote}
               onSetStatus={setQuoteStatus}
               onGoToCatalog={() => navigateTo("costCatalog")}
-              onOpenGlassOrder={openGlassOrder}
+              onOpenOrders={openOrders}
               showToast={showToast}
             />
           </React.Suspense>
@@ -1913,9 +1966,35 @@ export default function App() {
             <GlassOrdersPage
               state={state}
               orderId={state.ui.glassOrderId}
-              onSelectOrder={(id) => setState((s) => ({ ...s, ui: { ...s.ui, glassOrderId: id } }))}
+              onSelectOrder={(id) => setState((s) => ({ ...s, ui: { ...s.ui, glassOrderId: id, glassSettings: false } }))}
+              settingsOpen={!!state.ui.glassSettings}
+              onSettingsOpen={(open) => {
+                setState((s) => ({ ...s, ui: { ...s.ui, glassSettings: open } }));
+                if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+              }}
               onUpdateProduction={updateProduction}
               onOpenProduction={openProduction}
+              onOpenOrders={openOrders}
+              showToast={showToast}
+            />
+          </React.Suspense>
+        ) : state.ui.tab in JOB_PAGE_KIND ? (
+          <React.Suspense fallback={<div className="card p-6 text-center text-slate-500">…</div>}>
+            <JobOrdersPage
+              key={state.ui.tab}
+              kind={JOB_PAGE_KIND[state.ui.tab as keyof typeof JOB_PAGE_KIND]}
+              state={state}
+              quoteId={state.ui.orderQuoteId}
+              onSelectQuote={(id) => setState((s) => ({ ...s, ui: { ...s.ui, orderQuoteId: id, orderSettings: false } }))}
+              settingsOpen={!!state.ui.orderSettings}
+              onSettingsOpen={(open) => {
+                setState((s) => ({ ...s, ui: { ...s.ui, orderSettings: open } }));
+                if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+              }}
+              onUpdateProduction={updateProduction}
+              onUpdateMotors={(shutterMotors) => setState((s) => ({ ...s, shutterMotors }))}
+              onOpenProduction={openProduction}
+              onOpenOrders={openOrders}
               showToast={showToast}
             />
           </React.Suspense>
@@ -1925,6 +2004,7 @@ export default function App() {
               production={state.production}
               onUpdate={updateProduction}
               onBack={state.ui.productionQuoteId ? () => navigateTo("production") : undefined}
+              onOpenOrderSettings={openOrderSettings}
               profiles={state.profiles}
               manufacturers={state.manufacturers}
             />
@@ -2199,11 +2279,12 @@ export default function App() {
               />
 
               <div className="border rounded-lg overflow-x-auto">
-                <table className="w-full min-w-[900px] text-sm table-fixed">
+                <table className="w-full min-w-[1040px] text-sm table-fixed">
                   <colgroup>
-                    <col className="w-[30%]" />
+                    <col className="w-[28%]" />
                     <col className="w-[11rem]" />
                     <col className="w-[7.5rem]" />
+                    <col className="w-[9.5rem]" />
                     <col className="w-[11rem]" />
                     <col className="w-[8.5rem]" />
                     <col className="w-[4.5rem]" />
@@ -2213,6 +2294,7 @@ export default function App() {
                       <ThSettings>שם</ThSettings>
                       <ThSettings>מפרט וחיתוך</ThSettings>
                       <ThSettings>מחיר למ״ר</ThSettings>
+                      <ThSettings>עלות למ״ר</ThSettings>
                       <ThSettings>מחיר שוק למ״ר</ThSettings>
                       <ThSettings>חברה</ThSettings>
                       <ThSettings>פעולות</ThSettings>
@@ -2222,7 +2304,7 @@ export default function App() {
                     {state.profiles.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={6}
+                          colSpan={7}
                           className="py-6 text-center text-slate-500"
                         >
                           אין פרופילים
@@ -2231,7 +2313,7 @@ export default function App() {
                     ) : (
                       groupProfilesByManufacturer(state.profiles, state.manufacturers).flatMap((group) => [
                         <tr key={`group-${group.manufacturer?.id ?? "none"}`} className="border-t bg-slate-100/70">
-                          <td colSpan={6} className="px-3 py-2">
+                          <td colSpan={7} className="px-3 py-2">
                             <div className="flex items-center gap-2">
                               {group.manufacturer ? (
                                 <>
@@ -2313,6 +2395,13 @@ export default function App() {
                             )}
                           </TdSettings>
                           <TdSettings className="whitespace-normal">
+                            <ProfileUnitCostCell
+                              cost={profileCosts.get(p.id)}
+                              expanded={expandedCostProfile === p.id}
+                              onToggle={() => setExpandedCostProfile((cur) => (cur === p.id ? null : p.id))}
+                            />
+                          </TdSettings>
+                          <TdSettings className="whitespace-normal">
                             <ProfileMarketCell
                               stats={marketStats}
                               running={profileMarket.running.has(p.id)}
@@ -2344,8 +2433,17 @@ export default function App() {
                         ...(expandedSpecProfile === p.id
                           ? [
                               <tr key={`${p.id}-spec`}>
-                                <td colSpan={6} className="p-0">
+                                <td colSpan={7} className="p-0">
                                   <ProfileSpecEditor profile={p} settings={state.production.settings} onChange={(patch) => updateProfile(p.id, patch)} />
+                                </td>
+                              </tr>,
+                            ]
+                          : []),
+                        ...(expandedCostProfile === p.id && profileCosts.get(p.id)
+                          ? [
+                              <tr key={`${p.id}-cost`} className="border-t border-slate-200">
+                                <td colSpan={7} className="p-0">
+                                  <ProfileUnitCostDetails profile={p} cost={profileCosts.get(p.id)!} />
                                 </td>
                               </tr>,
                             ]
@@ -2353,7 +2451,7 @@ export default function App() {
                         ...(marketOpen && marketSnap
                           ? [
                               <tr key={`${p.id}-market`} className="border-t border-sky-100">
-                                <td colSpan={6} className="p-0">
+                                <td colSpan={7} className="p-0">
                                   <ProfileMarketDetails profile={p} stats={marketStats} snapshot={marketSnap} />
                                 </td>
                               </tr>,
@@ -2367,11 +2465,18 @@ export default function App() {
                 </table>
               </div>
 
-              {/* Shutter motors: sizes and prices used by motor add-ons */}
-              <div className="border-t pt-4 mt-4">
-                <React.Suspense fallback={null}>
-                  <ShutterMotorPanel value={state.shutterMotors} onChange={(shutterMotors) => setState((s) => ({ ...s, shutterMotors }))} />
-                </React.Suspense>
+              {/* Shutter motors: the price list lives on the motor order page (הזמנת מנועים ← מחירון מנועים) */}
+              <div className="border-t pt-4 mt-4 flex flex-wrap items-center gap-3 text-sm">
+                <div className="flex-1 min-w-[16rem]">
+                  <div className="font-semibold text-slate-800">מנועים לתריסים — {state.shutterMotors.supplier}</div>
+                  <div className="text-slate-600">
+                    תוספת ״מנוע״ בפריט מתומחרת לפי משקל התריס (רוחב × גובה × {state.shutterMotors.kgPerM2} ק״ג/מ״ר) + תוספת של ₪{state.shutterMotors.markup} למנוע
+                    {state.shutterMotors.autoAdd ? " · נוסף אוטומטית לפריט עם תריס גלילה" : ""}.
+                  </div>
+                </div>
+                <button type="button" className="btn btn-secondary" onClick={() => openOrderSettings("motors")}>
+                  מחירון מנועים
+                </button>
               </div>
 
               {/* Addons Management Section */}

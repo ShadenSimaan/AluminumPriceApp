@@ -3,6 +3,8 @@
 // linked to a series and which glass it gets.
 import { useMemo, useState } from "react";
 import { ChevronDown, Plus, Trash2 } from "lucide-react";
+
+const newId = () => crypto.randomUUID();
 import type { Manufacturer, Profile } from "../types";
 import { isWindowProduct, seriesInfo } from "../quote/profileSpec";
 import { findManufacturer } from "../quote/manufacturers";
@@ -391,6 +393,52 @@ export function ProfileGlassLinks({ s, catalog, profiles, manufacturers }: { s: 
             ))}
           </tbody>
         </table>
+      </div>
+    </div>
+  );
+}
+
+/** Glass kinds: name, purchase price per m² and the text the customer sees under "אפשרויות זכוכית". */
+export function GlassTypesEditor({ s, set }: { s: CostingSettings; set: SetFn }) {
+  const update = (id: string, patch: Partial<CostingSettings["glassTypes"][number]>) =>
+    set((x) => ({ ...x, glassTypes: x.glassTypes.map((g) => (g.id === id ? { ...g, ...patch } : g)) }));
+  return (
+    <div className="grid gap-2">
+      {s.glassTypes.map((g) => (
+        <div key={g.id} className="grid gap-2 sm:grid-cols-[auto_1fr_1fr_7rem_auto] items-start rounded-lg border border-slate-200 p-2">
+          <label className="flex items-center gap-1 text-xs pt-1.5" title="ברירת מחדל לפריטים חדשים">
+            <input type="radio" name="defaultGlass" checked={s.defaultGlassTypeId === g.id} onChange={() => set((x) => ({ ...x, defaultGlassTypeId: g.id }))} />
+            ברירת מחדל
+          </label>
+          <TextField value={g.name} onCommit={(name) => update(g.id, { name })} ariaLabel="שם בעברית" />
+          <TextField value={g.nameEn ?? ""} dir="ltr" onCommit={(nameEn) => update(g.id, { nameEn })} placeholder="English" ariaLabel="שם באנגלית" />
+          <label className="flex items-center gap-1 text-sm">
+            <NumberField className="w-20" value={g.pricePerM2} allowEmpty={false} onCommit={(v) => update(g.id, { pricePerM2: v ?? 0 })} ariaLabel="מחיר למ״ר" />
+            ₪/מ״ר
+          </label>
+          <button
+            type="button"
+            className="btn btn-ghost px-2 text-rose-600 disabled:opacity-30"
+            disabled={s.glassTypes.length <= 1}
+            aria-label="מחיקה"
+            onClick={() => set((x) => ({ ...x, glassTypes: x.glassTypes.filter((t) => t.id !== g.id), defaultGlassTypeId: x.defaultGlassTypeId === g.id ? x.glassTypes.find((t) => t.id !== g.id)!.id : x.defaultGlassTypeId }))}
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+          <textarea
+            className="sm:col-span-5 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+            rows={2}
+            defaultValue={g.description ?? ""}
+            placeholder="תיאור ללקוח (מופיע ב-PDF בסעיף אפשרויות זכוכית)"
+            onBlur={(e) => e.target.value !== (g.description ?? "") && update(g.id, { description: e.target.value })}
+          />
+        </div>
+      ))}
+      <div>
+        <button type="button" className="btn btn-secondary" onClick={() => set((x) => ({ ...x, glassTypes: [...x.glassTypes, { id: newId(), name: "זכוכית חדשה", pricePerM2: 0 }] }))}>
+          <Plus className="w-4 h-4" aria-hidden />
+          סוג זכוכית חדש
+        </button>
       </div>
     </div>
   );

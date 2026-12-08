@@ -27,6 +27,8 @@ export async function exportRfqPdf(req: SupplierRequest, lang: RfqLanguage, pdfS
     year,
     pdfSaveFolder,
     documentType: "supplier_rfq",
+    // One folder per supplier inside the year
+    group: req.supplier?.name,
   });
 }
 

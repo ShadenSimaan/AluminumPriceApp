@@ -340,6 +340,29 @@ export function buildText(b: GlassBuild, types: Map<string, GlassType>): string 
   return `בידודית ${buildThicknessMm(b)} מ״מ — חוץ: ${paneText(b.outer, types)} | ${gap} | פנים: ${paneText(b.inner, types)}`;
 }
 
+/** Glass type name without the bracketed extra ("חלבית (סאטן)" → "חלבית"); empty for clear glass. */
+export function glassTypeShort(typeId: string, types: Map<string, GlassType>): string {
+  if (typeId === "clear") return "";
+  const name = types.get(typeId)?.name ?? typeId;
+  return name.replace(/\s*\(.*?\)\s*/g, " ").trim();
+}
+
+/** One pane in a few characters for the glass factory: "6", "6 T", "4+4 Low-E". Clear glass has no name. */
+export function paneShort(p: GlassPane, types: Map<string, GlassType>): string {
+  return [p.thickness, p.tempered ? "T" : "", glassTypeShort(p.typeId, types)].filter(Boolean).join(" ");
+}
+
+/** Air gap in a few characters: "10", "12 Ar", "14 WE". The aluminium spacer is the default and not written. */
+export function gapShort(b: GlassBuild): string {
+  if (!b.inner) return "";
+  return [String(b.gapMm ?? 0), b.argon ? "Ar" : "", b.spacer === "black" ? "BL" : b.spacer === "warm_edge" ? "WE" : ""].filter(Boolean).join(" ");
+}
+
+/** A build-up as numbers, outside to inside: "6 Low-E | 10 | 5" (single glass: "6 T"). */
+export function buildShort(b: GlassBuild, types: Map<string, GlassType>): string {
+  return b.inner ? `${paneShort(b.outer, types)} | ${gapShort(b)} | ${paneShort(b.inner, types)}` : paneShort(b.outer, types);
+}
+
 /** Short build-up code, e.g. "6T-12-4+4". */
 export function buildCode(b: GlassBuild): string {
   const p = (x: GlassPane) => `${x.thickness}${x.tempered ? "T" : ""}`;

@@ -41,7 +41,7 @@ import WindowImportPreview from "./quote/WindowImportPreview";
 import type { WindowImportResult } from "./quote/windowImport";
 import { importWindowsFromFile, quoteLineFromWindow } from "./quote/windowImport";
 import RfqItemEditor from "./rfq/RfqItemEditor";
-import { sizedMotor } from "./quote/shutterMotors";
+import { sizedMotor, withAutoMotor } from "./quote/shutterMotors";
 import RfqImportDialog from "./rfq/RfqImportDialog";
 import MarketLinePanel from "./market/MarketLinePanel";
 import MarketSummaryCard from "./market/MarketSummaryCard";
@@ -618,17 +618,17 @@ const QuotePage: React.FC<QuotePageProps> = ({
     });
   }
 
-  // Motor add-ons follow the window size: the shutter weight picks the motor class and its price,
-  // unless the price was typed for this line.
+  // Motor add-ons follow the window size: the shutter weight (W × H × kg/m²) picks the motor and its price
+  // (factory price + markup), unless the price was typed for this line. Over the largest motor: priced by hand.
   const editorWidthCm = parseLooseNumber(itemEditor.widthCm);
   const editorHeightCm = parseLooseNumber(itemEditor.heightCm);
   React.useEffect(() => {
     let changed = false;
     const addons = itemEditor.addons.map((a) => {
-      if (a.priceManual || a.custom) return a;
+      if (a.priceManual || (a.custom && !a.autoMotor)) return a;
       const m = sizedMotor(a.name, editorWidthCm, editorHeightCm, state.shutterMotors);
       if (!m) return a;
-      const price = String(m.sale);
+      const price = m.sale == null ? a.price : String(m.sale);
       if (a.price === price && a.sizedNote === m.label) return a;
       changed = true;
       return { ...a, price, sizedNote: m.label };
@@ -740,6 +740,11 @@ const QuotePage: React.FC<QuotePageProps> = ({
           profileName: p.name,
           unitPrice: String(p.unitPrice),
           priceBasis: "per_m2",
+          // A newly chosen profile with a roller shutter ticks the motor add-on (setting "auto add").
+          addons:
+            d!.profileId === p.id
+              ? d!.addons
+              : withAutoMotor(d!.addons, state.addons, p, parseLooseNumber(d!.widthCm), parseLooseNumber(d!.heightCm), state.shutterMotors, uuid),
         }));
       }
     } else if (editDraft && !editActiveProfileId) {
@@ -2519,7 +2524,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                       itemEditor.addons.find((ia) => ia.name === a.name);
                     const motor = sizedMotor(a.name, editorWidthCm, editorHeightCm, state.shutterMotors);
                     const itemAddon =
-                      stored ?? { ...a, checked: false, ...(motor ? { price: String(motor.sale), sizedNote: motor.label } : {}) };
+                      stored ?? { ...a, checked: false, ...(motor ? { ...(motor.sale != null ? { price: String(motor.sale) } : {}), sizedNote: motor.label } : {}) };
                     const writeAddon = (patch: Partial<typeof a>) => {
                       const current =
                         itemEditor.addons.find((ia) => ia.id === a.id) ||
@@ -2555,10 +2560,15 @@ const QuotePage: React.FC<QuotePageProps> = ({
                           />
                         </div>
                         {motor && (
-                          <div className={`text-[11px] ${motor.overLimit ? "text-amber-700" : "text-slate-500"} flex items-center gap-1`} title="המנוע נבחר לפי משקל התריס (רוחב × (גובה + גלילה) × משקל השלב) — טבלת המנועים בקטלוג">
-                            {itemAddon.priceManual ? (
+                          <div
+                            className={`text-[11px] ${motor.overLimit ? "text-amber-700 font-medium" : "text-slate-500"} flex items-center gap-1`}
+                            title={`המנוע נבחר לפי משקל התריס: רוחב (מ׳) × גובה (מ׳) × ${state.shutterMotors.kgPerM2} ק״ג/מ״ר — מחירון ${state.shutterMotors.supplier} בהגדרות הזמנת מנועים`}
+                          >
+                            {motor.overLimit ? (
+                              <>⚠ {motor.label}</>
+                            ) : itemAddon.priceManual ? (
                               <>
-                                מחיר ידני · מומלץ {motor.cls.nm}Nm ₪{motor.sale}
+                                מחיר ידני · מומלץ {motor.cap.maxKg} ק״ג ₪{motor.sale}
                                 <button
                                   type="button"
                                   className="text-sky-700 hover:underline"

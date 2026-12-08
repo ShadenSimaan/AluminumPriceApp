@@ -256,6 +256,13 @@ h3 { font-size: 1.1rem; font-weight: 700; }
   text-align: start;
   transition: background-color .15s, color .15s;
 }
+.app-sidebar-nav { scrollbar-width: thin; }
+/* Short windows (laptops, a non-maximised window): tighter menu so everything fits, the rest scrolls. */
+@media (max-height: 860px) {
+  .app-sidebar { padding-top: 10px; padding-bottom: 10px; }
+  .app-sidebar .nav-item { padding-top: 5px; padding-bottom: 5px; }
+  .app-sidebar-brand { padding-bottom: 8px; margin-bottom: 8px; }
+}
 .nav-item:hover { background: rgb(241 245 249); color: rgb(15 23 42); }
 .nav-item-active, .nav-item-active:hover { background: rgb(224 242 254); color: rgb(3 105 161); }
 

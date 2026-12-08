@@ -1,5 +1,6 @@
 // Saving production documents: PDFs go to the PDF folder under their own sub-folder
-// (הזמנות זכוכית / הזמנות פרזול / רשימות חיתוך / דוחות עלויות); CSV files use "Save as".
+// (הזמנות זכוכית / הזמנות פרזול / רשימות חיתוך / דוחות עלויות), then the year, then the
+// supplier or job; CSV files use "Save as".
 import { savePdfBytes, type PdfExportResult } from "../pdfExporter";
 import { saveGeneratedFile } from "../rfq/rfqExport";
 import type { ProductionDocumentKind } from "../types";
@@ -10,20 +11,30 @@ export function safeFilePart(s: string): string {
 }
 
 export function productionFilename(kind: ProductionDocumentKind, customer: string, quoteNo: string, ext: "pdf" | "csv"): string {
-  const label = { glass_order: "הזמנת זכוכית", hardware_order: "הזמנת פרזול", profile_order: "הזמנת פרופילים", cutting_list: "רשימת חיתוך", cost_report: "דוח עלויות" }[kind];
+  const label = { glass_order: "הזמנת זכוכית", hardware_order: "הזמנת פרזול", profile_order: "הזמנת פרופילים", motor_order: "הזמנת מנועים", cutting_list: "רשימת חיתוך", cost_report: "דוח עלויות" }[kind];
   const d = new Date();
   const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   return `${[label, quoteNo, safeFilePart(customer), date].filter(Boolean).join(" ")}.${ext}`;
 }
 
+/** Folder inside the year for internal job documents (cutting lists, cost reports): "<quote no.> <customer>". */
+export function jobFolderName(quoteNo: string, customer: string): string {
+  return [quoteNo, safeFilePart(customer)].filter(Boolean).join(" ");
+}
+
+/**
+ * Saves to <PDF folder>/<kind folder>/<year>/<group>/filename, where `group` is the supplier for
+ * supplier orders (glass / profiles / hardware / motors) and the job for internal documents.
+ */
 export async function saveProductionPdf(
   bytes: Uint8Array,
   kind: ProductionDocumentKind,
   filename: string,
-  pdfSaveFolder?: string
+  pdfSaveFolder?: string,
+  group?: string
 ): Promise<PdfExportResult> {
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-  return savePdfBytes(buffer, { filename, year: new Date().getFullYear(), pdfSaveFolder, documentType: kind, replaceExisting: true });
+  return savePdfBytes(buffer, { filename, year: new Date().getFullYear(), pdfSaveFolder, documentType: kind, group, replaceExisting: true });
 }
 
 export function saveCsv(csv: string, filename: string): Promise<boolean> {

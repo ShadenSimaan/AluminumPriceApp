@@ -104,6 +104,28 @@ opening system, glass / screen / shutter / box, glazing, configuration extras, a
   when the quotation does ("טעינה מחדש מהעבודה" reloads on purpose).
 - Line price: agreed price on the line → series factory price → price list. PDF for the factory (with or without
   prices), CSV, and WhatsApp with the PDF.
+- This page is the only place glass is ordered: the production page's glass tab only shows the job's totals and
+  links to its orders (the old per-job glass PDF/CSV is gone, so there is one order file per job).
+- The factory PDF writes the build-up as numbers in columns חוץ | מרווח | פנים (e.g. "6 Low-E | 10 | 5"; T =
+  tempered, Ar = argon, BL/WE = spacer), with "הסברים וקיצורים" and "הצהרה" at the end.
+- The home shows every approved job; "בחירה מרשימת הלקוחות" opens the full customer list (columns and order as on the customers page) to show one customer's quotations (same on every order page and the cutting page). "הגדרות זכוכית" holds every glass
+  setting — factories, glass types, build-up per series, price list by pane, profile ↔ glass links — moved out of
+  מחירון ייצור (which keeps a link to it). UI flag: `ui.glassSettings`.
+
+## Order pages (Dec 2026)
+
+- Sidebar group "הזמנות לספקים": הזמנת זכוכית (GlassOrdersPage), הזמנת פרופילים and פרזול ואביזרים (both
+  JobOrdersPage, `kind`). Each: customer picker (CustomerPicker.tsx) → job → order, and a settings view holding the
+  prices that feed it (glass: everything glass; profiles: kg prices + makat list; hardware: rules + accessory prices).
+  מחירון ייצור keeps labour, shutters/screens, cutting settings and templates, with cards linking to those settings.
+- ייצור ועלויות keeps only items/templates and costs, plus a strip linking the job to its orders and cutting list.
+  It opens on the customer list (CustomerTable in CustomerPicker.tsx) → that customer's quotations → the job; back
+  returns to the customer's quotations, and the job's quotation dropdown lists only that customer's quotations.
+- Every job order page (glass included) has the same header: back, job, the זכוכית / פרופילים / פרזול / מנועים / חיתוך
+  switch (jobSwitches.ts) and ייצור ועלויות; the exports sit in the order's own section header.
+- Makat drawings: public/profiles/*.png + data/profileImages.json, exported from Alumin-Packer (Makat.Image,
+  Extra.Image) by scripts/alumin-packer/export-images.ps1. Used in the profile order table and PDF, the price lists,
+  and as the hardware photo when an accessory has none (makatImageUrl in profileImages.ts).
 
 ## Aluminium in whole bars, profile order, accessories (Dec 2026)
 
@@ -117,12 +139,31 @@ opening system, glass / screen / shutter / box, glazing, configuration extras, a
 - Accessory order PDF is arranged by supplier → catalog section, with photos. Add-ons ticked on the quotation
   (motor, mechanism…) join the order (`HardwareNeed.fromQuote`); a motor is sized to its window.
 
-## Shutter motors (quote/shutterMotors.ts)
+## Shutter motors (quote/shutterMotors.ts) — Open Art
 
-- `AppState.shutterMotors`: slat weight, roll allowance, safety factor and motor classes (Nm, kg lifted, tube,
-  Somfy/Nice models, purchase and sale price for Somfy/Nice and economy motors). Edited in קטלוג.
-- In the item editor an add-on whose name contains "מנוע" is priced from the window size (unless typed by hand,
-  `Addon.priceManual`); "סיני" = economy class.
+- Weight = width (m) × height (m) × 15 kg/m² (`kgPerM2`). The smallest capacity that carries it is chosen from the
+  Open Art list (16 kg ₪517 … 240 kg ₪1,999, before VAT) and its price counts once per motor. Heavier than the
+  largest motor → no price, flagged "לתמחור ידני" (item editor, costing issue, motor order).
+- Customer price of a motor add-on = factory price + `markup` (₪ per motor). Every add-on whose name contains
+  "מנוע" is priced this way unless its price was typed for the line (`Addon.priceManual`).
+- `autoAdd`: choosing a price profile with a roller shutter (spec.shutter roller/unspecified, or a shutter box) ticks
+  the motor add-on (the non-"סיני" one first; a line add-on `addonName` when none exists). Only when the profile
+  changes, so editing a line where the motor was unticked keeps it unticked.
+- Old torque-class settings (no `capacities`) are replaced by the Open Art defaults on load.
+- Settings: הזמנת מנועים ← מחירון מנועים (קטלוג links there).
+
+## Motor orders and the cutting page (Dec 2026)
+
+- Sidebar "הזמנת מנועים" (JobOrdersPage kind "motors", `motorOrder.ts`, `MotorOrderTab.tsx`): one row per ticked motor
+  add-on with size, weight, capacity (auto or chosen), quantity, cable side, control, notes
+  (`ProjectRecord.motorEdits/motorNotes`); PDF for the factory (with/without prices) and Excel.
+- Sidebar "חיתוך פרופילים" (kind "cutting", `CuttingView.tsx`): the cutting plan per series → per makat with the
+  drawing, bars to scale with lengths and item numbers, and the length check list. Removed from ייצור ועלויות.
+  "הגדרות חיתוך" moved there from מחירון ייצור.
+- Cutting PDF (`buildCuttingPdf`): KPI tiles, summary per makat with drawings, how-to-read legend, per series →
+  makat card (drawing, bars, utilisation, waste, reusable), bars drawn right-to-left (trim, pieces with length and
+  item number, kerf, green reusable / orange waste offcut, used/offcut/waste per bar), a tick list of lengths, then the
+  item key and the pieces of each item.
 
 ## Templates ↔ catalog scan (catalogScan.ts)
 
@@ -132,3 +173,11 @@ opening system, glass / screen / shutter / box, glazing, configuration extras, a
   the one with templates of the profile's kind wins (4400/4500 smoke-release top-hung → 4500 t34/t37).
 - The scan panel in מחירון ייצור lists doubtful weights, unreadable/empty formulas, company/series mismatches,
   profiles without fitting templates and missing kg prices.
+
+## Settings per page and the cutting PDF
+
+- Each order page (glass, profiles, hardware, motors) and the cutting page has its own settings: a gear next to it
+  in the sidebar (AppSidebar `settings`) and a settings button in each job's header open them.
+- The sidebar shows cutting under its own group (חיתוך וקיצוץ).
+- The cutting PDF is compact: slim KPI row, one-line legend, a slim header per makat with its drawing, thin bars
+  with length and (item no.) inside, one line of lengths to cut, and one item-key table with each item's pieces.

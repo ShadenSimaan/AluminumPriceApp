@@ -202,7 +202,7 @@ export function normalizeState(obj: unknown): AppState {
   };
   const uiRaw: any = o.ui ?? {};
   // Legacy "supplier_import" tab is gone — quotation prices are imported on בקשה לספק.
-  const tab: AppState["ui"]["tab"] = ["dashboard", "quotes", "catalog", "settings", "production", "costCatalog", "glassOrders"].includes(uiRaw.tab) ? uiRaw.tab :
+  const tab: AppState["ui"]["tab"] = ["dashboard", "quotes", "catalog", "settings", "production", "costCatalog", "glassOrders", "profileOrders", "hardwareOrders", "motorOrders", "cuttingJobs"].includes(uiRaw.tab) ? uiRaw.tab :
     uiRaw.tab === "customers" ? "customers" : uiRaw.tab === "rfq" || uiRaw.tab === "supplier_import" ? "rfq" : "quote";
   const ui = {
     tab,
@@ -212,6 +212,9 @@ export function normalizeState(obj: unknown): AppState {
       typeof uiRaw.productionQuoteId === "string" && quotes.some((q) => q.id === uiRaw.productionQuoteId) ? uiRaw.productionQuoteId : undefined,
     glassOrderId:
       typeof uiRaw.glassOrderId === "string" && production.glassOrders.some((g) => g.id === uiRaw.glassOrderId) ? uiRaw.glassOrderId : undefined,
+    glassSettings: uiRaw.glassSettings === true,
+    orderQuoteId: typeof uiRaw.orderQuoteId === "string" && quotes.some((q) => q.id === uiRaw.orderQuoteId) ? uiRaw.orderQuoteId : undefined,
+    orderSettings: uiRaw.orderSettings === true,
   };
   const pdfSaveFolder = typeof o.pdfSaveFolder === "string" ? o.pdfSaveFolder : undefined;
   const dimensionUnit = o.dimensionUnit === "mm" ? "mm" : "cm";

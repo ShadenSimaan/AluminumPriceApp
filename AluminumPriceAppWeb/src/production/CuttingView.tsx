@@ -1,0 +1,302 @@
+// חיתוך פרופילים — one job's cutting plan: per series → per makat, a card with the profile's drawing and numbers,
+// the bars drawn to scale (trim, pieces with length and item number, kerf, offcut) and the lengths to cut.
+import { useMemo, useState } from "react";
+import { ChevronDown, FileDown, Settings2 } from "lucide-react";
+import type { ProjectCosting } from "./compute";
+import type { CostingSettings } from "./types";
+import { makatImageUrl } from "./profileImages";
+import { ils, num1 } from "./format";
+import { Kpi, Section, VerifyBadge } from "./ui";
+
+type Group = ProjectCosting["groups"][number];
+type Bar = Group["plan"]["bars"][number];
+
+/** Identical bars (same lengths for the same items) drawn once with their count. */
+function patterns(g: Group): { bar: Bar; count: number; first: number }[] {
+  const map = new Map<string, { bar: Bar; count: number; first: number }>();
+  g.plan.bars.forEach((bar, i) => {
+    const key = bar.cuts.map((c) => `${c.lengthMm.toFixed(1)}:${c.ref ?? ""}`).join("|");
+    const hit = map.get(key);
+    if (hit) hit.count += 1;
+    else map.set(key, { bar, count: 1, first: i + 1 });
+  });
+  return [...map.values()];
+}
+
+export function CuttingView({ costing, settings, onExport, onOpenSettings }: { costing: ProjectCosting; settings: CostingSettings; onExport: () => void; onOpenSettings: () => void }) {
+  const c = settings.cutting;
+  const groups = useMemo(
+    () => [...costing.groups].sort((a, b) => a.series.localeCompare(b.series, undefined, { numeric: true }) || a.makat.localeCompare(b.makat, undefined, { numeric: true })),
+    [costing.groups]
+  );
+  const itemNo = useMemo(() => {
+    const m = new Map<string, number>();
+    costing.lines.filter((l) => l.pieces.length).forEach((l, i) => m.set(l.reference, i + 1));
+    return m;
+  }, [costing.lines]);
+  const bars = groups.reduce((s, g) => s + g.plan.bars.length, 0);
+  const cuts = groups.reduce((s, g) => s + g.pieces.reduce((n, p) => n + p.count, 0), 0);
+  const kg = groups.reduce((s, g) => s + g.purchasedKg, 0);
+  const purchased = groups.reduce((s, g) => s + g.plan.purchasedMm, 0);
+  const net = groups.reduce((s, g) => s + g.plan.netMm, 0);
+  const reusable = groups.reduce((s, g) => s + g.plan.reusableMm, 0);
+  const [open, setOpen] = useState<Set<string>>(() => new Set(groups.slice(0, 1).map((g) => g.key)));
+  const toggle = (key: string) => setOpen((s) => (s.has(key) ? new Set([...s].filter((k) => k !== key)) : new Set([...s, key])));
+  const series = [...new Set(groups.map((g) => g.series))];
+
+  return (
+    <Section
+      title="מיטוב חיתוך פרופילים"
+      subtitle={`מוטות ${c.stockLengthMm} מ״מ · מסור ${c.kerfMm} מ״מ · חיתוך קצוות ${c.trimMm} מ״מ מכל צד · שארית לשימוש מ-${c.minReusableMm} מ״מ`}
+      actions={
+        <>
+          <button type="button" className="btn btn-ghost" onClick={onOpenSettings}>
+            <Settings2 className="w-4 h-4" aria-hidden />
+            הגדרות חיתוך
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => setOpen(open.size ? new Set() : new Set(groups.map((g) => g.key)))}>
+            {open.size ? "סגירת הכל" : "פתיחת הכל"}
+          </button>
+          <button type="button" className="btn btn-primary" onClick={onExport} disabled={!groups.length}>
+            <FileDown className="w-4 h-4" aria-hidden />
+            רשימת חיתוך PDF
+          </button>
+        </>
+      }
+    >
+      {groups.length === 0 ? (
+        <div className="text-sm text-slate-500">אין חלקי פרופיל לחיתוך. בחרו תבניות ייצור לפריטים (ייצור ועלויות ← פריטים ותבניות) וודאו שלפריטים יש מידות.</div>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-sm">
+            <Kpi label="מק״טים" value={String(groups.length)} />
+            <Kpi label="מוטות לחיתוך" value={String(bars)} />
+            <Kpi label="חיתוכים" value={String(cuts)} />
+            <Kpi label="ק״ג אלומיניום" value={num1.format(kg)} />
+            <Kpi label="ניצולת" value={purchased ? `${num1.format((net / purchased) * 100)}%` : "—"} />
+            <Kpi label="שאריות לשימוש" value={reusable ? `${num1.format(reusable / 1000)} מ׳` : "—"} />
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+            <Legend className="bg-slate-300" text={`חיתוך קצה (${c.trimMm} מ״מ)`} />
+            <Legend className="bg-sky-200 border border-sky-600" text="חלק לחיתוך — אורך ומספר פריט" />
+            <Legend className="bg-slate-700" text={`מסור (${c.kerfMm} מ״מ)`} />
+            <Legend className="bg-emerald-100 border border-emerald-600" text={`שארית לשימוש (מ-${c.minReusableMm} מ״מ)`} />
+            <Legend className="bg-amber-50 border border-amber-500" text="פחת" />
+          </div>
+          {series.map((s) => (
+            <div key={s} className="grid gap-2">
+              <h4 className="font-semibold text-sky-800 border-b border-sky-200 pb-1">סדרה {s}</h4>
+              {groups
+                .filter((g) => g.series === s)
+                .map((g) => (
+                  <MakatCard key={g.key} g={g} open={open.has(g.key)} onToggle={() => toggle(g.key)} itemNo={itemNo} kerf={c.kerfMm} trim={c.trimMm} minReusable={c.minReusableMm} />
+                ))}
+            </div>
+          ))}
+          <ItemKey costing={costing} />
+        </>
+      )}
+    </Section>
+  );
+}
+
+function Legend({ className, text }: { className: string; text: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className={`inline-block w-4 h-3 rounded-sm ${className}`} aria-hidden />
+      {text}
+    </span>
+  );
+}
+
+function MakatCard({
+  g,
+  open,
+  onToggle,
+  itemNo,
+  kerf,
+  trim,
+  minReusable,
+}: {
+  g: Group;
+  open: boolean;
+  onToggle: () => void;
+  itemNo: Map<string, number>;
+  kerf: number;
+  trim: number;
+  minReusable: number;
+}) {
+  const img = makatImageUrl(g.makat);
+  const pieces = g.pieces.reduce((n, p) => n + p.count, 0);
+  const util = g.plan.purchasedMm ? (g.plan.netMm / g.plan.purchasedMm) * 100 : 0;
+  const lengths = useMemo(() => {
+    const map = new Map<string, { len: number; count: number; angle?: string; parts: Map<string, Set<number>> }>();
+    for (const p of g.pieces) {
+      const key = `${p.lengthMm}|${p.angle ?? ""}`;
+      const e = map.get(key) ?? { len: p.lengthMm, count: 0, angle: p.angle, parts: new Map<string, Set<number>>() };
+      e.count += p.count;
+      const label = p.partLabel || "חלק";
+      const set = e.parts.get(label) ?? new Set<number>();
+      const n = p.ref ? itemNo.get(p.ref) : undefined;
+      if (n) set.add(n);
+      e.parts.set(label, set);
+      map.set(key, e);
+    }
+    return [...map.values()].sort((a, b) => b.len - a.len);
+  }, [g.pieces, itemNo]);
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+      <button type="button" className="w-full flex items-center gap-3 px-3 py-2 text-start bg-slate-50/70 hover:bg-sky-50/60" onClick={onToggle} aria-expanded={open}>
+        <span className="w-16 h-16 shrink-0 rounded-lg border border-slate-200 bg-white flex items-center justify-center overflow-hidden">
+          {img ? <img src={img} alt={`שרטוט ${g.makat}`} className="max-w-full max-h-full object-contain" loading="lazy" /> : <span className="text-[10px] text-slate-400">אין שרטוט</span>}
+        </span>
+        <span className="min-w-0 flex-1 grid gap-0.5">
+          <span className="font-semibold">
+            <span className="tabular-nums">{g.makat}</span> — {g.name}
+          </span>
+          <span className="text-xs text-slate-600 tabular-nums">
+            {g.plan.bars.length} מוטות × {g.plan.stockMm} מ״מ · {pieces} חיתוכים · {num1.format(g.purchasedKg)} ק״ג{g.supplier ? ` · ${g.supplier}` : ""}
+          </span>
+          <span className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-slate-500 tabular-nums">ניצולת {num1.format(util)}%</span>
+            <span className={`tabular-nums ${g.plan.wasteRatio > 0.15 ? "text-amber-700 font-medium" : "text-slate-500"}`}>פחת {num1.format(g.plan.wasteRatio * 100)}%</span>
+            {g.plan.reusableMm > 0 && <span className="text-emerald-700 tabular-nums">שאריות {num1.format(g.plan.reusableMm / 1000)} מ׳</span>}
+            {g.kgPrice == null ? <VerifyBadge>אין מחיר לק״ג</VerifyBadge> : <span className="text-slate-500 tabular-nums" dir="ltr">{ils.format(g.cost)}</span>}
+            {g.plan.oversize.length > 0 && <VerifyBadge>{g.plan.oversize.length} חלקים ארוכים מהמוט</VerifyBadge>}
+          </span>
+        </span>
+        <span className="text-center shrink-0 px-2">
+          <span className="block text-2xl font-bold text-sky-700 tabular-nums leading-none">{g.plan.bars.length}</span>
+          <span className="block text-[11px] text-slate-500">מוטות</span>
+        </span>
+        <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+      </button>
+      {open && (
+        <div className="border-t border-slate-100 px-3 py-3 grid gap-3">
+          <div className="grid gap-2.5">
+            {patterns(g).map((pat, i) => (
+              <BarRow key={i} {...pat} itemNo={itemNo} kerf={kerf} trim={trim} minReusable={minReusable} />
+            ))}
+          </div>
+          {g.plan.oversize.length > 0 && (
+            <div className="text-xs text-rose-700">ארוכים מהמוט (לא בתכנית): {g.plan.oversize.map((p) => `${num1.format(p.lengthMm)} (${p.label})`).join(", ")}</div>
+          )}
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-xs text-slate-500 border-b">
+                  <th className="text-start py-1 px-1.5 w-24">אורך (מ״מ)</th>
+                  <th className="text-start py-1 px-1.5 w-14">כמות</th>
+                  <th className="text-start py-1 px-1.5 w-14">זווית</th>
+                  <th className="text-start py-1 px-1.5">חלק ומספרי פריטים</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lengths.map((e) => (
+                  <tr key={`${e.len}|${e.angle ?? ""}`} className="border-b border-slate-100">
+                    <td className="py-1 px-1.5 font-semibold tabular-nums">{num1.format(e.len)}</td>
+                    <td className="py-1 px-1.5 tabular-nums">{e.count}</td>
+                    <td className="py-1 px-1.5">{e.angle || "—"}</td>
+                    <td className="py-1 px-1.5 text-slate-700">
+                      {[...e.parts.entries()].map(([part, nums]) => (nums.size ? `${part} (${[...nums].sort((a, b) => a - b).join(", ")})` : part)).join(" · ")}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BarRow({ bar, count, first, itemNo, kerf, trim, minReusable }: { bar: Bar; count: number; first: number; itemNo: Map<string, number>; kerf: number; trim: number; minReusable: number }) {
+  const pct = (mm: number) => `${(mm / bar.stockMm) * 100}%`;
+  const off = bar.offcutMm;
+  const reusable = minReusable > 0 && off >= minReusable;
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-14 shrink-0 text-center">
+        <span className="block text-base font-bold text-sky-700 tabular-nums">×{count}</span>
+        <span className="block text-[10px] text-slate-400 tabular-nums">{count > 1 ? `מוט ${first}–${first + count - 1}` : `מוט ${first}`}</span>
+      </span>
+      <div className="flex-1 min-w-0">
+        <div className="flex h-8 rounded border border-slate-300 bg-slate-50 overflow-hidden">
+          <div className="bg-slate-300 shrink-0" style={{ width: pct(trim) }} title={`חיתוך קצה ${trim} מ״מ`} />
+          {bar.cuts.map((c, i) => (
+            <div key={i} className="flex shrink-0" style={{ width: pct(c.lengthMm + kerf) }}>
+              <div
+                className={`flex-1 min-w-0 border-x border-sky-600 text-[11px] leading-8 text-center overflow-hidden whitespace-nowrap tabular-nums font-semibold ${i % 2 ? "bg-sky-100" : "bg-sky-200"}`}
+                title={`${c.lengthMm} מ״מ — ${c.label}`}
+              >
+                {Math.round(c.lengthMm)}
+              </div>
+              <div className="shrink-0 bg-slate-700" style={{ width: `${(kerf / (c.lengthMm + kerf)) * 100}%` }} />
+            </div>
+          ))}
+          <div
+            className={`flex-1 text-[11px] leading-8 text-center whitespace-nowrap overflow-hidden ${off >= 1 ? (reusable ? "bg-emerald-100 text-emerald-800" : "bg-amber-50 text-amber-800") : ""}`}
+            title={`שארית ${Math.round(off)} מ״מ`}
+          >
+            {off >= 1 ? Math.round(off) : ""}
+          </div>
+        </div>
+        <div className="flex h-4 text-[10px] text-slate-500" aria-hidden>
+          <div className="shrink-0" style={{ width: pct(trim) }} />
+          {bar.cuts.map((c, i) => (
+            <div key={i} className="shrink-0 text-center overflow-hidden whitespace-nowrap tabular-nums" style={{ width: pct(c.lengthMm + kerf) }}>
+              {c.ref && itemNo.has(c.ref) ? `(${itemNo.get(c.ref)})` : ""}
+            </div>
+          ))}
+        </div>
+      </div>
+      <span className="w-24 shrink-0 text-[11px] leading-tight text-slate-500 tabular-nums">
+        נוצל {Math.round(bar.stockMm - off)}
+        <br />
+        שארית {Math.round(off)}
+        <br />
+        <span className={off / bar.stockMm > 0.15 ? "text-amber-700" : ""}>פחת {num1.format((off / bar.stockMm) * 100)}%</span>
+      </span>
+    </div>
+  );
+}
+
+function ItemKey({ costing }: { costing: ProjectCosting }) {
+  const lines = costing.lines.filter((l) => l.pieces.length);
+  if (!lines.length) return null;
+  return (
+    <details className="rounded-lg border border-slate-200 bg-white">
+      <summary className="cursor-pointer px-3 py-2 font-semibold text-sm">מפתח פריטים ({lines.length})</summary>
+      <div className="overflow-x-auto px-3 pb-2">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-xs text-slate-500 border-b">
+              <th className="text-start py-1 px-1.5 w-12">מס׳</th>
+              <th className="text-start py-1 px-1.5">פריט</th>
+              <th className="text-start py-1 px-1.5">מיקום</th>
+              <th className="text-start py-1 px-1.5">תבנית</th>
+              <th className="text-start py-1 px-1.5">מידות (מ״מ)</th>
+              <th className="text-start py-1 px-1.5">כמות</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((l, i) => (
+              <tr key={l.lineId} className="border-b border-slate-100">
+                <td className="py-1 px-1.5 font-semibold tabular-nums">{i + 1}</td>
+                <td className="py-1 px-1.5">{l.reference}</td>
+                <td className="py-1 px-1.5">{l.location || "—"}</td>
+                <td className="py-1 px-1.5 text-slate-600">{l.template?.name ?? "—"}</td>
+                <td className="py-1 px-1.5 tabular-nums" dir="ltr">
+                  {l.widthMm} × {l.heightMm}
+                </td>
+                <td className="py-1 px-1.5 tabular-nums">{l.units}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}

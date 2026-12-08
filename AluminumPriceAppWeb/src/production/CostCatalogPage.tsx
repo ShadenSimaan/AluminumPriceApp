@@ -1,17 +1,18 @@
 // מחירון ייצור — every purchase price and technical specification used by the costing engine,
 // editable in one place. Catalog data imported from Alumin-Packer stays intact; edits are stored as
 // an overlay so "reset to original" is always possible.
+import type { OrderKind } from "./ProductionPage";
 import { useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, Copy, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { Copy, Hammer, Layers, Package, Plus, RotateCcw, Scissors, Search, Settings2, Trash2, Zap } from "lucide-react";
+import { makatImageUrl } from "./profileImages";
 import { DEFAULT_COSTING_SETTINGS, KLIL_CATALOG, effectiveCatalog } from "./catalog";
 import { computeFormula, normalizeFormula } from "./formula";
 import { OPENING_KIND_LABELS } from "./compute";
 import { templateKind } from "./matching";
 import type { AccessoryDef, CostingSettings, HardwareBasis, HardwareRule, OpeningKind, ProductionState, ShutterUnit, TemplateDef } from "./types";
 import { OPENING_KINDS } from "./types";
-import { NumberField, TextField, VerifyBadge } from "./ui";
+import { Collapsible as Block, NumberField, TextField, VerifyBadge } from "./ui";
 import type { Manufacturer, Profile } from "../types";
-import { GlassPriceListEditor, ProfileGlassLinks, SeriesGlassConfigs } from "./SeriesGlassPanels";
 import { CatalogScanPanel } from "./CatalogScanPanel";
 
 const BASIS_LABELS: Record<HardwareBasis, string> = {
@@ -31,34 +32,19 @@ const SHUTTER_UNITS: Record<ShutterUnit, string> = {
 
 const newId = () => crypto.randomUUID();
 
-function Block({ title, subtitle, children, defaultOpen = false, badge }: { title: string; subtitle?: string; children: ReactNode; defaultOpen?: boolean; badge?: ReactNode }) {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <section className="card w-full min-w-0">
-      <button type="button" className="w-full flex items-center gap-2 px-4 py-3 text-start" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <div className="flex-1 min-w-0">
-          <div className="font-semibold">
-            {title} {badge}
-          </div>
-          {subtitle && <div className="text-sm text-slate-500">{subtitle}</div>}
-        </div>
-        <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
-      </button>
-      {open && <div className="px-4 pb-4 grid gap-3">{children}</div>}
-    </section>
-  );
-}
-
 export default function CostCatalogPage({
   production,
   onUpdate,
   onBack,
   profiles = [],
   manufacturers = [],
+  onOpenOrderSettings,
 }: {
   production: ProductionState;
   onUpdate: (fn: (p: ProductionState) => ProductionState) => void;
   onBack?: () => void;
+  /** Opens the settings of an order page (glass, profiles, hardware), where those prices now live. */
+  onOpenOrderSettings?: (kind: OrderKind) => void;
   profiles?: Profile[];
   manufacturers?: Manufacturer[];
 }) {
@@ -73,7 +59,7 @@ export default function CostCatalogPage({
         <div>
           <h2 className="text-xl font-semibold">מחירון ייצור ונתונים טכניים</h2>
           <p className="text-sm text-slate-500">
-            מחירי קנייה (לפני מע״מ), סוגי זכוכית, פרזול ותבניות חיתוך. פנימי בלבד — לא מופיע בהצעות ללקוח. מקור הנתונים הטכניים: {KLIL_CATALOG.source}, יוצא ב-{KLIL_CATALOG.exportedAt}.
+            עלויות עבודה, תריסים, רשתות ותבניות. מחירי הזכוכית, הפרופילים, הפרזול והמנועים והגדרות החיתוך נמצאים בדפים שלהם. פנימי בלבד — לא מופיע בהצעות ללקוח. מקור הנתונים הטכניים: {KLIL_CATALOG.source}, יוצא ב-{KLIL_CATALOG.exportedAt}.
           </p>
         </div>
         {onBack && (
@@ -89,66 +75,48 @@ export default function CostCatalogPage({
         </Block>
       )}
 
-      <Block title="אלומיניום — מחיר קליל לק״ג לפי סדרה" subtitle="מחיר רכישה לק״ג לפני מע״מ" defaultOpen badge={missingKg.length ? <VerifyBadge>{missingKg.length} סדרות ללא מחיר</VerifyBadge> : undefined}>
-        <KgPrices s={s} set={set} series={catalog.series} />
-      </Block>
-
-      <Block title="סוגי זכוכית" subtitle="מחיר רכישה למ״ר, והתיאור שמופיע ללקוח בסעיף &quot;אפשרויות זכוכית&quot;" defaultOpen>
-        <GlassTypes s={s} set={set} />
-      </Block>
-
-      <Block
-        title="הרכב זכוכית (מרווח אוויר) לפי סדרה"
-        subtitle="זכוכית חוץ – מרווח – זכוכית פנים, במ״מ · טווח זיגוג, נוסחאות זכוכית ומחיר למ״ר לכל סדרה"
-        badge={s.glassConfigs.some((g) => g.verified === false) ? <VerifyBadge>{s.glassConfigs.filter((g) => g.verified === false).length} לאימות</VerifyBadge> : undefined}
-      >
-        <SeriesGlassConfigs s={s} set={set} catalog={catalog} manufacturers={manufacturers} profiles={profiles} />
-      </Block>
-
-      <Block title="מחירון זכוכית לפי עובי" subtitle="מחיר קנייה למ״ר לכל עובי זכוכית, הרכבת בידודית, חיסום וארגון" badge={!s.glassPrices.verified ? <VerifyBadge>מחירי הערכה</VerifyBadge> : undefined}>
-        <GlassPriceListEditor s={s} set={set} />
-      </Block>
-
-      {profiles.length > 0 && (
-        <Block title="פרופילים במחירון — סדרה, קישור וזכוכית" subtitle="לכל פרופיל: חברה, סדרה, תבניות ייצור והרכב הזכוכית שיוזמן">
-          <ProfileGlassLinks s={s} catalog={catalog} profiles={profiles} manufacturers={manufacturers} />
-        </Block>
-      )}
+      <MovedCard
+        icon={Package}
+        title="אלומיניום ופרופילים — מחיר לק״ג לפי סדרה ורשימת המק״טים"
+        text="מחירי הקנייה לק״ג, משקל ואורך מוט לכל מק״ט, עם שרטוט הפרופיל — בדף הזמנת פרופילים ← הגדרות פרופילים."
+        button="הגדרות פרופילים"
+        badge={missingKg.length ? <VerifyBadge>{missingKg.length} סדרות ללא מחיר</VerifyBadge> : undefined}
+        onClick={onOpenOrderSettings && (() => onOpenOrderSettings("profiles"))}
+      />
+      <MovedCard
+        icon={Layers}
+        title="זכוכית — סוגים, הרכבים לפי סדרה, מחירון ומפעלים"
+        text="כל נתוני ומחירי הזכוכית — בדף הזמנת זכוכית ← הגדרות זכוכית."
+        button="הגדרות זכוכית"
+        onClick={onOpenOrderSettings && (() => onOpenOrderSettings("glass"))}
+      />
+      <MovedCard
+        icon={Hammer}
+        title="פרזול ואביזרים — כללים לפי סדרה ומחירון אביזרים"
+        text="איזה פרזול נדרש לכל סדרה וסוג פתיחה, ומחיר כל מק״ט — בדף הזמנת פרזול ואביזרים ← הגדרות פרזול."
+        button="הגדרות פרזול"
+        badge={s.hardwareRules.some((r) => !r.verified) ? <VerifyBadge>כמויות לאימות</VerifyBadge> : undefined}
+        onClick={onOpenOrderSettings && (() => onOpenOrderSettings("hardware"))}
+      />
 
       <Block title="תריסים, רשתות, ייצור והתקנה" subtitle="מחירי רכישה ועלויות עבודה">
         <OtherPrices s={s} set={set} />
       </Block>
 
-      <Block title="הגדרות חיתוך" subtitle="אורך מוט, עובי מסור וחיתוך קצוות למיטוב">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-          {(
-            [
-              ["stockLengthMm", "אורך מוט (מ״מ)"],
-              ["kerfMm", "עובי מסור (מ״מ)"],
-              ["trimMm", "חיתוך קצה מכל צד (מ״מ)"],
-              ["minReusableMm", "שארית לשימוש חוזר מ- (מ״מ)"],
-            ] as const
-          ).map(([k, label]) => (
-            <label key={k} className="grid gap-1">
-              {label}
-              <NumberField className="w-full min-w-0" value={s.cutting[k]} allowEmpty={false} onCommit={(v) => set((x) => ({ ...x, cutting: { ...x.cutting, [k]: v ?? x.cutting[k] } }))} />
-            </label>
-          ))}
-        </div>
-        <div className="text-xs text-slate-500">פרופיל שנמכר באורך אחר (למשל 6.5 מ׳) — מגדירים אורך מוט לפרופיל ברשימת הפרופילים.</div>
-      </Block>
-
-      <Block title="כללי פרזול ואביזרים" subtitle="איזה פרזול נדרש לכל סדרה וסוג פתיחה, ובאיזו כמות" badge={s.hardwareRules.some((r) => !r.verified) ? <VerifyBadge>כמויות לאימות</VerifyBadge> : undefined}>
-        <HardwareRules s={s} set={set} accessories={catalog.accessories} series={catalog.series} />
-      </Block>
-
-      <Block title="מחירון אביזרים" subtitle={`${catalog.accessories.length} מק״טים — מחיר רכישה ליחידה`}>
-        <AccessoryPrices s={s} set={set} accessories={catalog.accessories} series={catalog.series} />
-      </Block>
-
-      <Block title="פרופילים (מק״טים)" subtitle={`${catalog.profiles.size} פרופילים עם משקל למטר מקטלוג קליל`}>
-        <Profiles s={s} set={set} catalog={catalog} />
-      </Block>
+      <MovedCard
+        icon={Scissors}
+        title="חיתוך פרופילים — אורך מוט, מסור, קצוות ושאריות"
+        text="הגדרות המיטוב ורשימות החיתוך לכל עבודה — בדף חיתוך פרופילים ← הגדרות חיתוך."
+        button="הגדרות חיתוך"
+        onClick={onOpenOrderSettings && (() => onOpenOrderSettings("cutting"))}
+      />
+      <MovedCard
+        icon={Zap}
+        title="מנועים לתריסים — מחירון לפי משקל ותוספת ללקוח"
+        text="מחירון המנועים לפי כושר הרמה, משקל לכל מ״ר, התוספת למנוע והוספה אוטומטית — בדף הזמנת מנועים ← מחירון מנועים."
+        button="מחירון מנועים"
+        onClick={onOpenOrderSettings && (() => onOpenOrderSettings("motors"))}
+      />
 
       <Block title="תבניות ייצור (נוסחאות חיתוך וזכוכית)" subtitle={`${catalog.templates.length} תבניות חלונות ודלתות`}>
         <Templates s={s} set={set} catalog={catalog} />
@@ -170,9 +138,30 @@ export default function CostCatalogPage({
   );
 }
 
+/** A section that moved to an order page: what it holds and a button there. */
+function MovedCard({ icon: Icon, title, text, button, badge, onClick }: { icon: typeof Layers; title: string; text: string; button: string; badge?: ReactNode; onClick?: () => void }) {
+  return (
+    <section className="card w-full min-w-0 px-4 py-3 flex flex-wrap items-center gap-3 border-sky-200 bg-sky-50/40">
+      <Icon className="w-5 h-5 text-sky-700 shrink-0" aria-hidden />
+      <div className="flex-1 min-w-[14rem]">
+        <div className="font-semibold">
+          {title} {badge}
+        </div>
+        <div className="text-sm text-slate-500">{text}</div>
+      </div>
+      {onClick && (
+        <button type="button" className="btn btn-secondary" onClick={onClick}>
+          <Settings2 className="w-4 h-4" aria-hidden />
+          {button}
+        </button>
+      )}
+    </section>
+  );
+}
+
 type SetFn = (fn: (s: CostingSettings) => CostingSettings) => void;
 
-function KgPrices({ s, set, series }: { s: CostingSettings; set: SetFn; series: string[] }) {
+export function KgPrices({ s, set, series }: { s: CostingSettings; set: SetFn; series: string[] }) {
   const [extra, setExtra] = useState("");
   const all = [...new Set([...series, ...Object.keys(s.kgPriceBySeries)])].sort((a, b) => a.localeCompare(b, "he", { numeric: true }));
   return (
@@ -212,51 +201,6 @@ function KgPrices({ s, set, series }: { s: CostingSettings; set: SetFn; series: 
         </button>
       </div>
     </>
-  );
-}
-
-function GlassTypes({ s, set }: { s: CostingSettings; set: SetFn }) {
-  const update = (id: string, patch: Partial<CostingSettings["glassTypes"][number]>) =>
-    set((x) => ({ ...x, glassTypes: x.glassTypes.map((g) => (g.id === id ? { ...g, ...patch } : g)) }));
-  return (
-    <div className="grid gap-2">
-      {s.glassTypes.map((g) => (
-        <div key={g.id} className="grid gap-2 sm:grid-cols-[auto_1fr_1fr_7rem_auto] items-start rounded-lg border border-slate-200 p-2">
-          <label className="flex items-center gap-1 text-xs pt-1.5" title="ברירת מחדל לפריטים חדשים">
-            <input type="radio" name="defaultGlass" checked={s.defaultGlassTypeId === g.id} onChange={() => set((x) => ({ ...x, defaultGlassTypeId: g.id }))} />
-            ברירת מחדל
-          </label>
-          <TextField value={g.name} onCommit={(name) => update(g.id, { name })} ariaLabel="שם בעברית" />
-          <TextField value={g.nameEn ?? ""} dir="ltr" onCommit={(nameEn) => update(g.id, { nameEn })} placeholder="English" ariaLabel="שם באנגלית" />
-          <label className="flex items-center gap-1 text-sm">
-            <NumberField className="w-20" value={g.pricePerM2} allowEmpty={false} onCommit={(v) => update(g.id, { pricePerM2: v ?? 0 })} ariaLabel="מחיר למ״ר" />
-            ₪/מ״ר
-          </label>
-          <button
-            type="button"
-            className="btn btn-ghost px-2 text-rose-600 disabled:opacity-30"
-            disabled={s.glassTypes.length <= 1}
-            aria-label="מחיקה"
-            onClick={() => set((x) => ({ ...x, glassTypes: x.glassTypes.filter((t) => t.id !== g.id), defaultGlassTypeId: x.defaultGlassTypeId === g.id ? x.glassTypes.find((t) => t.id !== g.id)!.id : x.defaultGlassTypeId }))}
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-          <textarea
-            className="sm:col-span-5 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
-            rows={2}
-            defaultValue={g.description ?? ""}
-            placeholder="תיאור ללקוח (מופיע ב-PDF בסעיף אפשרויות זכוכית)"
-            onBlur={(e) => e.target.value !== (g.description ?? "") && update(g.id, { description: e.target.value })}
-          />
-        </div>
-      ))}
-      <div>
-        <button type="button" className="btn btn-secondary" onClick={() => set((x) => ({ ...x, glassTypes: [...x.glassTypes, { id: newId(), name: "זכוכית חדשה", pricePerM2: 0 }] }))}>
-          <Plus className="w-4 h-4" aria-hidden />
-          סוג זכוכית חדש
-        </button>
-      </div>
-    </div>
   );
 }
 
@@ -330,7 +274,7 @@ function OtherPrices({ s, set }: { s: CostingSettings; set: SetFn }) {
   );
 }
 
-function HardwareRules({ s, set, accessories, series }: { s: CostingSettings; set: SetFn; accessories: AccessoryDef[]; series: string[] }) {
+export function HardwareRules({ s, set, accessories, series }: { s: CostingSettings; set: SetFn; accessories: AccessoryDef[]; series: string[] }) {
   const [filter, setFilter] = useState("");
   const update = (id: string, patch: Partial<HardwareRule>) => set((x) => ({ ...x, hardwareRules: x.hardwareRules.map((r) => (r.id === id ? { ...r, ...patch } : r)) }));
   const rules = s.hardwareRules.filter((r) => !filter || r.series === filter);
@@ -480,7 +424,7 @@ function HardwareRules({ s, set, accessories, series }: { s: CostingSettings; se
   );
 }
 
-function AccessoryPrices({ s, set, accessories, series }: { s: CostingSettings; set: SetFn; accessories: AccessoryDef[]; series: string[] }) {
+export function AccessoryPrices({ s, set, accessories, series }: { s: CostingSettings; set: SetFn; accessories: AccessoryDef[]; series: string[] }) {
   const [q, setQ] = useState("");
   const [draft, setDraft] = useState<AccessoryDef>({ id: "", series: series[0] ?? "", makat: "", name: "", supplier: "גרציאני" });
   const shown = accessories.filter((a) => !q || `${a.makat} ${a.name} ${a.series} ${a.supplier}`.toLowerCase().includes(q.toLowerCase()));
@@ -491,6 +435,7 @@ function AccessoryPrices({ s, set, accessories, series }: { s: CostingSettings; 
         <table className="w-full text-sm">
           <thead className="sticky top-0 bg-white">
             <tr className="text-xs text-slate-500 border-b">
+              <th className="py-1 px-2">תמונה</th>
               <th className="text-start py-1 px-2">מק״ט</th>
               <th className="text-start py-1 px-2">תיאור</th>
               <th className="text-start py-1 px-2">סדרה</th>
@@ -504,6 +449,9 @@ function AccessoryPrices({ s, set, accessories, series }: { s: CostingSettings; 
               const custom = s.customAccessories.some((c) => c.id === a.id);
               return (
                 <tr key={a.id} className="border-b border-slate-100">
+                  <td className="py-1 px-2">
+                    <MakatThumb makat={a.makat} image={a.image} />
+                  </td>
                   <td className="py-1 px-2 tabular-nums">{a.makat}</td>
                   <td className="py-1 px-2">{a.name}</td>
                   <td className="py-1 px-2">{a.series}</td>
@@ -582,101 +530,6 @@ function SearchBox({ value, onChange, placeholder }: { value: string; onChange: 
       <Search className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-slate-400" aria-hidden />
       <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="w-full rounded-lg border border-slate-300 bg-white ps-9 pe-3 py-1.5 text-sm" />
     </label>
-  );
-}
-
-function Profiles({ s, set, catalog }: { s: CostingSettings; set: SetFn; catalog: ReturnType<typeof effectiveCatalog> }) {
-  const [q, setQ] = useState("");
-  const [draft, setDraft] = useState({ series: catalog.series[0] ?? "", makat: "", name: "", weightGm: 0 });
-  const all = [...catalog.profiles.values()];
-  const shown = all.filter((p) => !q || `${p.makat} ${p.name} ${p.series}`.toLowerCase().includes(q.toLowerCase()));
-  const setOverride = (id: string, patch: { weightGm?: number | null; stockLengthMm?: number | null }) =>
-    set((x) => {
-      if (x.customProfiles.some((p) => p.id === id)) {
-        return {
-          ...x,
-          customProfiles: x.customProfiles.map((p) =>
-            p.id === id
-              ? { ...p, ...(patch.weightGm !== undefined ? { weightGm: patch.weightGm ?? 0 } : {}), ...(patch.stockLengthMm !== undefined ? { stockLengthMm: patch.stockLengthMm ?? undefined } : {}) }
-              : p
-          ),
-        };
-      }
-      const o = { ...x.profileOverrides[id] };
-      if (patch.weightGm !== undefined) {
-        if (patch.weightGm == null) delete o.weightGm;
-        else o.weightGm = patch.weightGm;
-      }
-      if (patch.stockLengthMm !== undefined) {
-        if (patch.stockLengthMm == null) delete o.stockLengthMm;
-        else o.stockLengthMm = patch.stockLengthMm;
-      }
-      return { ...x, profileOverrides: { ...x.profileOverrides, [id]: o } };
-    });
-  return (
-    <div className="grid gap-2">
-      <SearchBox value={q} onChange={setQ} placeholder="חיפוש מק״ט / שם / סדרה" />
-      <div className="max-h-[420px] overflow-y-auto border rounded-lg">
-        <table className="w-full text-sm">
-          <thead className="sticky top-0 bg-white">
-            <tr className="text-xs text-slate-500 border-b">
-              <th className="text-start py-1 px-2">מק״ט</th>
-              <th className="text-start py-1 px-2">תיאור</th>
-              <th className="text-start py-1 px-2">סדרה</th>
-              <th className="text-start py-1 px-2">משקל (גרם/מטר)</th>
-              <th className="text-start py-1 px-2">אורך מוט (מ״מ)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.slice(0, 300).map((p) => (
-              <tr key={p.id} className={`border-b border-slate-100 ${!p.weightGm ? "bg-amber-50" : ""}`}>
-                <td className="py-1 px-2 tabular-nums">{p.makat}</td>
-                <td className="py-1 px-2">{p.name}</td>
-                <td className="py-1 px-2">{p.series}</td>
-                <td className="py-1 px-2">
-                  <NumberField className="w-20" value={p.weightGm} onCommit={(v) => setOverride(p.id, { weightGm: v })} />
-                  {s.profileOverrides[p.id]?.weightGm != null && <span className="text-xs text-sky-700 ms-1">נערך</span>}
-                </td>
-                <td className="py-1 px-2">
-                  <NumberField className="w-20" value={p.stockLengthMm ?? null} placeholder={String(s.cutting.stockLengthMm)} onCommit={(v) => setOverride(p.id, { stockLengthMm: v })} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {shown.length > 300 && <div className="text-xs text-slate-500 p-2">מוצגים 300 ראשונים — צמצמו בחיפוש.</div>}
-      </div>
-      <div className="rounded-lg border border-slate-200 p-2 grid gap-2 sm:grid-cols-[6rem_7rem_1fr_7rem_auto] items-end text-sm">
-        <label className="grid gap-1">
-          סדרה
-          <TextField value={draft.series} onCommit={(series) => setDraft((d) => ({ ...d, series }))} />
-        </label>
-        <label className="grid gap-1">
-          מק״ט
-          <TextField dir="ltr" value={draft.makat} onCommit={(makat) => setDraft((d) => ({ ...d, makat }))} />
-        </label>
-        <label className="grid gap-1">
-          תיאור
-          <TextField value={draft.name} onCommit={(name) => setDraft((d) => ({ ...d, name }))} />
-        </label>
-        <label className="grid gap-1">
-          גרם/מטר
-          <NumberField className="w-full min-w-0" value={draft.weightGm || null} onCommit={(v) => setDraft((d) => ({ ...d, weightGm: v ?? 0 }))} />
-        </label>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          disabled={!draft.makat.trim() || !draft.series.trim()}
-          onClick={() => {
-            set((x) => ({ ...x, customProfiles: [...x.customProfiles, { id: `cp-${newId()}`, series: draft.series.trim(), makat: draft.makat.trim(), name: draft.name.trim(), weightGm: draft.weightGm, supplier: "קליל" }] }));
-            setDraft((d) => ({ ...d, makat: "", name: "", weightGm: 0 }));
-          }}
-        >
-          <Plus className="w-4 h-4" aria-hidden />
-          פרופיל חדש
-        </button>
-      </div>
-    </div>
   );
 }
 
@@ -865,5 +718,35 @@ function TemplateEditor({ template, profiles, onSave }: { template: TemplateDef;
       </div>
       <div className="text-xs text-slate-500">שינויים נשמרים מיד כ&quot;תבנית נערכה&quot;; אפשר תמיד להחזיר את הנתונים המקוריים מ-Alumin-Packer.</div>
     </div>
+  );
+}
+
+/** Small photo / drawing of a makat in the price lists. */
+function MakatThumb({ makat, image }: { makat: string; image?: string }) {
+  const src = image || makatImageUrl(makat);
+  return src ? <img src={src} alt="" loading="lazy" className="h-10 w-14 object-contain rounded bg-white border border-slate-100" /> : <span className="text-xs text-slate-300">—</span>;
+}
+
+/** Bar length, saw kerf, end trims and the shortest reusable offcut (חיתוך פרופילים ← הגדרות חיתוך). */
+export function CuttingSettingsFields({ s, set }: { s: CostingSettings; set: SetFn }) {
+  return (
+    <>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+        {(
+          [
+            ["stockLengthMm", "אורך מוט (מ״מ)"],
+            ["kerfMm", "עובי מסור (מ״מ)"],
+            ["trimMm", "חיתוך קצה מכל צד (מ״מ)"],
+            ["minReusableMm", "שארית לשימוש חוזר מ- (מ״מ)"],
+          ] as const
+        ).map(([k, label]) => (
+          <label key={k} className="grid gap-1">
+            {label}
+            <NumberField className="w-full min-w-0" value={s.cutting[k]} allowEmpty={false} onCommit={(v) => set((x) => ({ ...x, cutting: { ...x.cutting, [k]: v ?? x.cutting[k] } }))} />
+          </label>
+        ))}
+      </div>
+      <div className="text-xs text-slate-500">פרופיל שנמכר באורך אחר (למשל 6.5 מ׳) — מגדירים אורך מוט לפרופיל בהגדרות הזמנת פרופילים.</div>
+    </>
   );
 }

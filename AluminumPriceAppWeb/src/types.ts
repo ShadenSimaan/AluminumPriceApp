@@ -13,12 +13,13 @@ export type DocumentType = "quote" | "payment_request";
 export type PdfDocumentKind = DocumentType | "supplier_rfq" | ProductionDocumentKind;
 
 /** Internal production documents (never sent to the customer). */
-export type ProductionDocumentKind = "glass_order" | "hardware_order" | "profile_order" | "cutting_list" | "cost_report";
+export type ProductionDocumentKind = "glass_order" | "hardware_order" | "profile_order" | "motor_order" | "cutting_list" | "cost_report";
 
 export const PRODUCTION_DOCUMENT_LABELS: Record<ProductionDocumentKind, string> = {
   glass_order: "הזמנות זכוכית",
   hardware_order: "הזמנות פרזול",
   profile_order: "הזמנות פרופילים",
+  motor_order: "הזמנות מנועים",
   cutting_list: "רשימות חיתוך",
   cost_report: "דוחות עלויות",
 };
@@ -38,6 +39,30 @@ export function documentTypeFolderName(type: PdfDocumentKind | undefined): strin
   if (type === "supplier_rfq") return SUPPLIER_RFQ_LABEL;
   if (type && type in PRODUCTION_DOCUMENT_LABELS) return PRODUCTION_DOCUMENT_LABELS[type as ProductionDocumentKind];
   return documentTypeLabel(type as DocumentType | undefined);
+}
+
+/** A name that is safe as a single Windows folder name (no \ / : * ? " < > |, no trailing dots or spaces). */
+export function safeFolderName(name: string): string {
+  const printable = Array.from(name, (ch) => (ch.charCodeAt(0) < 32 ? "_" : ch)).join("");
+  return printable
+    .replace(/[\\/:*?"<>|]/g, "_")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60)
+    .replace(/[. ]+$/, "");
+}
+
+/**
+ * Where an exported PDF goes, under the PDF base folder (Settings folder or the Desktop):
+ * <document kind>/<year>/<group>. Each kind of PDF gets its own folder, and inside the year
+ * the files are grouped by who they are for (customer for quotes, supplier for supplier orders,
+ * quote + customer for internal production documents). An empty group is left out.
+ */
+export function pdfFolderSegments(type: PdfDocumentKind | undefined, year: number, group?: string): string[] {
+  const segments = [documentTypeFolderName(type), String(year)];
+  const groupFolder = safeFolderName(group ?? "");
+  if (groupFolder) segments.push(groupFolder);
+  return segments;
 }
 
 export function normalizeDocumentType(raw: unknown): DocumentType {
@@ -85,8 +110,10 @@ export type Addon = {
   custom?: boolean;
   /** The price was typed for this line; a motor add-on is no longer re-priced from the window size. */
   priceManual?: boolean;
-  /** Motor chosen for this line's size, e.g. "20Nm · LT50 20/17 / Era M 20/17" (motor add-ons). */
+  /** Motor chosen for this line's size, e.g. "מנוע 60 ק״ג · תריס ~54 ק״ג" (motor add-ons). */
   sizedNote?: string;
+  /** Line add-on created by the automatic motor (no motor add-on in the settings): priced by size like the others. */
+  autoMotor?: boolean;
 };
 
 export type FreeFormAddition = {
@@ -189,11 +216,17 @@ export type Quote = {
 };
 
 export type AppUIState = {
-  tab: "dashboard" | "quote" | "quotes" | "customers" | "rfq" | "catalog" | "settings" | "production" | "costCatalog" | "glassOrders";
+  tab: "dashboard" | "quote" | "quotes" | "customers" | "rfq" | "catalog" | "settings" | "production" | "costCatalog" | "glassOrders" | "profileOrders" | "hardwareOrders" | "motorOrders" | "cuttingJobs";
   /** Saved quotation shown on the production / costing page. */
   productionQuoteId?: string;
   /** Glass order open on the הזמנת זכוכית page. */
   glassOrderId?: string;
+  /** The glass settings view of the הזמנת זכוכית page is open. */
+  glassSettings?: boolean;
+  /** Job open on the profile / hardware order pages. */
+  orderQuoteId?: string;
+  /** The settings view of the profile / hardware order page is open. */
+  orderSettings?: boolean;
   settingsOpen: boolean;
   profilesSettingsOpen: boolean;
 };

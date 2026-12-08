@@ -7,7 +7,7 @@ import { scanCatalog, isNonAluminum } from "../catalogScan";
 import { profileOrderRows, rowKg, supplierGroup } from "../profileOrder";
 import { buildHardwareOrderPdf, buildProfileOrderPdf, profileOrderCsv } from "../pdf/productionPdfs";
 import { linkCatalog } from "../catalog";
-import { DEFAULT_SHUTTER_MOTORS, motorBrandOf, pickMotor, shutterWeightKg, sizedMotor } from "../../quote/shutterMotors";
+import { DEFAULT_SHUTTER_MOTORS, isMotorAddon, normalizeShutterMotors, pickMotor, profileHasRollerShutter, shutterWeightKg, sizedMotor, withAutoMotor } from "../../quote/shutterMotors";
 import { analyzeProfileName, linkProduction } from "../../quote/profileSpec";
 import type { LineItem } from "../../types";
 
@@ -17,26 +17,63 @@ globalThis.fetch = (async () => new Response(font)) as typeof fetch;
 const line = (over: Partial<LineItem>): LineItem =>
   ({ id: "l1", widthCm: "176", heightCm: "173", qty: "1", unitPrice: "1800", addons: [], subtotal: 0, profileName: "7300 חלון הזזה", seriesRefs: ["7300"], ...over }) as LineItem;
 
-describe("shutter motors sized by the window", () => {
-  it("picks the motor class from the shutter weight", () => {
-    const s = DEFAULT_SHUTTER_MOTORS;
-    // 2.0 × (1.5 + 0.25) × 3.5 kg/m² = 12.25 kg → ×1.15 = 14.1 kg → 10 Nm.
-    expect(shutterWeightKg(200, 150, s)).toBeCloseTo(12.3, 1);
-    expect(pickMotor(200, 150, s)!.cls.nm).toBe(10);
-    // 4.0 × 2.65 × 3.5 = 37.1 kg → ×1.15 = 42.7 → 30 Nm.
-    expect(pickMotor(400, 240, s)!.cls.nm).toBe(30);
-    expect(pickMotor(1000, 450, s)!.overLimit).toBe(true);
+describe("shutter motors sized by the window (Open Art)", () => {
+  const s = DEFAULT_SHUTTER_MOTORS;
+  it("weighs the shutter as W × H × 15 kg/m² and picks the smallest motor that carries it", () => {
+    // 2.0 m × 1.8 m × 15 = 54 kg → the 60 kg motor at ₪816.
+    expect(shutterWeightKg(200, 180, s)).toBe(54);
+    const p = pickMotor(200, 180, s)!;
+    expect(p.cap).toMatchObject({ maxKg: 60, price: 816 });
+    expect(p.overLimit).toBe(false);
+    // 1 m × 1 m × 15 = 15 kg → 16 kg; 2 × 1.4 × 15 = 42 kg → 50 kg; 2 × (4/3) × 15 = 40 kg → exactly the 40 kg motor.
+    expect(pickMotor(100, 100, s)!.cap.maxKg).toBe(16);
+    expect(pickMotor(200, 140, s)!.cap.maxKg).toBe(50);
+    expect(pickMotor(200, 133.33, s)!.cap.maxKg).toBe(40);
+    expect(pickMotor(400, 400, s)!.cap.maxKg).toBe(240);
   });
-  it("prices Somfy/Nice and Chinese motor add-ons by size", () => {
-    const s = DEFAULT_SHUTTER_MOTORS;
-    expect(motorBrandOf("מנוע חשמלי סומפי/נייס")).toBe("premium");
-    expect(motorBrandOf("מנוע סיני")).toBe("economy");
-    expect(motorBrandOf("מנגנון דריי קיפ")).toBeNull();
-    const small = sizedMotor("מנוע חשמלי סומפי/נייס", 120, 120, s)!;
-    const big = sizedMotor("מנוע חשמלי סומפי/נייס", 400, 240, s)!;
-    expect(big.sale).toBeGreaterThan(small.sale);
-    expect(sizedMotor("מנוע סיני", 400, 240, s)!.sale).toBeLessThan(big.sale);
-    expect(big.label).toContain("LT50 30/17");
+  it("flags a shutter over 240 kg for manual pricing", () => {
+    const m = sizedMotor("מנוע חשמלי", 450, 400, s)!;
+    expect(m.weightKg).toBe(270);
+    expect(m.overLimit).toBe(true);
+    expect(m.cost).toBeNull();
+    expect(m.sale).toBeNull();
+    expect(m.label).toContain("לתמחור ידני");
+  });
+  it("adds the markup per motor to the customer price", () => {
+    const withMarkup = { ...s, markup: 100 };
+    const m = sizedMotor("מנוע חשמלי סומפי/נייס", 200, 180, withMarkup)!;
+    expect(m.cost).toBe(816);
+    expect(m.sale).toBe(916);
+    expect(isMotorAddon("מנוע סיני")).toBe(true);
+    expect(isMotorAddon("מנגנון דריי קיפ")).toBe(false);
+    expect(sizedMotor("מנגנון דריי קיפ", 200, 180, s)).toBeNull();
+  });
+  it("ticks the motor add-on automatically on a roller-shutter profile", () => {
+    const global = [
+      { id: "a1", name: "מנוע חשמלי סמפי/נייס", price: "800", checked: false },
+      { id: "a2", name: "מנוע סיני", price: "300", checked: false },
+    ];
+    const shutter = { name: "7300 חלון הזזה — זכוכית, רשת ותריס אור", spec: analyzeProfileName("7300 זכוכית ורשת ותריס אור") };
+    const plain = { name: "7300 חלון הזזה", spec: analyzeProfileName("7300 חלון הזזה זכוכית") };
+    expect(profileHasRollerShutter(shutter)).toBe(true);
+    expect(profileHasRollerShutter(plain)).toBe(false);
+    const out = withAutoMotor([], global, shutter, 200, 180, { ...s, markup: 100 }, () => "new");
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ id: "a1", checked: true, price: "916" });
+    // Already has a motor ticked, setting off, or no shutter: unchanged.
+    expect(withAutoMotor(out, global, shutter, 200, 180, s, () => "new")).toBe(out);
+    expect(withAutoMotor([], global, shutter, 200, 180, { ...s, autoAdd: false }, () => "new")).toEqual([]);
+    expect(withAutoMotor([], global, plain, 200, 180, s, () => "new")).toEqual([]);
+    // No motor add-on in the settings: a line add-on is created.
+    const created = withAutoMotor([], [], shutter, 200, 180, s, () => "new");
+    expect(created[0]).toMatchObject({ id: "new", name: s.addonName, price: "816", checked: true, custom: true, autoMotor: true });
+  });
+  it("replaces the old torque-class settings with the Open Art list", () => {
+    const old = { slatId: "light39", classes: [{ nm: 10, maxKg: 20 }], safetyFactor: 1.15 };
+    expect(normalizeShutterMotors(old)).toEqual(DEFAULT_SHUTTER_MOTORS);
+    const saved = normalizeShutterMotors({ ...DEFAULT_SHUTTER_MOTORS, markup: 120, autoAdd: false });
+    expect(saved.markup).toBe(120);
+    expect(saved.autoAdd).toBe(false);
   });
 });
 
@@ -84,8 +121,9 @@ describe("aluminium in whole bars and the profile order", () => {
     const withMotor = { ...quote, items: [line({ id: "m", widthCm: "400", heightCm: "240", addons: [{ id: "x", name: "מנוע חשמלי סומפי/נייס", price: "800", checked: true }] })] };
     const r = computeProject(withMotor, newProject("q", settings), settings, catalog, undefined, DEFAULT_SHUTTER_MOTORS);
     const motor = r.hardware.find((h) => h.fromQuote);
-    expect(motor).toMatchObject({ makat: "30Nm", qty: 1, unitPrice: 600, section: "מנועים לתריסים" });
-    expect(motor!.name).toContain("LT50 30/17");
+    // 4.0 × 2.4 × 15 = 144 kg → 170 kg motor, ₪1,439 from Open Art.
+    expect(motor).toMatchObject({ makat: "170 ק״ג", qty: 1, unitPrice: 1439, supplier: "Open Art", section: "מנועים לתריסים" });
+    expect(motor!.note).toContain("144");
   });
 });
 

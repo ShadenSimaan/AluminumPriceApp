@@ -6,6 +6,8 @@
 //  2. The user's editable layer (prices, glass types, custom/edited templates, hardware rules) stored in
 //     AppState.production.settings. Per-quotation choices live in AppState.production.projects[quoteId].
 
+import type { MotorEdit } from "./motorOrder";
+
 /** One aluminium profile (מק״ט). Weight is grams per metre, as printed in the Kalil catalogs. */
 export type ProfileDef = {
   id: string;
@@ -16,7 +18,17 @@ export type ProfileDef = {
   supplier: string;
   /** Bar length the profile is bought in; unset = the general cutting setting. */
   stockLengthMm?: number;
+  /** Photo / drawing uploaded by the user (data URL); unset = the bundled Alumin-Packer drawing of the makat. */
+  image?: string;
+  /** Group inside the series (מסילות, כנפיים…); unset = derived from the name. */
+  category?: string;
+  notes?: string;
+  /** Hidden from the profile lists (catalog profiles cannot be deleted — templates refer to them). */
+  hidden?: boolean;
 };
+
+/** User edits of a bundled catalog profile; makat, series and id stay the catalog's. */
+export type ProfileOverride = Partial<Pick<ProfileDef, "weightGm" | "stockLengthMm" | "name" | "supplier" | "image" | "category" | "notes" | "hidden">>;
 
 /** A profile piece of a window template: cut length formula and pieces per window. */
 export type TemplatePart = {
@@ -207,7 +219,7 @@ export type CostingSettings = {
   /** Version of the bundled rule set merged into hardwareRules (see graziani.ts). */
   hardwareRulesVersion?: number;
   /** Weight / bar-length corrections of catalog profiles. */
-  profileOverrides: Record<string, { weightGm?: number; stockLengthMm?: number }>;
+  profileOverrides: Record<string, ProfileOverride>;
   customProfiles: ProfileDef[];
   /** Edited copies of catalog templates (same id) and new templates. */
   customTemplates: TemplateDef[];
@@ -276,6 +288,9 @@ export type ProjectRecord = {
   profileNotes: string;
   profileEdits: Record<string, { bars?: number; removed?: boolean }>;
   extraProfiles: ExtraProfileRow[];
+  /** Motor order: cable side, control, capacity / quantity corrections by row key (line id | add-on id), notes. */
+  motorEdits: Record<string, MotorEdit>;
+  motorNotes: string;
 };
 
 /** A bar added by hand to the profile order (spare, a profile not in the templates). */

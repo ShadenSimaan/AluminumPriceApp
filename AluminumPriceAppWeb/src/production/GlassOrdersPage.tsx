@@ -3,9 +3,12 @@
 // glass sizes and build-ups from the production calculation, prices for checking the factory's quote, and the
 // order as PDF / Excel / WhatsApp. Internal only.
 import { useMemo, useState } from "react";
-import { ArrowRight, Check, ClipboardCopy, FileDown, FileSpreadsheet, Factory, MessageCircle, Plus, RefreshCw, Trash2, Truck } from "lucide-react";
+import { ArrowRight, Check, ClipboardCopy, FileDown, FileSpreadsheet, Factory, MessageCircle, Plus, RefreshCw, Settings2, Trash2, Truck } from "lucide-react";
+import { CustomerPicker } from "./CustomerPicker";
+import type { OrderKind } from "./ProductionPage";
+import { jobsFor, useCustomerJobs } from "./customerJobs";
 import type { AppState, Quote } from "../types";
-import { customerName, quoteDisplayNumber, quoteStatus } from "../quote/status";
+import { customerName, quoteDisplayNumber, quoteStatus, statusLabel, STATUS_STYLES } from "../quote/status";
 import { confirmDestructive } from "../confirmDialog";
 import { DEFAULT_COMPANY_NAME, normalizeWhatsappPhone, sendPdfOnWhatsapp } from "../share/whatsapp";
 import { GlassBuildEditor } from "./GlassBuildEditor";
@@ -26,8 +29,11 @@ import {
 } from "./glassOrders";
 import { productionFilename, saveCsv, saveProductionPdf } from "./exports";
 import { ils, num2 } from "./format";
-import type { GlassOrder, GlassOrderLine, GlassOrderStatus, GlassSupplierContact, ProductionState } from "./types";
-import { NumberField, Section, TextField, VerifyBadge } from "./ui";
+import type { CostingSettings, GlassOrder, GlassOrderLine, GlassOrderStatus, GlassSupplierContact, ProductionState } from "./types";
+import { effectiveCatalog } from "./catalog";
+import { GlassPriceListEditor, GlassTypesEditor, ProfileGlassLinks, SeriesGlassConfigs } from "./SeriesGlassPanels";
+import { JOB_SWITCHES } from "./jobSwitches";
+import { Collapsible, NumberField, Section, TextField, VerifyBadge } from "./ui";
 
 export type GlassOrdersPageProps = {
   state: AppState;
@@ -35,6 +41,11 @@ export type GlassOrdersPageProps = {
   onSelectOrder: (id: string | undefined) => void;
   onUpdateProduction: (fn: (p: ProductionState) => ProductionState) => void;
   onOpenProduction: (quoteId: string) => void;
+  /** Opens the same job on the profile / hardware order pages. */
+  onOpenOrders?: (kind: OrderKind, quoteId: string) => void;
+  /** The glass settings view (types, build-ups per series, price list, factories). */
+  settingsOpen?: boolean;
+  onSettingsOpen: (open: boolean) => void;
   showToast: (message: string, variant?: "success" | "error" | "info") => void;
 };
 
@@ -43,9 +54,11 @@ const toDateInput = (ms?: number) => (ms ? new Date(ms - new Date(ms).getTimezon
 const newId = () => crypto.randomUUID();
 
 export default function GlassOrdersPage(props: GlassOrdersPageProps) {
-  const { state, orderId, onSelectOrder, onUpdateProduction, showToast } = props;
+  const { state, orderId, onSelectOrder, onUpdateProduction, showToast, settingsOpen, onSettingsOpen } = props;
   const prod = state.production;
   const order = prod.glassOrders.find((o) => o.id === orderId);
+  // Kept here so the chosen customer stays chosen after opening one of their orders and coming back.
+  const [customerId, setCustomerId] = useState<string | null>(null);
 
   const create = (quoteId?: string) => {
     const id = newId();
@@ -54,64 +67,74 @@ export default function GlassOrdersPage(props: GlassOrdersPageProps) {
     showToast("נוצרה הזמנת זכוכית חדשה (טיוטה)", "success");
   };
 
+  if (settingsOpen) return <GlassSettings state={state} onUpdateProduction={onUpdateProduction} onBack={() => onSettingsOpen(false)} />;
   if (order) return <OrderEditor {...props} order={order} onBack={() => onSelectOrder(undefined)} />;
-  return <OrdersHome state={state} onCreate={create} onOpen={onSelectOrder} onUpdateProduction={onUpdateProduction} />;
+  return <OrdersHome state={state} customerId={customerId} onCustomer={setCustomerId} onCreate={create} onOpen={onSelectOrder} onOpenSettings={() => onSettingsOpen(true)} />;
 }
 
-// ---------------------------------------------------------------- Home: jobs + orders + factories
+// ---------------------------------------------------------------- Home: customers → jobs → orders
 
 function OrdersHome({
   state,
+  customerId,
+  onCustomer: setCustomerId,
   onCreate,
   onOpen,
-  onUpdateProduction,
+  onOpenSettings,
 }: {
   state: AppState;
+  customerId: string | null;
+  onCustomer: (id: string | null) => void;
   onCreate: (quoteId?: string) => void;
   onOpen: (id: string) => void;
-  onUpdateProduction: GlassOrdersPageProps["onUpdateProduction"];
+  onOpenSettings: () => void;
 }) {
   const prod = state.production;
-  const [showAllJobs, setShowAllJobs] = useState(false);
-  const jobs = useMemo(
-    () =>
-      state.quotes
-        .filter((q) => q.documentType !== "payment_request" && (showAllJobs || quoteStatus(q) === "approved"))
-        .sort((a, b) => (b.statusChangedAt ?? b.date) - (a.statusChangedAt ?? a.date)),
-    [state.quotes, showAllJobs]
-  );
+
   const ordersByQuote = useMemo(() => {
     const m = new Map<string, GlassOrder[]>();
     for (const o of prod.glassOrders) if (o.quoteId) m.set(o.quoteId, [...(m.get(o.quoteId) ?? []), o]);
     return m;
   }, [prod.glassOrders]);
-  const orders = [...prod.glassOrders].sort((a, b) => b.number - a.number);
+
+  const customers = useCustomerJobs(state);
+  const selected = customers.find((c) => c.id === customerId);
+  const jobs = jobsFor(state, selected);
+  const orders = [...prod.glassOrders]
+    .filter((o) => !selected || selected.quotes.some((q) => q.id === o.quoteId))
+    .sort((a, b) => b.number - a.number);
 
   return (
     <div className="grid gap-4 w-full min-w-0">
       <section className="card p-4 sm:p-5 grid gap-3 min-w-0">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <h2 className="text-xl font-semibold">הזמנת זכוכית</h2>
-            <p className="text-sm text-slate-500">
-              אחרי שהלקוח אישר את העבודה — יוצרים כאן הזמנה למפעל הזכוכית. המידות, ההרכבים והכמויות נלקחים מחישוב הייצור של ההצעה, ואפשר לערוך כל שורה לפני השליחה.
-            </p>
+            <p className="text-sm text-slate-500">בוחרים לקוח, ויוצרים הזמנה למפעל הזכוכית מהעבודה שלו. המידות, ההרכבים והכמויות נלקחים מחישוב הייצור, ואפשר לערוך כל שורה לפני השליחה.</p>
           </div>
-          <button type="button" className="btn btn-secondary" onClick={() => onCreate()}>
-            <Plus className="w-4 h-4" aria-hidden />
-            הזמנה ללא עבודה
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-secondary" onClick={onOpenSettings} title="סוגי זכוכית, הרכבים לפי סדרה, מחירון זכוכית ומפעלי זכוכית">
+              <Settings2 className="w-4 h-4" aria-hidden />
+              הגדרות זכוכית
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => onCreate()}>
+              <Plus className="w-4 h-4" aria-hidden />
+              הזמנה ללא עבודה
+            </button>
+          </div>
         </div>
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-semibold">עבודות {showAllJobs ? "(כל ההצעות)" : "שאושרו"}</h3>
-          <label className="flex items-center gap-1.5 text-xs text-slate-600">
-            <input type="checkbox" checked={showAllJobs} onChange={(e) => setShowAllJobs(e.target.checked)} />
-            הצגת כל ההצעות, גם שלא אושרו
-          </label>
-        </div>
+
+        <CustomerPicker
+          customers={customers}
+          selectedId={customerId}
+          onSelect={setCustomerId}
+          badge={(c) => ({ count: c.quotes.reduce((n, q) => n + (ordersByQuote.get(q.id)?.length ?? 0), 0), title: "הזמנות זכוכית" })}
+        />
+
+        <h3 className="font-semibold">{selected ? `העבודות של ${selected.name}` : "עבודות שאושרו"}</h3>
         {jobs.length === 0 ? (
           <div className="text-sm text-slate-500 py-4 text-center">
-            אין עבודות שאושרו. מסמנים הצעה כ״אושרה״ (בהצעות וחשבונות או בייצור ועלויות) והיא מופיעה כאן.
+            {selected ? "ללקוח זה אין הצעות שמורות." : "אין עבודות שאושרו. בחרו לקוח למעלה כדי לראות את כל ההצעות שלו, או סמנו הצעה כ״אושרה״."}
           </div>
         ) : (
           <ul className="grid gap-1.5">
@@ -122,7 +145,7 @@ function OrdersHome({
         )}
       </section>
 
-      <Section title="הזמנות זכוכית" subtitle={`${orders.length} הזמנות`}>
+      <Section title={selected ? `הזמנות זכוכית — ${selected.name}` : "הזמנות זכוכית"} subtitle={`${orders.length} הזמנות`}>
         {orders.length === 0 ? (
           <div className="text-sm text-slate-500 py-4 text-center">עדיין אין הזמנות.</div>
         ) : (
@@ -145,7 +168,7 @@ function OrdersHome({
                   const t = orderTotals(o, prod.settings);
                   return (
                     <tr key={o.id} className="border-b border-slate-100 hover:bg-sky-50 cursor-pointer" onClick={() => onOpen(o.id)}>
-                      <td className="py-1.5 px-1 font-semibold tabular-nums">{orderNumberText(o)}</td>
+                      <td className="py-1.5 px-1 font-semibold tabular-nums whitespace-nowrap">{orderNumberText(o)}</td>
                       <td className="py-1.5 px-1">{orderJobLabel(o, state.quotes)}</td>
                       <td className="py-1.5 px-1">{o.supplierName || <span className="text-slate-400">—</span>}</td>
                       <td className="py-1.5 px-1">
@@ -164,8 +187,6 @@ function OrdersHome({
           </div>
         )}
       </Section>
-
-      <Suppliers suppliers={prod.glassSuppliers} onChange={(glassSuppliers) => onUpdateProduction((p) => ({ ...p, glassSuppliers }))} />
     </div>
   );
 }
@@ -175,12 +196,12 @@ function JobRow({ q, state, orders, onCreate, onOpen }: { q: Quote; state: AppSt
   const units = rows.reduce((s, r) => s + r.qty, 0);
   const area = rows.reduce((s, r) => s + r.areaM2, 0);
   const review = rows.filter((r) => r.needsReview).length;
-  const approved = quoteStatus(q) === "approved";
+  const st = quoteStatus(q);
   return (
-    <li className="rounded-lg border border-slate-200 px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+    <li className="rounded-lg border border-slate-200 bg-white px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1">
       <span className="font-semibold tabular-nums">{quoteDisplayNumber(q)}</span>
       <span className="font-medium">{customerName(state.customers, q.customerId)}</span>
-      {!approved && <span className="text-xs rounded-full border px-2 bg-slate-50 text-slate-600">לא אושרה</span>}
+      <span className={`text-xs border rounded-full px-2 whitespace-nowrap ${STATUS_STYLES[st]}`}>{statusLabel(st, q.documentType)}</span>
       <span className="text-xs text-slate-500">
         {units} יחידות זכוכית · {num2.format(area)} מ״ר
       </span>
@@ -199,10 +220,63 @@ function JobRow({ q, state, orders, onCreate, onOpen }: { q: Quote; state: AppSt
   );
 }
 
+// ---------------------------------------------------------------- Glass settings (everything about glass in one place)
+
+function GlassSettings({ state, onUpdateProduction, onBack }: { state: AppState; onUpdateProduction: GlassOrdersPageProps["onUpdateProduction"]; onBack: () => void }) {
+  const prod = state.production;
+  const s = prod.settings;
+  const set = (fn: (s: CostingSettings) => CostingSettings) => onUpdateProduction((p) => ({ ...p, settings: fn(p.settings) }));
+  const catalog = useMemo(() => effectiveCatalog(s), [s]);
+  const toVerify = s.glassConfigs.filter((g) => g.verified === false).length;
+  return (
+    <div className="grid gap-3 w-full min-w-0">
+      <div className="quote-toolbar lg:sticky lg:top-0 z-30 px-3 sm:px-4 py-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-sm flex flex-wrap items-center gap-x-3 gap-y-2">
+        <button type="button" className="btn btn-ghost px-2" onClick={onBack} aria-label="חזרה להזמנות הזכוכית">
+          <ArrowRight className="w-4 h-4" />
+        </button>
+        <div className="min-w-0 flex-1">
+          <div className="text-xs text-slate-500">הזמנת זכוכית</div>
+          <div className="text-lg font-semibold">הגדרות זכוכית</div>
+        </div>
+        <button type="button" className="btn btn-secondary" onClick={onBack}>
+          חזרה להזמנות
+        </button>
+      </div>
+      <p className="text-sm text-slate-500 px-1">כל נתוני הזכוכית במקום אחד: מפעלי הזכוכית, סוגי הזכוכית, ההרכב של כל סדרה ומחירי הקנייה (לפני מע״מ). פנימי בלבד — לא מופיע בהצעות ללקוח.</p>
+
+      <Collapsible title="מפעלי זכוכית" subtitle="פרטי הספקים שמקבלים את ההזמנות (טלפון לוואטסאפ)" defaultOpen>
+        <Suppliers suppliers={prod.glassSuppliers} onChange={(glassSuppliers) => onUpdateProduction((p) => ({ ...p, glassSuppliers }))} />
+      </Collapsible>
+
+      <Collapsible title="סוגי זכוכית" subtitle="מחיר רכישה למ״ר, והתיאור שמופיע ללקוח בסעיף &quot;אפשרויות זכוכית&quot;">
+        <GlassTypesEditor s={s} set={set} />
+      </Collapsible>
+
+      <Collapsible
+        title="הרכב זכוכית (מרווח אוויר) לפי סדרה"
+        subtitle="זכוכית חוץ – מרווח – זכוכית פנים, במ״מ · טווח זיגוג, נוסחאות זכוכית ומחיר למ״ר לכל סדרה"
+        badge={toVerify ? <VerifyBadge>{toVerify} לאימות</VerifyBadge> : undefined}
+      >
+        <SeriesGlassConfigs s={s} set={set} catalog={catalog} manufacturers={state.manufacturers} profiles={state.profiles} />
+      </Collapsible>
+
+      <Collapsible title="מחירון זכוכית לפי עובי" subtitle="מחיר קנייה למ״ר לכל עובי זכוכית, הרכבת בידודית, חיסום וארגון" badge={!s.glassPrices.verified ? <VerifyBadge>מחירי הערכה</VerifyBadge> : undefined}>
+        <GlassPriceListEditor s={s} set={set} />
+      </Collapsible>
+
+      {state.profiles.length > 0 && (
+        <Collapsible title="פרופילים במחירון — סדרה, קישור וזכוכית" subtitle="לכל פרופיל: חברה, סדרה, תבניות ייצור והרכב הזכוכית שיוזמן">
+          <ProfileGlassLinks s={s} catalog={catalog} profiles={state.profiles} manufacturers={state.manufacturers} />
+        </Collapsible>
+      )}
+    </div>
+  );
+}
+
 function Suppliers({ suppliers, onChange }: { suppliers: GlassSupplierContact[]; onChange: (s: GlassSupplierContact[]) => void }) {
   const update = (id: string, patch: Partial<GlassSupplierContact>) => onChange(suppliers.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   return (
-    <Section title="מפעלי זכוכית" subtitle="פרטי הספקים שמקבלים את ההזמנות">
+    <>
       {suppliers.length === 0 && <div className="text-sm text-slate-500">עדיין לא הוגדר מפעל זכוכית.</div>}
       <div className="grid gap-2">
         {suppliers.map((s) => (
@@ -239,13 +313,13 @@ function Suppliers({ suppliers, onChange }: { suppliers: GlassSupplierContact[];
           מפעל זכוכית חדש
         </button>
       </div>
-    </Section>
+    </>
   );
 }
 
 // ---------------------------------------------------------------- Order editor
 
-function OrderEditor({ state, order, onBack, onUpdateProduction, onOpenProduction, showToast }: GlassOrdersPageProps & { order: GlassOrder; onBack: () => void }) {
+function OrderEditor({ state, order, onBack, onUpdateProduction, onOpenProduction, onOpenOrders, onSettingsOpen, showToast }: GlassOrdersPageProps & { order: GlassOrder; onBack: () => void }) {
   const prod = state.production;
   const settings = prod.settings;
   const types = useMemo(() => new Map(settings.glassTypes.map((t) => [t.id, t])), [settings.glassTypes]);
@@ -285,7 +359,7 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onOpenProductio
   async function exportPdf(withPrices = false) {
     try {
       const bytes = await buildPdf(withPrices);
-      const res = await saveProductionPdf(bytes, "glass_order", withPrices ? filename("pdf").replace(".pdf", " (עם מחירים).pdf") : filename("pdf"), state.pdfSaveFolder);
+      const res = await saveProductionPdf(bytes, "glass_order", withPrices ? filename("pdf").replace(".pdf", " (עם מחירים).pdf") : filename("pdf"), state.pdfSaveFolder, order.supplierName || supplier?.name);
       if (res.success) showToast(`נשמר: ${res.savedPath}`, "success");
       else showToast(`שגיאה בשמירה: ${res.error}`, "error");
       return res.success ? res.savedPath : undefined;
@@ -305,7 +379,7 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onOpenProductio
   async function sendWhatsapp() {
     const phone = normalizeWhatsappPhone(supplier?.phone);
     if (!phone) {
-      showToast("אין מספר וואטסאפ למפעל הזכוכית — הוסיפו טלפון ב״מפעלי זכוכית״", "error");
+      showToast("אין מספר וואטסאפ למפעל הזכוכית — הוסיפו טלפון בהגדרות זכוכית ← מפעלי זכוכית", "error");
       return;
     }
     try {
@@ -338,54 +412,82 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onOpenProductio
         <button type="button" className="btn btn-ghost px-2" onClick={onBack} aria-label="חזרה לרשימת ההזמנות">
           <ArrowRight className="w-4 h-4" />
         </button>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[12rem] flex-1 basis-[16rem]">
           <div className="text-xs text-slate-500">הזמנת זכוכית למפעל</div>
-          <div className="text-lg font-semibold truncate">
-            {orderNumberText(order)} · {orderJobLabel(order, state.quotes)}
+          <div className="text-lg font-semibold leading-snug break-words">
+            {quote ? `${quoteDisplayNumber(quote)} · ${customerName(state.customers, quote.customerId) || order.customerName}` : orderJobLabel(order, state.quotes)}
           </div>
         </div>
-        <select
-          className={`text-sm border rounded-full px-2 py-1 ${GLASS_ORDER_STATUS_STYLES[order.status]}`}
-          value={order.status}
-          onChange={(e) => setStatus(e.target.value as GlassOrderStatus)}
-          aria-label="סטטוס ההזמנה"
-        >
-          {(Object.keys(GLASS_ORDER_STATUS_LABELS) as GlassOrderStatus[]).map((s) => (
-            <option key={s} value={s}>
-              {GLASS_ORDER_STATUS_LABELS[s]}
-            </option>
-          ))}
-        </select>
+        {quote && onOpenOrders && (
+          <nav className="flex rounded-lg border border-slate-200 overflow-hidden text-sm" aria-label="הזמנות לעבודה זו">
+            {JOB_SWITCHES.map(({ key, label, icon: Icon }) => (
+              <button
+                key={key}
+                type="button"
+                aria-current={key === "glass" ? "page" : undefined}
+                onClick={() => key !== "glass" && onOpenOrders(key, quote.id)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 ${key === "glass" ? "bg-sky-600 text-white" : "bg-white hover:bg-sky-50 text-slate-700"}`}
+              >
+                <Icon className="w-4 h-4" aria-hidden />
+                {label}
+              </button>
+            ))}
+          </nav>
+        )}
         {quote && (
           <button type="button" className="btn btn-ghost" onClick={() => onOpenProduction(quote.id)} title="ייצור ועלויות של העבודה">
             <Factory className="w-4 h-4" aria-hidden />
             ייצור ועלויות
           </button>
         )}
-        <button type="button" className="btn btn-secondary" onClick={exportCsv}>
-          <FileSpreadsheet className="w-4 h-4" aria-hidden />
-          Excel
-        </button>
-        <button type="button" className="btn btn-secondary" onClick={() => exportPdf(true)} title="עותק פנימי עם מחיר למ״ר לבדיקת הצעת המפעל">
-          <FileDown className="w-4 h-4" aria-hidden />
-          PDF עם מחירים
-        </button>
-        <button type="button" className="btn btn-primary" onClick={() => exportPdf(false)}>
-          <FileDown className="w-4 h-4" aria-hidden />
-          PDF למפעל
-        </button>
-        <button type="button" className="btn btn-primary bg-emerald-600 hover:bg-emerald-700 border-emerald-600" onClick={sendWhatsapp} title="שליחת ההזמנה בוואטסאפ למפעל הזכוכית">
-          <MessageCircle className="w-4 h-4" aria-hidden />
-          וואטסאפ
+        <button type="button" className="btn btn-secondary" onClick={() => onSettingsOpen(true)} title="סוגי זכוכית, הרכבים לפי סדרה, מחירון ומפעלים">
+          <Settings2 className="w-4 h-4" aria-hidden />
+          הגדרות זכוכית
         </button>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Kpi label="יחידות זכוכית" value={String(totals.units)} />
-        <Kpi label="שטח" value={`${num2.format(totals.area)} מ״ר`} />
-        <Kpi label="עלות משוערת (לפני מע״מ)" value={ils.format(totals.cost)} note="לפי מחירון הזכוכית / מחיר הספק לסדרה" />
-        <Kpi label="שורות לאימות" value={String(totals.review)} tone={totals.review ? "warn" : undefined} />
-      </div>
+      <Section
+        title={`הזמנה ${orderNumberText(order)}`}
+        subtitle="מידות הזכוכית לכל פריט לפי כללי הסדרה. שורות, כמויות ומחירים ניתנים לעריכה."
+        actions={
+          <>
+            <select
+              className={`text-sm border rounded-full px-2 py-1 ${GLASS_ORDER_STATUS_STYLES[order.status]}`}
+              value={order.status}
+              onChange={(e) => setStatus(e.target.value as GlassOrderStatus)}
+              aria-label="סטטוס ההזמנה"
+            >
+              {(Object.keys(GLASS_ORDER_STATUS_LABELS) as GlassOrderStatus[]).map((s) => (
+                <option key={s} value={s}>
+                  {GLASS_ORDER_STATUS_LABELS[s]}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="btn btn-secondary" onClick={exportCsv}>
+              <FileSpreadsheet className="w-4 h-4" aria-hidden />
+              Excel
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => exportPdf(true)} title="עותק פנימי עם מחיר למ״ר לבדיקת הצעת המפעל">
+              PDF פנימי עם מחירים
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => exportPdf(false)}>
+              <FileDown className="w-4 h-4" aria-hidden />
+              הזמנה למפעל PDF
+            </button>
+            <button type="button" className="btn btn-primary bg-emerald-600 hover:bg-emerald-700 border-emerald-600" onClick={sendWhatsapp} title="שליחת ההזמנה בוואטסאפ למפעל הזכוכית">
+              <MessageCircle className="w-4 h-4" aria-hidden />
+              וואטסאפ
+            </button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <Kpi label="יחידות זכוכית" value={String(totals.units)} />
+          <Kpi label="שטח" value={`${num2.format(totals.area)} מ״ר`} />
+          <Kpi label="עלות משוערת (לפני מע״מ)" value={ils.format(totals.cost)} note="לפי מחירון הזכוכית / מחיר הספק לסדרה" />
+          <Kpi label="שורות לאימות" value={String(totals.review)} tone={totals.review ? "warn" : undefined} />
+        </div>
+      </Section>
 
       {locked && (
         <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
