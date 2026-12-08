@@ -770,7 +770,7 @@ export async function buildProfileOrderPdf(
         cells: [
           ...(withPhotos ? [src && photos.has(src) ? "" : "—"] : []),
           r.makat,
-          r.name + (r.extra ? " (נוסף ידנית)" : ""),
+          r.name + (r.note ? ` — ${r.note}` : r.extra ? " (נוסף ידנית)" : ""),
           fmtNum(r.stockMm / 1000, 1),
           String(r.bars),
           r.barKg ? fmtNum(r.barKg, 2) : "—",
@@ -817,7 +817,7 @@ export function profileOrderCsv(rows: ProfileOrderRow[], withPrices = false): st
       r.supplier,
       r.series,
       r.makat,
-      r.name,
+      r.note ? `${r.name} — ${r.note}` : r.name,
       r.stockMm,
       r.bars,
       r.barKg ? r.barKg.toFixed(3) : "",

@@ -19,6 +19,9 @@ export type ProfileOrderRow = {
   /** Used length (net, mm) — for the waste figure. */
   netMm: number;
   extra?: boolean;
+  /** Manual row typed by hand (not picked from the catalog). */
+  manual?: boolean;
+  note?: string;
   edited?: boolean;
 };
 
@@ -28,7 +31,12 @@ export function supplierGroup(supplier: string, series: string): string {
   return supplier && supplier !== "קליל" ? supplier : "קליל";
 }
 
-export function profileOrderRows(costing: Pick<ProjectCosting, "groups">, project: Pick<ProjectRecord, "profileEdits" | "extraProfiles">): ProfileOrderRow[] {
+/** `kgPriceBySeries` prices the bars added by hand (the planned rows carry their own price). */
+export function profileOrderRows(
+  costing: Pick<ProjectCosting, "groups">,
+  project: Pick<ProjectRecord, "profileEdits" | "extraProfiles">,
+  kgPriceBySeries: Record<string, number> = {}
+): ProfileOrderRow[] {
   const rows: ProfileOrderRow[] = costing.groups
     .filter((g: ProfileGroup) => !project.profileEdits[g.key]?.removed)
     .map((g: ProfileGroup) => {
@@ -60,9 +68,11 @@ export function profileOrderRows(costing: Pick<ProjectCosting, "groups">, projec
       bars: x.bars,
       plannedBars: 0,
       barKg: (x.stockMm * x.weightGm) / 1e6,
-      kgPrice: null,
+      kgPrice: kgPriceBySeries[x.series] ?? null,
       netMm: 0,
       extra: true,
+      ...(x.profileId ? {} : { manual: true }),
+      ...(x.note ? { note: x.note } : {}),
     });
   }
   return rows;

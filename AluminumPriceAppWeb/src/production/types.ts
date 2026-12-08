@@ -304,7 +304,20 @@ export type ProjectRecord = {
 };
 
 /** A bar added by hand to the profile order (spare, a profile not in the templates). */
-export type ExtraProfileRow = { id: string; makat: string; name: string; series: string; supplier: string; bars: number; stockMm: number; weightGm: number };
+export type ExtraProfileRow = {
+  id: string;
+  makat: string;
+  name: string;
+  series: string;
+  supplier: string;
+  bars: number;
+  stockMm: number;
+  weightGm: number;
+  /** Catalog profile the row was picked from; unset = typed by hand. */
+  profileId?: string;
+  /** Why the bar is added (spare, repair…); printed on the order. */
+  note?: string;
+};
 
 // ---------- Glass orders to the glass factory (הזמנת זכוכית) ----------
 

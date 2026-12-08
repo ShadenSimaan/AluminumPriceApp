@@ -45,3 +45,21 @@ describe("profile library", () => {
     expect(saveProfileEdit(s, base, base).profileOverrides[base.id]).toBeUndefined();
   });
 });
+
+describe("bars added by hand to the profile order", async () => {
+  const { profileOrderRows, rowCost } = await import("../profileOrder");
+  it("prices them by the series' kg price and keeps the note and catalog link", () => {
+    const project = {
+      profileEdits: {},
+      extraProfiles: [
+        { id: "x1", profileId: "p1", makat: "5624", name: "איש", series: "1700", supplier: "קליל", bars: 2, stockMm: 6000, weightGm: 500, note: "רזרבה" },
+        { id: "x2", makat: "Z", name: "חדש", series: "9999", supplier: "קליל", bars: 1, stockMm: 6000, weightGm: 0 },
+      ],
+    };
+    const [a, b] = profileOrderRows({ groups: [] }, project, { "1700": 20 });
+    expect(rowCost(a)).toBeCloseTo(2 * 3 * 20);
+    expect(a).toMatchObject({ note: "רזרבה", extra: true });
+    expect(a.manual).toBeUndefined();
+    expect(b).toMatchObject({ manual: true, kgPrice: null });
+  });
+});

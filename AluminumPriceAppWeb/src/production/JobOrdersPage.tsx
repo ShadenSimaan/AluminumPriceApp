@@ -222,7 +222,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
   async function exportProfileOrder(supplier: string, withPrices: boolean) {
     try {
       const m = await import("./pdf/productionPdfs");
-      const rows = profileOrderRows(costing, project).filter((r) => r.supplier === supplier);
+      const rows = profileOrderRows(costing, project, settings.kgPriceBySeries).filter((r) => r.supplier === supplier);
       const bytes = await m.buildProfileOrderPdf(rows, { ...docCtx(supplier), notes: project.profileNotes, color: project.profileColor }, { withPrices });
       const name = productionFilename("profile_order", `${supplier} ${customer}`, quoteDisplayNumber(quote), "pdf");
       await savePdf(bytes, "profile_order", withPrices ? name.replace(".pdf", " (עם מחירים).pdf") : name, supplier);
@@ -232,7 +232,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
   }
   async function exportProfileCsv(supplier: string | null) {
     const m = await import("./pdf/productionPdfs");
-    const rows = profileOrderRows(costing, project).filter((r) => !supplier || r.supplier === supplier);
+    const rows = profileOrderRows(costing, project, settings.kgPriceBySeries).filter((r) => !supplier || r.supplier === supplier);
     if (await saveCsv(m.profileOrderCsv(rows, true), productionFilename("profile_order", `${supplier ?? ""} ${customer}`.trim(), quoteDisplayNumber(quote), "csv")))
       showToast("קובץ Excel (CSV) נשמר", "success");
   }

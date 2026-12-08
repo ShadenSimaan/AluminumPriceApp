@@ -1,10 +1,11 @@
 // הזמנת פרופילים (order page) — whole bars per makat for the job, split by supplier (קליל / אלומיל),
 // editable before export; PDF per supplier (with or without prices) and Excel.
 import { useMemo, useState } from "react";
-import { FileDown, FileSpreadsheet, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { FileDown, FileSpreadsheet, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import type { ProjectCosting } from "./compute";
 import { bySupplier, profileOrderRows, rowCost, rowKg } from "./profileOrder";
-import type { CostingSettings, ProjectRecord } from "./types";
+import type { CostingSettings, ExtraProfileRow, ProjectRecord } from "./types";
+import { AddBarsDialog } from "./AddBarsDialog";
 import { NumberField, Section, TextField, VerifyBadge } from "./ui";
 import { ils, num1, num2 } from "./format";
 import { makatImageUrl } from "./profileImages";
@@ -24,7 +25,8 @@ export function ProfileOrderTab({
   onExportPdf: (supplier: string, withPrices: boolean) => void;
   onExportCsv: (supplier: string | null) => void;
 }) {
-  const rows = useMemo(() => profileOrderRows(costing, project), [costing, project]);
+  const rows = useMemo(() => profileOrderRows(costing, project, settings.kgPriceBySeries), [costing, project, settings.kgPriceBySeries]);
+  const [dialog, setDialog] = useState<{ edit?: ExtraProfileRow } | null>(null);
   const groups = useMemo(() => bySupplier(rows), [rows]);
   const [only, setOnly] = useState<string>("");
   const shown = only ? [...groups.entries()].filter(([k]) => k === only) : [...groups.entries()];
@@ -58,6 +60,10 @@ export function ProfileOrderTab({
               </option>
             ))}
           </select>
+          <button type="button" className="btn btn-secondary" onClick={() => setDialog({})}>
+            <Plus className="w-4 h-4" aria-hidden />
+            הוספת מוטות
+          </button>
           <button type="button" className="btn btn-secondary" onClick={() => onExportCsv(only || null)} disabled={!rows.length}>
             <FileSpreadsheet className="w-4 h-4" aria-hidden />
             Excel
@@ -66,7 +72,13 @@ export function ProfileOrderTab({
       }
     >
       {rows.length === 0 ? (
-        <div className="text-sm text-slate-500">אין פרופילים להזמנה. בחרו תבניות ייצור בייצור ועלויות ← &quot;פריטים ותבניות&quot; וודאו שלפריטים יש מידות.</div>
+        <div className="text-sm text-slate-500">
+          אין פרופילים להזמנה. בחרו תבניות ייצור בייצור ועלויות ← &quot;פריטים ותבניות&quot; וודאו שלפריטים יש מידות, או{" "}
+          <button type="button" className="text-sky-700 underline" onClick={() => setDialog({})}>
+            הוסיפו מוטות ידנית
+          </button>
+          .
+        </div>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -142,7 +154,12 @@ export function ProfileOrderTab({
                             <td className="py-1 px-1.5 font-medium tabular-nums">{r.makat}</td>
                             <td className="py-1 px-1.5">
                               {r.name}
-                              {r.extra && <span className="text-xs text-slate-500"> (נוסף ידנית)</span>}
+                              {r.extra && (
+                                <span className="ms-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] px-1.5 leading-4 whitespace-nowrap">
+                                  {r.manual ? "נוסף ידנית · לא בקטלוג" : "נוסף ידנית"}
+                                </span>
+                              )}
+                              {r.note && <div className="text-xs text-slate-500">{r.note}</div>}
                             </td>
                             <td className="py-1 px-1.5 text-end tabular-nums">{num1.format(r.stockMm / 1000)} מ׳</td>
                             <td className="py-1 px-1.5 text-end">
@@ -159,7 +176,24 @@ export function ProfileOrderTab({
                                   <RotateCcw className="w-4 h-4" />
                                 </button>
                               )}
-                              <button type="button" className="btn btn-ghost px-1.5 text-rose-600" aria-label="הסרה" onClick={() => setEdit(r.key, { removed: true })}>
+                              {r.extra && (
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost px-1.5"
+                                  aria-label="עריכה"
+                                  title="עריכת השורה"
+                                  onClick={() => setDialog({ edit: project.extraProfiles.find((x) => `extra:${x.id}` === r.key) })}
+                                >
+                                  <Pencil className="w-4 h-4" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="btn btn-ghost px-1.5 text-rose-600"
+                                aria-label="הסרה"
+                                title={r.extra ? "מחיקת השורה" : "הסרה מההזמנה (אפשר להחזיר)"}
+                                onClick={() => (!r.extra || window.confirm(`למחוק את ${r.makat} (${r.bars} מוטות) מההזמנה?`)) && setEdit(r.key, { removed: true })}
+                              >
                                 <Trash2 className="w-4 h-4" />
                               </button>
                             </td>
@@ -175,41 +209,6 @@ export function ProfileOrderTab({
         </>
       )}
       <div className="flex flex-wrap gap-2 items-start">
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={() =>
-            updateProject((p) => ({
-              ...p,
-              extraProfiles: [...p.extraProfiles, { id: crypto.randomUUID(), makat: "", name: "פרופיל נוסף", series: "", supplier: "קליל", bars: 1, stockMm: settings.cutting.stockLengthMm, weightGm: 0 }],
-            }))
-          }
-        >
-          <Plus className="w-4 h-4" aria-hidden />
-          מוט נוסף
-        </button>
-        {project.extraProfiles.length > 0 && (
-          <div className="grid gap-1 text-xs w-full">
-            {project.extraProfiles.map((x) => (
-              <div key={x.id} className="flex flex-wrap items-center gap-2">
-                <span className="text-slate-500">שורה ידנית:</span>
-                <TextField className="w-20" value={x.makat} placeholder="מק״ט" onCommit={(makat) => updateProject((p) => ({ ...p, extraProfiles: p.extraProfiles.map((e) => (e.id === x.id ? { ...e, makat } : e)) }))} />
-                <TextField className="w-48" value={x.name} onCommit={(name) => updateProject((p) => ({ ...p, extraProfiles: p.extraProfiles.map((e) => (e.id === x.id ? { ...e, name } : e)) }))} />
-                <TextField className="w-16" value={x.series} placeholder="סדרה" onCommit={(series) => updateProject((p) => ({ ...p, extraProfiles: p.extraProfiles.map((e) => (e.id === x.id ? { ...e, series } : e)) }))} />
-                <select
-                  className="rounded-md border border-slate-300 bg-white px-1 py-0.5"
-                  value={x.supplier}
-                  onChange={(e) => updateProject((p) => ({ ...p, extraProfiles: p.extraProfiles.map((q) => (q.id === x.id ? { ...q, supplier: e.target.value } : q)) }))}
-                >
-                  <option value="קליל">קליל</option>
-                  <option value="אלומיל">אלומיל</option>
-                </select>
-                <span>גרם/מ׳</span>
-                <NumberField className="w-20" value={x.weightGm || null} onCommit={(v) => updateProject((p) => ({ ...p, extraProfiles: p.extraProfiles.map((e) => (e.id === x.id ? { ...e, weightGm: v ?? 0 } : e)) }))} />
-              </div>
-            ))}
-          </div>
-        )}
         <label className="grid gap-1 flex-1 min-w-[16rem] text-sm">
           הערות להזמנה
           <textarea
@@ -219,6 +218,22 @@ export function ProfileOrderTab({
           />
         </label>
       </div>
+      {dialog && (
+        <AddBarsDialog
+          settings={settings}
+          rows={rows}
+          editing={dialog.edit}
+          onClose={() => setDialog(null)}
+          onAdd={(added) => {
+            updateProject((p) => ({ ...p, extraProfiles: [...p.extraProfiles, ...added] }));
+            setDialog(null);
+          }}
+          onUpdate={(row) => {
+            updateProject((p) => ({ ...p, extraProfiles: p.extraProfiles.map((x) => (x.id === row.id ? row : x)) }));
+            setDialog(null);
+          }}
+        />
+      )}
     </Section>
   );
 }
