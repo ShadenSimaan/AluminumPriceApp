@@ -9,7 +9,8 @@ import { effectiveCatalog, newProject } from "./catalog";
 import { computeProject, quoteLike, type ProjectCosting } from "./compute";
 import { CustomerPicker } from "./CustomerPicker";
 import { jobsFor, useCustomerJobs } from "./customerJobs";
-import { AccessoryPrices, CuttingSettingsFields, HardwareRules, KgPrices } from "./CostCatalogPage";
+import { CuttingSettingsFields, HardwareRules, KgPrices } from "./CostCatalogPage";
+import { AccessoriesManager } from "./AccessoriesManager";
 import { ProfilesManager } from "./ProfilesManager";
 import { CuttingView } from "./CuttingView";
 import { MotorOrderTab } from "./MotorOrderTab";
@@ -416,8 +417,8 @@ function OrderSettings({
           >
             <HardwareRules s={s} set={set} accessories={catalog.accessories} series={catalog.series} />
           </Collapsible>
-          <Collapsible title="מחירון אביזרים" subtitle={`${catalog.accessories.length} מק״טים — תמונה ומחיר רכישה ליחידה`} defaultOpen>
-            <AccessoryPrices s={s} set={set} accessories={catalog.accessories} series={catalog.series} />
+          <Collapsible title="מחירון אביזרים" subtitle={`${catalog.accessories.length} פריטים — לפי סדרה וסוג חלון/דלת, עם תמונה, מחיר, יחידה וכללי פרזול`} defaultOpen>
+            <AccessoriesManager s={s} set={set} catalog={catalog} />
           </Collapsible>
         </>
       )}

@@ -3,8 +3,7 @@
 // an overlay so "reset to original" is always possible.
 import type { OrderKind } from "./ProductionPage";
 import { useMemo, useState, type ReactNode } from "react";
-import { Copy, Hammer, Layers, Package, Plus, RotateCcw, Scissors, Search, Settings2, Trash2, Zap } from "lucide-react";
-import { makatImageUrl } from "./profileImages";
+import { Copy, Hammer, Layers, Package, Plus, RotateCcw, Scissors, Settings2, Trash2, Zap } from "lucide-react";
 import { DEFAULT_COSTING_SETTINGS, KLIL_CATALOG, effectiveCatalog } from "./catalog";
 import { computeFormula, normalizeFormula } from "./formula";
 import { OPENING_KIND_LABELS } from "./compute";
@@ -14,15 +13,8 @@ import { OPENING_KINDS } from "./types";
 import { Collapsible as Block, NumberField, TextField, VerifyBadge } from "./ui";
 import type { Manufacturer, Profile } from "../types";
 import { CatalogScanPanel } from "./CatalogScanPanel";
+import { BASIS_LABELS } from "./accessoryLibrary";
 
-const BASIS_LABELS: Record<HardwareBasis, string> = {
-  item: "לפריט",
-  sash: "לכנף",
-  sash_perimeter_m: "מ״א להיקף כנף",
-  frame_perimeter_m: "מ״א להיקף משקוף",
-  glass_perimeter_m: "מ״א להיקף הזכוכית",
-  extra_leaf: "לכנף נוספת (מעבר לראשונה)",
-};
 const SHUTTER_UNITS: Record<ShutterUnit, string> = {
   m2: "למ״ר",
   width_m: "למטר רוחב",
@@ -424,115 +416,6 @@ export function HardwareRules({ s, set, accessories, series }: { s: CostingSetti
   );
 }
 
-export function AccessoryPrices({ s, set, accessories, series }: { s: CostingSettings; set: SetFn; accessories: AccessoryDef[]; series: string[] }) {
-  const [q, setQ] = useState("");
-  const [draft, setDraft] = useState<AccessoryDef>({ id: "", series: series[0] ?? "", makat: "", name: "", supplier: "גרציאני" });
-  const shown = accessories.filter((a) => !q || `${a.makat} ${a.name} ${a.series} ${a.supplier}`.toLowerCase().includes(q.toLowerCase()));
-  return (
-    <div className="grid gap-2">
-      <SearchBox value={q} onChange={setQ} placeholder="חיפוש מק״ט / שם / סדרה / ספק" />
-      <div className="max-h-[420px] overflow-y-auto border rounded-lg">
-        <table className="w-full text-sm">
-          <thead className="sticky top-0 bg-white">
-            <tr className="text-xs text-slate-500 border-b">
-              <th className="py-1 px-2">תמונה</th>
-              <th className="text-start py-1 px-2">מק״ט</th>
-              <th className="text-start py-1 px-2">תיאור</th>
-              <th className="text-start py-1 px-2">סדרה</th>
-              <th className="text-start py-1 px-2">ספק</th>
-              <th className="text-start py-1 px-2">מחיר יח׳ (₪)</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {shown.slice(0, 300).map((a) => {
-              const custom = s.customAccessories.some((c) => c.id === a.id);
-              return (
-                <tr key={a.id} className="border-b border-slate-100">
-                  <td className="py-1 px-2">
-                    <MakatThumb makat={a.makat} image={a.image} />
-                  </td>
-                  <td className="py-1 px-2 tabular-nums">{a.makat}</td>
-                  <td className="py-1 px-2">{a.name}</td>
-                  <td className="py-1 px-2">{a.series}</td>
-                  <td className="py-1 px-2">{a.supplier}</td>
-                  <td className="py-1 px-2">
-                    <NumberField
-                      className="w-24"
-                      value={s.accessoryPrices[a.id] ?? null}
-                      placeholder="חסר"
-                      onCommit={(v) =>
-                        set((x) => {
-                          const prices = { ...x.accessoryPrices };
-                          if (v == null) delete prices[a.id];
-                          else prices[a.id] = v;
-                          return { ...x, accessoryPrices: prices };
-                        })
-                      }
-                    />
-                  </td>
-                  <td className="py-1 px-2">
-                    {custom && (
-                      <button type="button" className="btn btn-ghost px-1.5 text-rose-600" aria-label="מחיקה" onClick={() => set((x) => ({ ...x, customAccessories: x.customAccessories.filter((c) => c.id !== a.id) }))}>
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <div className="rounded-lg border border-slate-200 p-2 grid gap-2 sm:grid-cols-[6rem_7rem_1fr_8rem_auto] items-end text-sm">
-        <label className="grid gap-1">
-          סדרה
-          <select className="rounded-md border border-slate-300 bg-white px-1 py-1" value={draft.series} onChange={(e) => setDraft((d) => ({ ...d, series: e.target.value }))}>
-            {series.map((x) => (
-              <option key={x} value={x}>
-                {x}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="grid gap-1">
-          מק״ט
-          <TextField dir="ltr" value={draft.makat} onCommit={(makat) => setDraft((d) => ({ ...d, makat }))} />
-        </label>
-        <label className="grid gap-1">
-          תיאור
-          <TextField value={draft.name} onCommit={(name) => setDraft((d) => ({ ...d, name }))} />
-        </label>
-        <label className="grid gap-1">
-          ספק
-          <TextField value={draft.supplier} onCommit={(supplier) => setDraft((d) => ({ ...d, supplier }))} />
-        </label>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          disabled={!draft.makat.trim() || !draft.name.trim()}
-          onClick={() => {
-            set((x) => ({ ...x, customAccessories: [...x.customAccessories, { ...draft, id: newId(), makat: draft.makat.trim(), name: draft.name.trim() }] }));
-            setDraft((d) => ({ ...d, makat: "", name: "" }));
-          }}
-        >
-          <Plus className="w-4 h-4" aria-hidden />
-          הוספת אביזר
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
-  return (
-    <label className="relative">
-      <Search className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-slate-400" aria-hidden />
-      <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="w-full rounded-lg border border-slate-300 bg-white ps-9 pe-3 py-1.5 text-sm" />
-    </label>
-  );
-}
-
 function Templates({ s, set, catalog }: { s: CostingSettings; set: SetFn; catalog: ReturnType<typeof effectiveCatalog> }) {
   const [series, setSeries] = useState(catalog.series.find((x) => catalog.templates.some((t) => t.series === x)) ?? "");
   const [editing, setEditing] = useState<string | null>(null);
@@ -719,12 +602,6 @@ function TemplateEditor({ template, profiles, onSave }: { template: TemplateDef;
       <div className="text-xs text-slate-500">שינויים נשמרים מיד כ&quot;תבנית נערכה&quot;; אפשר תמיד להחזיר את הנתונים המקוריים מ-Alumin-Packer.</div>
     </div>
   );
-}
-
-/** Small photo / drawing of a makat in the price lists. */
-function MakatThumb({ makat, image }: { makat: string; image?: string }) {
-  const src = image || makatImageUrl(makat);
-  return src ? <img src={src} alt="" loading="lazy" className="h-10 w-14 object-contain rounded bg-white border border-slate-100" /> : <span className="text-xs text-slate-300">—</span>;
 }
 
 /** Bar length, saw kerf, end trims and the shortest reusable offcut (חיתוך פרופילים ← הגדרות חיתוך). */

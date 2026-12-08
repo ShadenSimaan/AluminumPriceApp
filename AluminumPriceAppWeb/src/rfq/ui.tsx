@@ -185,7 +185,7 @@ export function RfqModal({
         dir={dir}
         className="modal-panel card"
         style={{
-          width: wide ? "min(calc(100vw - 16px), 76rem)" : undefined,
+          width: wide ? "min(100%, 76rem)" : undefined,
           maxHeight: "calc(100dvh - 16px)",
         }}
       >

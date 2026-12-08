@@ -73,7 +73,15 @@ export type AccessoryDef = {
   image?: string;
   /** Catalog section the item comes from. */
   section?: string;
+  /** Group inside the series (גלגלים, סגרים…); unset = derived from the name. */
+  category?: string;
+  notes?: string;
+  /** Hidden from the price list (catalog items cannot be deleted — hardware rules refer to them). */
+  hidden?: boolean;
 };
+
+/** User edits of a bundled accessory (Klil / Graziani); id, makat and series stay the catalog's. */
+export type AccessoryOverride = Partial<Pick<AccessoryDef, "name" | "supplier" | "unit" | "image" | "category" | "notes" | "hidden">>;
 
 export type KlilCatalog = {
   source: string;
@@ -215,6 +223,8 @@ export type CostingSettings = {
   /** Purchase price per unit, by accessory id. */
   accessoryPrices: Record<string, number>;
   customAccessories: AccessoryDef[];
+  /** Edits of catalog accessories (name, photo, unit, notes, hidden…), by accessory id. */
+  accessoryOverrides: Record<string, AccessoryOverride>;
   hardwareRules: HardwareRule[];
   /** Version of the bundled rule set merged into hardwareRules (see graziani.ts). */
   hardwareRulesVersion?: number;

@@ -2,6 +2,7 @@
 import seed from "./data/klilCatalog.json";
 import type {
   AccessoryDef,
+  AccessoryOverride,
   CostingSettings,
   ExtraCost,
   GlassConfig,
@@ -187,6 +188,7 @@ export const DEFAULT_COSTING_SETTINGS: CostingSettings = {
   cutting: { stockLengthMm: 6000, kerfMm: 4, trimMm: 10, minReusableMm: 500 },
   accessoryPrices: {},
   customAccessories: [],
+  accessoryOverrides: {},
   hardwareRules: DEFAULT_HARDWARE_RULES,
   hardwareRulesVersion: HARDWARE_RULES_VERSION,
   profileOverrides: {},
@@ -352,7 +354,23 @@ export function normalizeCostingSettings(raw: unknown): CostingSettings {
     },
     accessoryPrices: prices,
     customAccessories: arr<AccessoryDef>(r.customAccessories, (a) =>
-      a && str(a.id) ? { id: str(a.id), series: str(a.series), makat: str(a.makat), name: str(a.name), supplier: str(a.supplier), unit: str(a.unit) || undefined } : null
+      a && str(a.id)
+        ? {
+            id: str(a.id),
+            series: str(a.series),
+            makat: str(a.makat),
+            name: str(a.name),
+            supplier: str(a.supplier),
+            unit: str(a.unit) || undefined,
+            section: str(a.section) || undefined,
+            ...accessoryExtras(a),
+          }
+        : null
+    ),
+    accessoryOverrides: Object.fromEntries(
+      Object.entries(rec(r.accessoryOverrides))
+        .map(([k, v]) => [k, accessoryExtras(v)] as const)
+        .filter(([, v]) => Object.keys(v).length > 0)
     ),
     hardwareRules: raw && Array.isArray(r.hardwareRules) ? mergeBundledRules(savedRules, num(r.hardwareRulesVersion)) : structuredClone(d.hardwareRules),
     hardwareRulesVersion: HARDWARE_RULES_VERSION,
@@ -381,6 +399,20 @@ function profileExtras(raw: any): ProfileOverride {
   const out: ProfileOverride = {};
   if (typeof o.name === "string") out.name = o.name;
   if (typeof o.supplier === "string" && o.supplier) out.supplier = o.supplier;
+  if (typeof o.image === "string" && /^(data:image\/|\/)/.test(o.image)) out.image = o.image;
+  if (typeof o.category === "string" && o.category) out.category = o.category;
+  if (typeof o.notes === "string" && o.notes) out.notes = o.notes;
+  if (o.hidden === true) out.hidden = true;
+  return out;
+}
+
+/** Editable text fields of an accessory (or of an override of a catalog accessory) kept from saved data. */
+function accessoryExtras(raw: any): AccessoryOverride {
+  const o = rec(raw);
+  const out: AccessoryOverride = {};
+  if (typeof o.name === "string" && o.name) out.name = o.name;
+  if (typeof o.supplier === "string" && o.supplier) out.supplier = o.supplier;
+  if (typeof o.unit === "string" && o.unit) out.unit = o.unit;
   if (typeof o.image === "string" && /^(data:image\/|\/)/.test(o.image)) out.image = o.image;
   if (typeof o.category === "string" && o.category) out.category = o.category;
   if (typeof o.notes === "string" && o.notes) out.notes = o.notes;
@@ -543,7 +575,13 @@ export function effectiveCatalog(settings: CostingSettings, base: KlilCatalog = 
     ...base.templates.map((t) => customById.get(t.id) ?? t),
     ...settings.customTemplates.filter((t) => !base.templates.some((b) => b.id === t.id)),
   ];
-  const accessories = [...base.accessories, ...GRAZIANI_ACCESSORIES, ...settings.customAccessories];
+  const accessories = [
+    ...[...base.accessories, ...GRAZIANI_ACCESSORIES].map((a) => {
+      const o = settings.accessoryOverrides?.[a.id];
+      return o ? { ...a, ...o } : a;
+    }),
+    ...settings.customAccessories,
+  ];
   const series = [
     ...new Set([
       ...base.series,

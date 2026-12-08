@@ -2,8 +2,8 @@
 // its profiles grouped by role (מסילות, מזוזות, כנפיים…), and an editor with photo, data, notes and where
 // each profile is used. Catalog profiles are edited as overrides ("איפוס למקור" restores them); profiles the
 // user adds are stored in settings.customProfiles.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Copy, Eye, EyeOff, ImagePlus, LayoutGrid, List, Pencil, Plus, RotateCcw, Search, Trash2, Upload, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Copy, Eye, EyeOff, ImagePlus, LayoutGrid, List, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { effectiveCatalog } from "./catalog";
 import { OPENING_KIND_LABELS } from "./compute";
 import { templateKind } from "./matching";
@@ -12,7 +12,6 @@ import {
   OTHER_CATEGORY,
   PROFILE_CATEGORIES,
   deleteCustomProfile,
-  imageFileToDataUrl,
   orderCategories,
   profileCategory,
   profileUsage,
@@ -23,6 +22,7 @@ import type { CostingSettings, ProfileDef } from "./types";
 import { OPENING_KINDS } from "./types";
 import { NumberField } from "./ui";
 import { RfqModal } from "../rfq/ui";
+import { Chip, Field, PhotoPicker } from "./libraryUi";
 
 type SetFn = (fn: (s: CostingSettings) => CostingSettings) => void;
 type Catalog = ReturnType<typeof effectiveCatalog>;
@@ -392,22 +392,6 @@ export function ProfilesManager({ s, set, catalog }: { s: CostingSettings; set: 
   );
 }
 
-function Chip({ active, onClick, children, title, tone }: { active: boolean; onClick: () => void; children: ReactNode; title?: string; tone?: "warn" }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={title}
-      aria-pressed={active}
-      className={`rounded-full border px-2.5 py-0.5 text-sm ${
-        active ? "bg-sky-600 border-sky-600 text-white" : tone === "warn" ? "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100" : "bg-white border-slate-200 hover:border-sky-300 hover:bg-sky-50"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
 function Thumb({ p, className }: { p: Pick<ProfileDef, "makat" | "image">; className: string }) {
   const src = p.image || bundledMakatImageUrl(p.makat);
   return src ? (
@@ -598,9 +582,6 @@ function ProfileEditor({
   onReset: (p: ProfileDef) => void;
 }) {
   const [d, setD] = useState<ProfileDef>(editing.profile);
-  const [photoError, setPhotoError] = useState("");
-  const [dragOver, setDragOver] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
   const isCatalog = !!base;
   const patch = (p: Partial<ProfileDef>) => setD((x) => ({ ...x, ...p }));
 
@@ -614,28 +595,6 @@ function ProfileEditor({
   const price = kgPrice(d.series.trim());
   const bundled = bundledMakatImageUrl(d.makat);
   const autoCategory = profileCategory({ name: d.name });
-
-  async function takeImage(file: Blob | null | undefined) {
-    if (!file) return;
-    if (!file.type.startsWith("image/")) return setPhotoError("הקובץ אינו תמונה");
-    try {
-      patch({ image: await imageFileToDataUrl(file) });
-      setPhotoError("");
-    } catch {
-      setPhotoError("לא ניתן לקרוא את התמונה");
-    }
-  }
-  // Paste a screenshot of the profile drawing (Ctrl+V) anywhere in the dialog.
-  useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      const item = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith("image/"));
-      if (!item) return;
-      e.preventDefault();
-      void takeImage(item.getAsFile());
-    };
-    window.addEventListener("paste", onPaste);
-    return () => window.removeEventListener("paste", onPaste);
-  }, []);
 
   const close = () => {
     if (!changed || window.confirm("לצאת בלי לשמור את השינויים?")) onCancel();
@@ -693,59 +652,14 @@ function ProfileEditor({
       }
     >
       <div className="grid gap-4 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]">
-        {/* Photo */}
-        <div className="grid gap-2 content-start">
-          <div
-            className={`relative rounded-lg border-2 border-dashed ${dragOver ? "border-sky-500 bg-sky-50" : "border-slate-200"} p-2 grid place-items-center min-h-[14rem] cursor-pointer`}
-            onClick={() => fileRef.current?.click()}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragOver(true);
-            }}
-            onDragLeave={() => setDragOver(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragOver(false);
-              void takeImage(e.dataTransfer.files?.[0]);
-            }}
-            title="לחיצה לבחירת תמונה, גרירה או הדבקה (Ctrl+V)"
-          >
-            {d.image || bundled ? (
-              <img src={d.image || bundled} alt={`שרטוט ${d.makat}`} className="max-h-64 w-full object-contain" />
-            ) : (
-              <div className="text-center text-sm text-slate-400 grid gap-1 justify-items-center">
-                <ImagePlus className="w-8 h-8" aria-hidden />
-                אין תמונה לפרופיל
-              </div>
-            )}
-            {d.image && <span className="absolute top-1.5 start-1.5 rounded-full bg-emerald-600 text-white text-[10px] px-1.5 leading-4">תמונה שהועלתה</span>}
-            {!d.image && bundled && <span className="absolute top-1.5 start-1.5 rounded-full bg-slate-600 text-white text-[10px] px-1.5 leading-4">שרטוט מהקטלוג</span>}
-          </div>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={(e) => {
-              void takeImage(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-          />
-          <div className="flex flex-wrap gap-1.5">
-            <button type="button" className="btn btn-secondary" onClick={() => fileRef.current?.click()}>
-              <Upload className="w-4 h-4" aria-hidden />
-              {d.image || bundled ? "החלפת תמונה" : "העלאת תמונה"}
-            </button>
-            {d.image && (
-              <button type="button" className="btn btn-ghost text-rose-700" onClick={() => patch({ image: undefined })}>
-                <X className="w-4 h-4" aria-hidden />
-                {bundled ? "חזרה לשרטוט מהקטלוג" : "הסרת התמונה"}
-              </button>
-            )}
-          </div>
-          <div className="text-xs text-slate-500">אפשר גם לגרור קובץ לכאן או להדביק צילום מסך (Ctrl+V). התמונה מופיעה בהזמנות, ברשימות החיתוך וב-PDF.</div>
-          {photoError && <div className="text-xs text-rose-700">{photoError}</div>}
-        </div>
+        <PhotoPicker
+          image={d.image}
+          bundled={bundled}
+          alt={`שרטוט ${d.makat}`}
+          bundledLabel="שרטוט מהקטלוג"
+          note="התמונה מופיעה בהזמנות, ברשימות החיתוך וב-PDF."
+          onChange={(image) => patch({ image })}
+        />
 
         {/* Data */}
         <div className="grid gap-3 content-start">
@@ -863,15 +777,5 @@ function ProfileEditor({
         </div>
       </div>
     </RfqModal>
-  );
-}
-
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return (
-    <label className="grid gap-1 text-sm min-w-0">
-      <span className="font-medium">{label}</span>
-      {children}
-      {hint && <span className="text-[11px] text-slate-500">{hint}</span>}
-    </label>
   );
 }
