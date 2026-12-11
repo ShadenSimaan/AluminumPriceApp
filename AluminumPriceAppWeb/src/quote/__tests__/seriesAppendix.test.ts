@@ -8,7 +8,7 @@ import { createRfqItem } from "../../rfq/presets";
 import { toCustomerPdfItem } from "../customerPayload";
 import { lineItemFromWindow, withSubtotal } from "../windowLine";
 import { appendixSummary, computeAppendixPlan, explainGlassFormula, hasAppendix } from "../series/appendix";
-import { findSeries, SERIES_CATALOG, seriesLabel } from "../series/catalog";
+import { BRANDS, findSeries, SERIES_CATALOG, seriesLabel } from "../series/catalog";
 import { matchItemSeries } from "../series/matching";
 import { PALETTES, paletteSwatchCount } from "../series/palettes";
 import { defaultSeriesAppendix, normalizeSeriesAppendix } from "../series/settings";
@@ -275,7 +275,24 @@ describe("EKLIEN appendix", () => {
       expect(photo, r.key).toBeDefined();
       for (const a of r.assets) expect(readFileSync(`public${a.path}`).byteLength, a.path).toBeGreaterThan(1000);
     }
-    expect(PALETTES.eklien.groups.every((g) => g.swatches.every((s) => /^#[0-9A-F]{6}$/i.test(s.hex ?? "")))).toBe(true);
+    expect(PALETTES.eklien.groups.every((g) => g.swatches.every((s) => (s.image ? readFileSync(`public${s.image}`).byteLength > 1000 : /^#[0-9A-F]{6}$/i.test(s.hex ?? ""))))).toBe(true);
+    expect(SERIES_CATALOG.filter((x) => x.brand === "eklien").every((r) => r.assets.some((a) => a.kind === "gallery"))).toBe(true);
+  });
+
+  it("maps a quoted RAL number or KCL code to the KLEIN chart swatch", () => {
+    const items = [
+      configuredLine({ id: "e2", openingType: "sliding_window", profileName: "EKLIEN חלון הזזה", manufacturer: EKLIEN, frameFinish: "RAL 7012" }),
+      configuredLine({ id: "e3", openingType: "fixed_window", profileName: "EKLIEN חלון קבוע", manufacturer: EKLIEN, frameFinish: "KCL011 אגוז" }),
+    ];
+    const plan = computeAppendixPlan(items, { enabled: true, excluded: [], content: { photos: true, glass: true, colors: true, screens: true } });
+    const codes = plan.sheets.flatMap((s) => s.finishes.flatMap((f) => f.swatches.map((x) => x.code)));
+    expect(codes).toEqual(["KCL004", "KCL011"]);
+    expect(plan.charts[0].quoted.sort()).toEqual(["KCL004", "KCL011"]);
+    const company = BRANDS.eklien.company!;
+    expect(company.about.length).toBeGreaterThan(0);
+    for (const p of [company.hero!.path, ...company.photos.map((x) => x.path), BRANDS.eklien.logoUrl]) {
+      expect(readFileSync(`public${p}`).byteLength, p).toBeGreaterThan(1000);
+    }
   });
 
   it("prints the EKLIEN sheet and colour chart in the quote PDF", async () => {
@@ -283,6 +300,7 @@ describe("EKLIEN appendix", () => {
     try {
       const items = [
         configuredLine({ id: "e1", openingType: "sliding_window", profileName: "EKLIEN חלון הזזה", manufacturer: EKLIEN, frameFinish: "RAL9016" }),
+        configuredLine({ id: "e4", openingType: "sliding_door", profileName: "EKLIEN דלת הזזה", manufacturer: EKLIEN, frameFinish: "KCL010" }),
       ];
       const bytes = await buildQuotePdfBytes({
         title: "הצעת מחיר",

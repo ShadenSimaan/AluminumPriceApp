@@ -2,7 +2,7 @@ import { PDFString, rgb, type PDFDocument, type PDFImage, type PDFPage, type RGB
 import { drawLine, wrap, type PdfFonts } from "../../rfq/pdf/pdfText";
 import { imageKind, loadLogoBytes } from "../manufacturers";
 import type { AppendixPlan, ChartPlan, SheetPlan } from "./appendix";
-import { BRANDS, type SeriesAsset, type SeriesBrand, type SourceRef } from "./catalog";
+import { BRANDS, type BrandInfo, type CompanyPhoto, type SeriesAsset, type SeriesBrand, type SourceRef } from "./catalog";
 import { PALETTE_DISCLAIMER, paletteSwatchCount, swatchName } from "./palettes";
 
 const PAGE_W = 595.28;
@@ -233,6 +233,147 @@ async function drawPhotos(w: PageWriter, doc: PDFDocument, cache: ImageCache, sh
   w.y = top - blockH - 6;
 }
 
+/** A row of up to three equally sized photos with short captions, filled from the reading (right) side. */
+async function drawPhotoStrip(
+  w: PageWriter,
+  doc: PDFDocument,
+  cache: ImageCache,
+  photos: CompanyPhoto[],
+  o: { heading?: string; credit?: string } = {}
+): Promise<void> {
+  const loaded: { img: PDFImage; caption: string }[] = [];
+  for (const p of photos.slice(0, 3)) {
+    const img = await embedImage(doc, cache, p.path);
+    if (img) loaded.push({ img, caption: p.caption });
+  }
+  if (!loaded.length) return;
+
+  const GAP = 10;
+  const cw = (CONTENT_W - 2 * GAP) / 3;
+  const ch = cw / 1.5;
+  const CAP = 7.8;
+  const caps = loaded.map((l) => wrap(l.caption, w.fonts, CAP, cw).slice(0, 2));
+  const capH = Math.max(...caps.map((c) => c.length)) * (CAP * 1.35);
+  const headH = o.heading ? 15 : 0;
+  const creditH = o.credit ? 11 : 0;
+  w.ensure(headH + ch + 5 + capH + creditH + 4);
+
+  if (o.heading) {
+    w.text(o.heading, 2, CONTENT_W - 2, w.y - 9, { size: 9, bold: true, color: MUTED });
+    w.y -= headH;
+  }
+  const top = w.y;
+  loaded.forEach(({ img }, i) => {
+    const s = Math.min(cw / img.width, ch / img.height);
+    const iw = img.width * s;
+    const ih = img.height * s;
+    const boxRight = PAGE_W - M - i * (cw + GAP);
+    const x = boxRight - cw + (cw - iw) / 2;
+    const y = top - ch + (ch - ih) / 2;
+    w.page.drawImage(img, { x, y, width: iw, height: ih });
+    w.page.drawRectangle({ x, y, width: iw, height: ih, borderColor: RULE, borderWidth: 0.5 });
+    caps[i].forEach((line, j) => w.text(line, i * (cw + GAP), cw, top - ch - 4 - CAP - j * CAP * 1.35, { size: CAP, color: INK }));
+  });
+  w.y = top - ch - 5 - capH;
+  if (o.credit) {
+    w.text(o.credit, 0, CONTENT_W, w.y - 7, { size: 6.8, color: MUTED });
+    w.y -= creditH;
+  }
+  w.y -= 4;
+}
+
+/** Illustrative catalogue photos of the brand's systems, under the series' own photos. */
+async function drawGallery(w: PageWriter, doc: PDFDocument, cache: ImageCache, sheet: SheetPlan): Promise<void> {
+  const gallery = sheet.record.assets.filter((a) => a.kind === "gallery");
+  if (!gallery.length) return;
+  const brand = BRANDS[sheet.record.brand];
+  await drawPhotoStrip(
+    w,
+    doc,
+    cache,
+    gallery.map((a) => ({ path: a.path, caption: a.caption })),
+    { heading: `השראה מפרויקטים — ${brand.nameLatin}`, credit: `תמונות להמחשה: ${gallery[0].credit} · ${brand.credit}` }
+  );
+}
+
+const HEBREW_RE = /[\u0590-\u05FF]/;
+
+/** Manufacturer introduction: logo, photos, about, system features and how the work is done. Starts a new page. */
+async function drawCompany(w: PageWriter, doc: PDFDocument, cache: ImageCache, brand: BrandInfo): Promise<void> {
+  const c = brand.company;
+  if (!c) return;
+  w.continuation = null;
+  w.newPage();
+  w.continuation = `${c.title} — המשך`;
+
+  const logo = await embedImage(doc, cache, brand.logoUrl);
+  w.text("מידע על היצרן", 0, CONTENT_W, w.y - 9, { size: 9, color: MUTED });
+  if (logo) {
+    const lw = Math.min(150, (logo.width / logo.height) * 34);
+    const lh = (logo.height / logo.width) * lw;
+    w.page.drawImage(logo, { x: M, y: w.y - 6 - lh, width: lw, height: lh });
+  }
+  w.text(c.title, 0, CONTENT_W - 170, w.y - 36, { size: 22, bold: true, color: INK });
+  w.y -= 44;
+  w.paragraph(c.subtitle, { size: 9.5, color: MUTED, w: CONTENT_W - 4, lh: 13 });
+  w.y -= 2;
+  w.page.drawLine({ start: { x: M, y: w.y }, end: { x: PAGE_W - M, y: w.y }, thickness: 1.2, color: ACCENT });
+  w.y -= 10;
+
+  const hero = c.hero ? await embedImage(doc, cache, c.hero.path) : null;
+  if (hero && c.hero) {
+    const s = Math.min(CONTENT_W / hero.width, 240 / hero.height);
+    const hw = hero.width * s;
+    const hh = hero.height * s;
+    w.ensure(hh + 16);
+    const x = M + (CONTENT_W - hw) / 2;
+    w.page.drawImage(hero, { x, y: w.y - hh, width: hw, height: hh });
+    w.text(c.hero.caption, 0, CONTENT_W, w.y - hh - 11, { size: 8, color: MUTED });
+    w.y -= hh + 18;
+  }
+
+  w.sectionHeading("על היצרן");
+  for (const para of c.about) {
+    w.paragraph(para, { size: 10.5, lh: 15.5, off: 4 });
+    w.y -= 5;
+  }
+  w.y -= 2;
+  await drawPhotoStrip(w, doc, cache, c.photos);
+
+  for (const section of c.sections) {
+    w.sectionHeading(section.title);
+    for (const r of section.rows) w.row(r.label, r.value, { labelW: 92, ltrLabel: !HEBREW_RE.test(r.label) });
+    w.y -= 6;
+  }
+
+  if (c.steps.length) {
+    w.sectionHeading(`איך עובדים יחד — אלום סמעאן סאמי ו־${brand.nameLatin}`);
+    c.steps.forEach((step, i) => {
+      w.ensure(34);
+      const r = 8;
+      const cy = w.y - 7;
+      w.page.drawCircle({ x: PAGE_W - M - 4 - r, y: cy, size: r, color: ACCENT });
+      w.text(String(i + 1), 4, 2 * r, cy - 3.4, { size: 9.5, bold: true, color: rgb(1, 1, 1), align: "center" });
+      w.text(step.title, 2 * r + 12, CONTENT_W - 2 * r - 12, w.y - 11, { size: 10.5, bold: true, color: INK });
+      w.y -= 16;
+      w.paragraph(step.text, { size: 9.8, lh: 14, off: 2 * r + 12 });
+      w.y -= 6;
+    });
+  }
+
+  if (c.closing) {
+    const lines = wrap(c.closing, w.fonts, 10, CONTENT_W - 24, true);
+    const h = lines.length * 14 + 12;
+    w.ensure(h + 6);
+    w.page.drawRectangle({ x: M, y: w.y - h, width: CONTENT_W, height: h, color: FILL });
+    w.page.drawRectangle({ x: PAGE_W - M - 3, y: w.y - h, width: 3, height: h, color: ACCENT });
+    lines.forEach((l, i) => w.text(l, 12, CONTENT_W - 24, w.y - 16 - i * 14, { size: 10, bold: true, color: INK }));
+    w.y -= h + 8;
+  }
+
+  drawSources(w, c.sources, `${c.photoCredit} · מידע נבדק: ${hebrewDate(c.verifiedDate)}`);
+}
+
 function hexColor(hex: string | undefined): RGB | undefined {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex ?? "");
   if (!m) return undefined;
@@ -297,7 +438,10 @@ async function drawSheet(
   w.paragraph(record.usage, { size: 10.5, lh: 15.5 });
   w.y -= 8;
 
-  if (content.photos) await drawPhotos(w, doc, cache, sheet);
+  if (content.photos) {
+    await drawPhotos(w, doc, cache, sheet);
+    await drawGallery(w, doc, cache, sheet);
+  }
 
   // What the customer is buying.
   w.sectionHeading("בפרויקט שלכם");
@@ -415,10 +559,10 @@ async function drawChart(w: PageWriter, doc: PDFDocument, cache: ImageCache, cha
   if (chart.quoted.length) w.paragraph(`הגוון שבהצעה מסומן במסגרת כחולה: ${chart.quoted.join(", ")}`, { size: 9, color: ACCENT, lh: 13 });
   w.y -= 4;
 
-  const COLS = 6;
+  const COLS = palette.columns ?? 6;
   const GAP = 8;
   const cellW = (CONTENT_W - GAP * (COLS - 1)) / COLS;
-  const SW = 56;
+  const SW = Math.min(56, cellW - 4);
   const nameSize = 7.4;
 
   for (const group of palette.groups) {
@@ -505,7 +649,16 @@ export async function drawSeriesAppendix(args: { doc: PDFDocument; fonts: PdfFon
   const w = new PageWriter(doc, fonts);
   const chartRefs: ChartRef[] = [];
 
-  for (const sheet of plan.sheets) await drawSheet(w, doc, cache, plan, sheet, chartRefs);
+  // A brand with an introduction gets it once, right before its first sheet.
+  const introduced = new Set<SeriesBrand>();
+  for (const sheet of plan.sheets) {
+    const brand = BRANDS[sheet.record.brand];
+    if (brand.company && !introduced.has(brand.brand)) {
+      introduced.add(brand.brand);
+      await drawCompany(w, doc, cache, brand);
+    }
+    await drawSheet(w, doc, cache, plan, sheet, chartRefs);
+  }
 
   // Charts start on a fresh page after the sheets; a link-only block shares the previous chart's last page when it fits.
   const chartPage = new Map<SeriesBrand, number>();

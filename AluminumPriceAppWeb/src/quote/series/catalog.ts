@@ -1,9 +1,11 @@
 import { ALUMIL_ID, EKLEIN_ID, KLIL_ID } from "../manufacturers";
-import { EKLIEN_LOGO_URL } from "../eklienLogo";
+/** Tightly cropped KLEIN wordmark (from the KLEIN 2026 catalogue); the square /brand/eklien-logo.jpg has wide margins. */
+const EKLIEN_WORDMARK_URL = "/brand/eklien-wordmark.png";
 
 export type SeriesBrand = "klil" | "alumil" | "eklien";
 
-export type SeriesAssetKind = "photo" | "section" | "closeup";
+/** "gallery" = illustrative photo of the brand's systems (not necessarily this exact model), shown as a strip under the main photos. */
+export type SeriesAssetKind = "photo" | "section" | "closeup" | "gallery";
 
 export type SeriesAsset = {
   kind: SeriesAssetKind;
@@ -46,6 +48,24 @@ export type SeriesRecord = {
   keywords?: RegExp;
 };
 
+export type CompanyPhoto = { path: string; caption: string };
+export type CompanyRow = { label: string; value: string };
+
+/** Manufacturer introduction printed once, before the brand's first series sheet. */
+export type BrandCompany = {
+  title: string;
+  subtitle: string;
+  hero?: CompanyPhoto;
+  about: string[];
+  photos: CompanyPhoto[];
+  sections: { title: string; rows: CompanyRow[]; ltrLabels?: boolean }[];
+  steps: { title: string; text: string }[];
+  closing?: string;
+  photoCredit: string;
+  sources: SourceRef[];
+  verifiedDate: string;
+};
+
 export type BrandInfo = {
   brand: SeriesBrand;
   manufacturerId: string;
@@ -53,6 +73,70 @@ export type BrandInfo = {
   nameLatin: string;
   logoUrl: string;
   credit: string;
+  company?: BrandCompany;
+};
+
+const EKLIEN_SITE_URL = "https://ekleindoor.com/";
+const KLEIN_GALLERY = "/series/eklien/gallery";
+
+/** From the KLEIN General Living 2026 customer catalogue (Hebrew) and ekleindoor.com. */
+const EKLIEN_COMPANY: BrandCompany = {
+  title: "KLEIN — על היצרן",
+  subtitle: "Klein Intelligent Technology Co., Ltd. · מערכות חלונות ודלתות מאלומיניום למגורים ולמבנים מסחריים",
+  hero: { path: `${KLEIN_GALLERY}/hero-living.jpg`, caption: "חלונות ודלתות הזזה גבוהים בסלון הפתוח לים" },
+  about: [
+    "חברת Klein Intelligent Technology Co., Ltd. (המותג EKLEIN) מתכננת ומייצרת מערכות חלונות ודלתות למגורים ולמבנים מסחריים. לצד חלונות אלומיניום ודלתות הזזה, הקטלוג כולל מערכות מתקפלות וממונעות, חלונות גג, מעקות זכוכית ומערכות uPVC.",
+    "אלום סמעאן סאמי עובדת בשיתוף KLEIN: אנחנו מתאימים את המערכת לחלל ולשימוש היומיומי, היצרן בודק אילו פרופילים, סוגי זכוכית ומנגנונים מתאימים למידות ולחלוקת הפתח, והמפרט הסופי מאושר בשרטוט לכל פתח.",
+  ],
+  photos: [
+    { path: `${KLEIN_GALLERY}/villa.jpg`, caption: "בית פרטי — חלונות ודלתות במסגרת כהה" },
+    { path: `${KLEIN_GALLERY}/patio-sliding.jpg`, caption: "דלתות הזזה בין הסלון למרפסת" },
+    { path: `${KLEIN_GALLERY}/terrace-folding.jpg`, caption: "דלת מתקפלת הפותחת את הבית לגינה" },
+  ],
+  sections: [
+    {
+      title: "מה מאפיין את המערכות",
+      rows: [
+        { label: "פרופיל ובידוד", value: "אלומיניום 6063-T5, עם או בלי נתק תרמי. פרופיל צר משאיר יותר מקום לזכוכית; בנתק תרמי שכבה מבודדת מפרידה בין חלקי האלומיניום הפנימיים והחיצוניים." },
+        { label: "אטימה ונעילה", value: "אטמי EPDM תלת־שכבתיים ונעילה רב־נקודתית, לפי הדגם." },
+        { label: "זכוכית", value: "זכוכית בידודית משני לוחות ומרווח ביניהם (למשל 5+16A+5). אפשר לשלב ציפוי Low-E, הגנת UV, מילוי ארגון, זכוכית מחוסמת או גימור חלבי לפרטיות." },
+        { label: "הצללה", value: "תריס ונציאני חשמלי בין לוחות הזכוכית — סוללה נטענת USB-C, כחצי שנה בין טעינות לפי הערכת היצרן, בגווני לבן, אפור, חום, זהב, כסף ושחור — או תריס גלילה חיצוני." },
+        { label: "גימור", value: "16 גימורי מסגרת במניפת KLEIN: 8 גוונים אחידים לפי RAL ו־8 גימורי דמוי עץ. אפשר לבקש גוון מיוחד, אבקה מטאלית או גוון שונה בצד הפנימי והחיצוני, לפי הדגם." },
+        { label: "רשתות ופרזול", value: "רשת נירוסטה בדוגמת יהלום או רשת סיבי פוליאסטר בחוזק גבוה, רשת קבועה לחלון ורשת גלילה לדלת. פרזול של היצרן או מותג בינלאומי כגון CMECH, בכפוף להתאמה." },
+      ],
+    },
+    {
+      title: "סדרות וסוגי פתיחה",
+      rows: [
+        { label: "SLM2-118", value: "הזזה בשתי מסילות עם נתק תרמי. מתאימה כשאין מקום לתנועת כנף לתוך החדר." },
+        { label: "SWR110", value: "הזזה בשתי או שלוש מסילות. בשלוש מסילות הכנפיים נאספות זו מאחורי זו ומתקבל מעבר רחב יותר." },
+        { label: "AWR75", value: "חלונות ודלתות ציר. אפשר לשלב חלק קבוע לצד כנף לאוורור, ולבחור צד צירים וכיוון פתיחה." },
+        { label: "הרמה והזזה", value: "סיבוב הידית מרים מעט את הכנף ובסגירה היא יורדת אל האטמים. מתאימה לוויטרינות גדולות; בדגמים נבחרים גם פתיחה ממונעת ושליטה חכמה." },
+        { label: "דלת מתקפלת", value: "כמה כנפיים מתקפלות ונאספות בצד אחד או בשני הצדדים, ומחברות את הסלון למרפסת או לגינה." },
+      ],
+    },
+    {
+      title: "מבחר נוסף מקטלוג היצרן",
+      rows: [
+        { label: "חלון הרמה אנכי", value: "סדרות 120, 165 ו־185 עם כנף ממונעת בהנעה אנכית — חלון שנפתח בלי שכנף תבלוט לתוך החדר." },
+        { label: "חלונות גג", value: "פתיחה חשמלית החוצה על ציר עליון; בדגמים מתאימים שלט אלחוטי, חיישן גשם ורשת חשמלית." },
+        { label: "כניסות ומעקות", value: "דלתות זכוכית על ציר רצפתי, דלתות הזזה אוטומטיות עם חיישן, דלתות מסתובבות ומעקות זכוכית." },
+        { label: "uPVC", value: "מערכות uPVC בעומקים של 60, 65 או 70 מ״מ." },
+      ],
+    },
+  ],
+  steps: [
+    { title: "בחירת המערכת", text: "מתחילים בשימוש היומיומי בחלל: רוחב המעבר ומקום איסוף הכנפיים ביציאה למרפסת, ופרטיות, הצללה ואוורור בחדר השינה." },
+    { title: "בדיקת התאמה מול KLEIN", text: "היצרן בודק אילו פרופילים, סוגי זכוכית ומנגנונים מתאימים למידות ולחלוקת הפתח, כולל סדר המסילות, מיקום הידיות והגישה למנוע." },
+    { title: "השוואת חלופות", text: "אפשר לבקש מפרט עם תריס פנימי ומפרט מקביל בלעדיו, באותה חלוקת כנפיים ואותו הרכב זכוכית, כדי לראות מה ההצללה מוסיפה למחיר." },
+    { title: "אישור המפרט וייצור", text: "המידות, כיווני הפתיחה, קודי הצבע, הזיגוג והאביזרים מרוכזים בשרטוט לכל פתח. מידות לייצור נקבעות לאחר מדידה סופית." },
+  ],
+  closing: "לבחירת הגמר מומלץ להשוות דוגמה פיזית של המסגרת לצד הריצוף והקירות באור טבעי.",
+  photoCredit: "תמונות: Klein Intelligent Technology Co., Ltd. — קטלוג KLEIN 2026 ואתר היצרן. להמחשה בלבד.",
+  sources: [
+    { label: "אתר היצרן — Ekleindoor", url: EKLIEN_SITE_URL },
+  ],
+  verifiedDate: "2026-12-11",
 };
 
 export const BRANDS: Record<SeriesBrand, BrandInfo> = {
@@ -77,8 +161,9 @@ export const BRANDS: Record<SeriesBrand, BrandInfo> = {
     manufacturerId: EKLEIN_ID,
     nameHe: "אקליין",
     nameLatin: "EKLIEN",
-    logoUrl: EKLIEN_LOGO_URL,
+    logoUrl: EKLIEN_WORDMARK_URL,
     credit: "Klein Intelligent Technology Co., Ltd. (Ekleindoor)",
+    company: EKLIEN_COMPANY,
   },
 };
 
@@ -531,6 +616,62 @@ const EKLIEN_PHOTOS: Record<string, { photo: string; closeup?: string }> = {
   CW: { photo: "https://ekleindoor.com/wp-content/uploads/2026/10/%E5%BE%AE%E4%BF%A1%E5%9B%BE%E7%89%87_20261010104329_13_51.webp", closeup: "https://ekleindoor.com/wp-content/uploads/2026/10/%E5%BE%AE%E4%BF%A1%E5%9B%BE%E7%89%87_20261010104330_14_51.webp" },
 };
 
+/** Illustrative photos from the KLEIN 2026 catalogue, by product type (files in public/series/eklien/gallery/). */
+const EKLIEN_GALLERY: Record<string, { file: string; caption: string }[]> = {
+  SD: [
+    { file: "living-sliding", caption: "דלתות הזזה גבוהות בסלון" },
+    { file: "patio-sliding", caption: "יציאה למרפסת בדלת הזזה" },
+    { file: "highrise-window", caption: "פתח רחב בדירה בבניין גבוה" },
+  ],
+  FD: [
+    { file: "terrace-folding", caption: "דלת מתקפלת לגינה" },
+    { file: "balcony-folding", caption: "דלת מתקפלת למרפסת" },
+    { file: "patio-sliding", caption: "חיבור הסלון לחוץ" },
+  ],
+  ED: [
+    { file: "villa", caption: "בית פרטי — דלתות וחלונות KLEIN" },
+    { file: "revolving-door", caption: "דלת כניסה מסתובבת" },
+    { file: "storefront", caption: "חזית זכוכית בכניסה" },
+  ],
+  SW: [
+    { file: "living-sliding", caption: "חלונות הזזה גבוהים" },
+    { file: "highrise-window", caption: "חלון הזזה בדירה" },
+    { file: "bedroom-window", caption: "חלון לנוף בחדר שינה" },
+  ],
+  CS: [
+    { file: "villa", caption: "חלונות ציר וקבועים בבית פרטי" },
+    { file: "bedroom-window", caption: "חלון גדול בחדר שינה" },
+    { file: "storefront", caption: "חלוקת זכוכית ומסגרת צרה" },
+  ],
+  TT: [
+    { file: "villa", caption: "חלונות בבית פרטי" },
+    { file: "bedroom-window", caption: "חלון בחדר שינה" },
+  ],
+  AW: [
+    { file: "villa", caption: "חלונות בבית פרטי" },
+    { file: "bedroom-window", caption: "חלון בחדר שינה" },
+  ],
+  FX: [
+    { file: "panorama-lift", caption: "שדה זכוכית לנוף פתוח" },
+    { file: "storefront", caption: "חזית זכוכית" },
+    { file: "bedroom-window", caption: "חלון לנוף" },
+  ],
+  LW: [
+    { file: "panorama-lift", caption: "חלון הרמה חשמלי" },
+    { file: "highrise-window", caption: "חלון רחב בבניין גבוה" },
+  ],
+  FW: [
+    { file: "balcony-folding", caption: "מערכת מתקפלת למרפסת" },
+    { file: "patio-sliding", caption: "פתח רחב לחוץ" },
+  ],
+  LV: [{ file: "villa", caption: "חלונות בבית פרטי" }],
+  CW: [
+    { file: "storefront", caption: "חזית זכוכית מסחרית" },
+    { file: "revolving-door", caption: "כניסה לבניין" },
+    { file: "highrise-window", caption: "פתחים בבניין גבוה" },
+  ],
+};
+
 function eklienAssets(seed: EklienSeed): SeriesAsset[] {
   const src = EKLIEN_PHOTOS[seed.code];
   if (!src) return [];
@@ -540,6 +681,16 @@ function eklienAssets(seed: EklienSeed): SeriesAsset[] {
   ];
   if (src.closeup) {
     out.push({ kind: "closeup", path: `/series/eklien/${seed.code}/closeup.jpg`, caption: `${seed.nameHe} EKLIEN — מבט נוסף`, exactModel: true, sourceUrl: src.closeup, credit });
+  }
+  for (const g of EKLIEN_GALLERY[seed.code] ?? []) {
+    out.push({
+      kind: "gallery",
+      path: `${KLEIN_GALLERY}/${g.file}.jpg`,
+      caption: g.caption,
+      exactModel: false,
+      sourceUrl: EKLIEN_SITE_URL,
+      credit: "קטלוג KLEIN 2026",
+    });
   }
   return out;
 }

@@ -161,7 +161,7 @@ function quotedConfigLines(item: PdfLineItem): ConfigLine[] {
   return lines;
 }
 
-const FINISH_CODE_RE = /(?<![A-Z0-9])(\d{2}[FI]|K\d{3}|RAL\s?-?\d{4})(?![A-Z0-9])/g;
+const FINISH_CODE_RE = /(?<![A-Z0-9])(\d{2}[FI]|KCL\d{3}|K\d{3}|RAL\s?-?\d{4})(?![A-Z0-9])/g;
 
 function quotedFinish(item: PdfLineItem, brand: SeriesBrand): Omit<QuotedFinish, "itemNumbers"> {
   const recordedText = item.configuration?.frameFinish?.trim() ?? "";

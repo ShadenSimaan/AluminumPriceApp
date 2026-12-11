@@ -32,6 +32,8 @@ export type ManufacturerPalette = {
   notes: string[];
   /** Printed under the chart title; defaults to the manufacturer-chart wording. */
   subtitle?: string;
+  /** Swatches per row in the printed chart (default 6). */
+  columns?: number;
 };
 
 export const PALETTE_DISCLAIMER = "הגוונים להמחשה. לבחירה סופית יש לאשר דוגמה פיזית וזמינות לסדרה.";
@@ -157,69 +159,68 @@ function hexGroup(name: string, texture: string, rows: HexRow[]): PaletteGroup {
   return { name, swatches: rows.map(([code, nameHe, nameEn, hex]) => ({ code, nameHe, nameEn, hex, texture })) };
 }
 
-/**
- * ekleindoor.com publishes finish families (powder coating, anodizing, wood grain, PVDF) and "over 200 colours",
- * but no printed chart. The common architectural RAL shades are shown as flat colour samples (approximate RAL values);
- * any other RAL code can be ordered and is confirmed with the manufacturer.
- */
+type KclRow = [code: string, ral: string | undefined, nameHe: string, nameEn: string];
+
+function kclGroup(name: string, texture: string, rows: KclRow[]): PaletteGroup {
+  return {
+    name,
+    swatches: rows.map(([code, ral, nameHe, nameEn]) => ({
+      code,
+      ral,
+      nameHe,
+      nameEn,
+      texture: ral ?? texture,
+      image: `/series/eklien/colors/${code}.jpg`,
+      imageSource: "catalog" as const,
+    })),
+  };
+}
+
+/** The 16 frame finishes of the original KLEIN chart (KLEIN General Living 2026 catalogue, p. 5), plus common RAL shades made to order. */
 const EKLIEN_PALETTE: ManufacturerPalette = {
   brand: "eklien",
-  title: "מניפת גוונים EKLIEN — לפי RAL",
-  subtitle: "EKLIEN מציעה מעל 200 גוונים וגוון בהתאמה אישית. מוצגים הגוונים הנפוצים לפי קוד RAL וגימורי היצרן",
+  title: "מניפת גימורי KLEIN",
+  subtitle: "16 גימורי מסגרת מתוך מניפת KLEIN המקורית — גוונים אחידים לפי RAL וגימורי דמוי עץ",
   status: "available",
+  columns: 8,
   groups: [
-    hexGroup("צביעה אלקטרוסטטית — לבנים ובהירים", "POWDER", [
-      ["RAL 9016", "לבן תנועה", "Traffic white", "#F1F0EA"],
+    kclGroup("גוונים אחידים — צביעה אלקטרוסטטית", "POWDER", [
+      ["KCL001", "RAL 9016", "לבן", "White"],
+      ["KCL002", "RAL 9004", "שחור", "Black"],
+      ["KCL003", "RAL 8014", "חום קפה", "Coffee"],
+      ["KCL004", "RAL 7012", "אפור בזלת", "Basalt grey"],
+      ["KCL005", "RAL 1014", "שנהב", "Ivory"],
+      ["KCL006", "RAL 2011", "כתום", "Orange"],
+      ["KCL007", "RAL 7021", "אפור שחור", "Black Grey"],
+      ["KCL008", "RAL 9007", "אפור אלומיניום", "Aluminum Grey"],
+    ]),
+    kclGroup("דמוי עץ", "WOOD GRAIN", [
+      ["KCL009", undefined, "פדאוק אדום", "Red Padauk"],
+      ["KCL010", undefined, "עץ דובדבן", "Cherry Wood"],
+      ["KCL011", undefined, "אגוז שחור", "Black Walnut"],
+      ["KCL012", undefined, "אלון כתום", "Orange Oak"],
+      ["KCL013", undefined, "טיק משי זהוב", "Golden Silk Teak"],
+      ["KCL014", undefined, "פדאוק שחור", "Black Padauk"],
+      ["KCL015", undefined, "עץ משי צהוב", "Yellow Silk Wood"],
+      ["KCL016", undefined, "טיק אפריקאי", "African Teak"],
+    ]),
+    hexGroup("גווני RAL נוספים בהזמנה מיוחדת", "POWDER", [
       ["RAL 9010", "לבן טהור", "Pure white", "#F1ECE1"],
-      ["RAL 9003", "לבן איתות", "Signal white", "#ECECE7"],
-      ["RAL 9001", "שמנת", "Cream", "#E9E0D2"],
-      ["RAL 1013", "לבן צדפה", "Oyster white", "#E3D9C6"],
-      ["RAL 1015", "שנהב בהיר", "Light ivory", "#E6D2B5"],
       ["RAL 7035", "אפור בהיר", "Light grey", "#CBD0CC"],
       ["RAL 9006", "אלומיניום לבן", "White aluminium", "#A1A1A0"],
-    ]),
-    hexGroup("צביעה אלקטרוסטטית — אפורים ושחורים", "POWDER", [
-      ["RAL 7040", "אפור חלון", "Window grey", "#9DA3A6"],
-      ["RAL 9007", "אלומיניום אפור", "Grey aluminium", "#8F8F8C"],
-      ["RAL 7039", "אפור קוורץ", "Quartz grey", "#6B665E"],
-      ["RAL 7012", "אפור בזלת", "Basalt grey", "#4E5754"],
-      ["RAL 7024", "אפור גרפיט", "Graphite grey", "#474A50"],
       ["RAL 7016", "אפור אנתרציט", "Anthracite grey", "#383E42"],
-      ["RAL 7021", "אפור שחור", "Black grey", "#2F3234"],
-      ["RAL 9004", "שחור איתות", "Signal black", "#2B2B2C"],
       ["RAL 9005", "שחור עמוק", "Jet black", "#0E0E10"],
-    ]),
-    hexGroup("צביעה אלקטרוסטטית — חומים וצבעוניים", "POWDER", [
       ["RAL 8019", "חום אפרפר", "Grey brown", "#3D3635"],
-      ["RAL 8017", "חום שוקולד", "Chocolate brown", "#45302B"],
-      ["RAL 8014", "חום ספיה", "Sepia brown", "#4A3526"],
-      ["RAL 1019", "בז׳ אפרפר", "Grey beige", "#A48F7A"],
-      ["RAL 6005", "ירוק אזוב", "Moss green", "#0F4336"],
-      ["RAL 6009", "ירוק אשוח", "Fir green", "#27352A"],
-      ["RAL 5011", "כחול פלדה", "Steel blue", "#1A2B3C"],
-      ["RAL 3004", "אדום סגול", "Purple red", "#6B1C23"],
-    ]),
-    hexGroup("אנודייז", "ANODIZED", [
-      ["ANOD SILVER", "כסף טבעי", "Natural silver", "#C6C8C9"],
-      ["ANOD CHAMPAGNE", "שמפניה", "Champagne", "#CDB891"],
-      ["ANOD BRONZE", "ברונזה", "Bronze", "#6E5A43"],
-      ["ANOD BLACK", "שחור", "Black", "#1E1E1F"],
-    ]),
-    hexGroup("דמוי עץ", "WOOD GRAIN", [
-      ["WOOD OAK", "אלון זהוב", "Golden oak", "#B07B3E"],
-      ["WOOD WALNUT", "אגוז", "Walnut", "#5C3B24"],
-      ["WOOD CHERRY", "דובדבן", "Cherry", "#8A3F2A"],
-      ["WOOD TEAK", "טיק", "Teak", "#9A6A3C"],
     ]),
   ],
   sources: [
+    { label: "קטלוג KLEIN General Living 2026 — מניפת צבעים וגימורים", url: "https://ekleindoor.com/" },
     { label: "ekleindoor.com — גימורים: Powder Coating, Anodizing, Wood Grain, PVDF Coating", url: "https://ekleindoor.com/product/aluminium-casement-window-2/" },
-    { label: "אתר היצרן", url: "https://ekleindoor.com/" },
   ],
   credit: "Klein Intelligent Technology Co., Ltd. (Ekleindoor)",
-  verifiedDate: "2026-12-08",
+  verifiedDate: "2026-12-11",
   notes: [
-    "באתר אין מניפה מודפסת: גוונים לפי RAL (ערכי מסך משוערים). גוון אנודייז ודמוי עץ — שמות תיאוריים, יאושרו מול דוגמת היצרן.",
+    "KCL001–KCL016: דוגמיות מתוך מניפת KLEIN בקטלוג 2026. גווני ה־RAL הנוספים — ערכי מסך משוערים, בהזמנה מיוחדת ובאישור היצרן.",
   ],
 };
 
@@ -232,8 +233,14 @@ export function paletteSwatchCount(p: ManufacturerPalette): number {
 /** Finds the swatch for a quoted finish by its exact manufacturer code (e.g. "66F", "K001"). */
 export function findSwatch(brand: SeriesBrand, code: string): { group: string; swatch: PaletteSwatch } | undefined {
   const wanted = code.toUpperCase();
-  for (const g of PALETTES[brand].groups) {
+  const groups = PALETTES[brand].groups;
+  for (const g of groups) {
     const swatch = g.swatches.find((s) => s.code.toUpperCase() === wanted);
+    if (swatch) return { group: g.name, swatch };
+  }
+  // A quoted RAL number finds the manufacturer swatch that carries it (e.g. RAL 7012 → KLEIN KCL004).
+  for (const g of groups) {
+    const swatch = g.swatches.find((s) => s.ral?.toUpperCase() === wanted);
     if (swatch) return { group: g.name, swatch };
   }
   return undefined;
