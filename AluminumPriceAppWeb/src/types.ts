@@ -14,13 +14,14 @@ export type DocumentType = "quote" | "payment_request";
 export type PdfDocumentKind = DocumentType | "supplier_rfq" | ProductionDocumentKind;
 
 /** Internal production documents (never sent to the customer). */
-export type ProductionDocumentKind = "glass_order" | "hardware_order" | "profile_order" | "motor_order" | "cutting_list" | "cost_report";
+export type ProductionDocumentKind = "glass_order" | "hardware_order" | "profile_order" | "motor_order" | "preframe_order" | "cutting_list" | "cost_report";
 
 export const PRODUCTION_DOCUMENT_LABELS: Record<ProductionDocumentKind, string> = {
   glass_order: "הזמנות זכוכית",
   hardware_order: "הזמנות פרזול",
   profile_order: "הזמנות פרופילים",
   motor_order: "הזמנות מנועים",
+  preframe_order: "הזמנות פריקסטים",
   cutting_list: "רשימות חיתוך",
   cost_report: "דוחות עלויות",
 };
@@ -219,7 +220,9 @@ export type Quote = {
 };
 
 export type AppUIState = {
-  tab: "dashboard" | "quote" | "quotes" | "customers" | "rfq" | "catalog" | "settings" | "production" | "costCatalog" | "glassOrders" | "profileOrders" | "hardwareOrders" | "motorOrders" | "cuttingJobs";
+  tab: "dashboard" | "quote" | "quotes" | "customers" | "customer" | "rfq" | "catalog" | "settings" | "production" | "costCatalog" | "glassOrders" | "profileOrders" | "hardwareOrders" | "motorOrders" | "preframeOrders" | "cuttingJobs";
+  /** Customer whose card (כרטיס לקוח) is open — the customer the user is working on. */
+  customerId?: string;
   /** Saved quotation shown on the production / costing page. */
   productionQuoteId?: string;
   /** Glass order open on the הזמנת זכוכית page. */

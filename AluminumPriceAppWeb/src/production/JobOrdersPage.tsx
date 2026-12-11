@@ -2,7 +2,7 @@
 // customer, open a job, edit and export (PDF / Excel); "הגדרות" holds the prices and data each page uses
 // (aluminium per kg and every makat / hardware rules and accessory prices / the motor price list / cutting settings).
 import { useMemo, useState } from "react";
-import { ArrowRight, ChevronLeft, Factory, Hammer, Package, Scissors, Settings2, Zap } from "lucide-react";
+import { ArrowRight, ChevronLeft, Factory, Hammer, Package, Scissors, Settings2, SquareDashed, Zap } from "lucide-react";
 import type { AppState, Quote } from "../types";
 import { customerName, quoteDisplayNumber, quoteStatus, statusLabel, STATUS_STYLES } from "../quote/status";
 import { effectiveCatalog, newProject } from "./catalog";
@@ -19,6 +19,8 @@ import ShutterMotorPanel from "../quote/ShutterMotorPanel";
 import type { ShutterMotorSettings } from "../quote/shutterMotors";
 import { HardwareOrderTab } from "./HardwareOrderTab";
 import { ProfileOrderTab } from "./ProfileOrderTab";
+import { PreframeOrderTab } from "./PreframeOrderTab";
+import { preframeTotals } from "./preframeOrder";
 import { profileOrderRows, rowKg } from "./profileOrder";
 import { jobFolderName, productionFilename, saveCsv, saveProductionPdf } from "./exports";
 import { ils, num1 } from "./format";
@@ -28,7 +30,7 @@ import type { OrderKind } from "./ProductionPage";
 import { JOB_SWITCHES } from "./jobSwitches";
 import { Collapsible, VerifyBadge } from "./ui";
 
-export type JobOrderKind = "profiles" | "hardware" | "motors" | "cutting";
+export type JobOrderKind = "profiles" | "hardware" | "motors" | "preframes" | "cutting";
 
 export type JobOrdersPageProps = {
   kind: JobOrderKind;
@@ -43,6 +45,8 @@ export type JobOrdersPageProps = {
   /** Opens the same job on another order page. */
   onOpenOrders: (kind: OrderKind, quoteId: string) => void;
   showToast: (message: string, variant?: "success" | "error" | "info") => void;
+  /** Customer chosen on their card: their jobs are listed first. */
+  initialCustomerId?: string;
 };
 
 const TEXT: Record<JobOrderKind, { title: string; intro: string; settings: string; icon: typeof Package }> = {
@@ -64,6 +68,12 @@ const TEXT: Record<JobOrderKind, { title: string; intro: string; settings: strin
     settings: "מחירון מנועים",
     icon: Zap,
   },
+  preframes: {
+    title: "הזמנת פריקסטים",
+    intro: "בוחרים לקוח ופותחים עבודה: מזינים רוחב × גובה לכל פריקסט (המסגרת שמותקנת בפתח לפני החלון), או מעתיקים את מידות הפריטים. מפיקים PDF לספק.",
+    settings: "",
+    icon: SquareDashed,
+  },
   cutting: {
     title: "חיתוך פרופילים",
     intro: "בוחרים לקוח ופותחים עבודה: תכנית חיתוך לכל מק״ט עם שרטוט הפרופיל, מוטות מצוירים בקנה מידה עם אורך ומספר פריט לכל חלק, ושאריות. מפיקים רשימת חיתוך PDF לסדנה.",
@@ -76,7 +86,7 @@ export default function JobOrdersPage(props: JobOrdersPageProps) {
   const { kind, state, quoteId, onSelectQuote, settingsOpen, onSettingsOpen, onUpdateProduction } = props;
   const quote = state.quotes.find((q) => q.id === quoteId);
   // Kept here so the chosen customer stays chosen after opening one of their jobs and coming back.
-  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [customerId, setCustomerId] = useState<string | null>(props.initialCustomerId ?? null);
 
   if (settingsOpen) return <OrderSettings kind={kind} state={state} onUpdateProduction={onUpdateProduction} onUpdateMotors={props.onUpdateMotors} onBack={() => onSettingsOpen(false)} />;
   if (quote) return <JobView {...props} quote={quote} onBack={() => onSelectQuote(undefined)} />;
@@ -106,6 +116,10 @@ function jobSummary(kind: JobOrderKind, costing: ProjectCosting, project: Projec
     const qty = rows.reduce((s, r) => s + r.qty, 0);
     const over = rows.filter((r) => r.overLimit).length;
     return { text: `${qty} מנועים · ${ils.format(motorOrderTotal(rows))}${over ? ` · ${over} לתמחור ידני` : ""}`, empty: !rows.length };
+  }
+  if (kind === "preframes") {
+    const t = preframeTotals(project.preframes);
+    return { text: `${t.pieces} פריקסטים · ${num1.format(t.meters)} מ׳ רץ`, empty: !t.pieces };
   }
   if (kind === "cutting") {
     const bars = costing.groups.reduce((s, g) => s + g.plan.bars.length, 0);
@@ -151,10 +165,12 @@ function JobsHome({
           <h2 className="text-xl font-semibold">{t.title}</h2>
           <p className="text-sm text-slate-500">{t.intro}</p>
         </div>
-        <button type="button" className="btn btn-secondary" onClick={onOpenSettings}>
-          <Settings2 className="w-4 h-4" aria-hidden />
-          {t.settings}
-        </button>
+        {t.settings && (
+          <button type="button" className="btn btn-secondary" onClick={onOpenSettings}>
+            <Settings2 className="w-4 h-4" aria-hidden />
+            {t.settings}
+          </button>
+        )}
       </div>
       <CustomerPicker customers={customers} selectedId={customerId} onSelect={onCustomer} />
       <h3 className="font-semibold">{selected ? `העבודות של ${selected.name}` : "עבודות שאושרו"}</h3>
@@ -187,7 +203,7 @@ function JobRow({ kind, q, state, onOpen }: { kind: JobOrderKind; q: Quote; stat
         <span className="font-medium">{customerName(state.customers, q.customerId)}</span>
         <span className={`text-xs border rounded-full px-2 whitespace-nowrap ${STATUS_STYLES[st]}`}>{statusLabel(st, q.documentType)}</span>
         <span className={`text-xs ${summary.empty ? "text-slate-400" : "text-slate-500"}`}>
-          {summary.empty ? (kind === "motors" ? "אין מנועים (לא סומנה תוספת מנוע)" : kind === "cutting" ? "אין חלקים לחיתוך (חסרות תבניות או מידות)" : "אין פריטים להזמנה (חסרות תבניות או מידות)") : summary.text}
+          {summary.empty ? (kind === "motors" ? "אין מנועים (לא סומנה תוספת מנוע)" : kind === "preframes" ? "עדיין לא הוזנו פריקסטים" : kind === "cutting" ? "אין חלקים לחיתוך (חסרות תבניות או מידות)" : "אין פריטים להזמנה (חסרות תבניות או מידות)") : summary.text}
         </span>
         <span className="flex-1" />
         <span className="text-sm text-sky-700 inline-flex items-center gap-1">
@@ -208,7 +224,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
   const docCtx = (supplierName?: string): ProjectDocContext => ({ customerName: customer, quoteLabel, dateMs: Date.now(), supplierName });
 
   /** `supplier` names the folder for supplier orders; without one the file goes to the job's folder. */
-  async function savePdf(bytes: Uint8Array, docKind: "profile_order" | "hardware_order" | "motor_order" | "cutting_list", name: string, supplier?: string) {
+  async function savePdf(bytes: Uint8Array, docKind: "profile_order" | "hardware_order" | "motor_order" | "preframe_order" | "cutting_list", name: string, supplier?: string) {
     const group = supplier?.trim() || jobFolderName(quoteDisplayNumber(quote), customer);
     const res = await saveProductionPdf(bytes, docKind, name, state.pdfSaveFolder, group);
     if (res.success) showToast(`נשמר: ${res.savedPath}`, "success");
@@ -274,6 +290,20 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
     const rows = motorOrderRows(quote.items, state.shutterMotors, project.motorEdits);
     if (await saveCsv(m.motorOrderCsv(rows, withPrices), productionFilename("motor_order", customer, quoteDisplayNumber(quote), "csv"))) showToast("קובץ Excel (CSV) נשמר", "success");
   }
+  async function exportPreframePdf(withPrices: boolean) {
+    try {
+      const m = await import("./pdf/productionPdfs");
+      const bytes = await m.buildPreframeOrderPdf(project.preframes, docCtx(project.preframes.supplier), { withPrices });
+      const name = productionFilename("preframe_order", customer, quoteDisplayNumber(quote), "pdf");
+      await savePdf(bytes, "preframe_order", withPrices ? name.replace(".pdf", " (עם מחירים).pdf") : name, project.preframes.supplier || undefined);
+    } catch (e) {
+      fail(e);
+    }
+  }
+  async function exportPreframeCsv(withPrices: boolean) {
+    const m = await import("./pdf/productionPdfs");
+    if (await saveCsv(m.preframeOrderCsv(project.preframes, withPrices), productionFilename("preframe_order", customer, quoteDisplayNumber(quote), "csv"))) showToast("קובץ Excel (CSV) נשמר", "success");
+  }
   async function exportCuttingPdf() {
     try {
       const m = await import("./pdf/productionPdfs");
@@ -291,20 +321,20 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
         <button type="button" className="btn btn-ghost px-2" onClick={onBack} aria-label="חזרה לרשימת העבודות">
           <ArrowRight className="w-4 h-4" />
         </button>
-        <div className="min-w-[12rem] flex-1 basis-[16rem]">
+        <div className="min-w-0 flex-1 basis-[12rem]">
           <div className="text-xs text-slate-500">{TEXT[kind].title}</div>
           <div className="text-lg font-semibold leading-snug break-words">
             {quoteDisplayNumber(quote)} · {customer}
           </div>
         </div>
-        <nav className="flex rounded-lg border border-slate-200 overflow-hidden text-sm" aria-label="הזמנות לעבודה זו">
+        <nav className="order-last basis-full min-w-0 max-w-full xl:order-none xl:basis-auto flex rounded-lg border border-slate-200 overflow-x-auto no-scrollbar text-sm" aria-label="הזמנות לעבודה זו">
           {JOB_SWITCHES.map(({ key, label, icon: Icon }) => (
             <button
               key={key}
               type="button"
               aria-current={key === kind ? "page" : undefined}
               onClick={() => key !== kind && onOpenOrders(key, quote.id)}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 ${key === kind ? "bg-sky-600 text-white" : "bg-white hover:bg-sky-50 text-slate-700"}`}
+              className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 ${key === kind ? "bg-sky-600 text-white" : "bg-white hover:bg-sky-50 text-slate-700"}`}
             >
               <Icon className="w-4 h-4" aria-hidden />
               {label}
@@ -315,10 +345,12 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
           <Factory className="w-4 h-4" aria-hidden />
           ייצור ועלויות
         </button>
-        <button type="button" className="btn btn-secondary" onClick={() => onSettingsOpen(true)} title={TEXT[kind].settings}>
-          <Settings2 className="w-4 h-4" aria-hidden />
-          {TEXT[kind].settings}
-        </button>
+        {TEXT[kind].settings && (
+          <button type="button" className="btn btn-secondary" onClick={() => onSettingsOpen(true)} title={TEXT[kind].settings}>
+            <Settings2 className="w-4 h-4" aria-hidden />
+            {TEXT[kind].settings}
+          </button>
+        )}
       </div>
 
       {kind === "profiles" ? (
@@ -332,6 +364,15 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
           onExportPdf={exportMotorPdf}
           onExportCsv={exportMotorCsv}
           onOpenSettings={() => onSettingsOpen(true)}
+        />
+      ) : kind === "preframes" ? (
+        <PreframeOrderTab
+          items={quote.items}
+          project={project}
+          unit={state.dimensionUnit ?? "cm"}
+          updateProject={updateProject}
+          onExportPdf={exportPreframePdf}
+          onExportCsv={exportPreframeCsv}
         />
       ) : kind === "cutting" ? (
         <CuttingView costing={costing} settings={settings} onExport={exportCuttingPdf} onOpenSettings={() => onSettingsOpen(true)} />

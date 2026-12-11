@@ -11,7 +11,7 @@ export function safeFilePart(s: string): string {
 }
 
 export function productionFilename(kind: ProductionDocumentKind, customer: string, quoteNo: string, ext: "pdf" | "csv"): string {
-  const label = { glass_order: "הזמנת זכוכית", hardware_order: "הזמנת פרזול", profile_order: "הזמנת פרופילים", motor_order: "הזמנת מנועים", cutting_list: "רשימת חיתוך", cost_report: "דוח עלויות" }[kind];
+  const label = { glass_order: "הזמנת זכוכית", hardware_order: "הזמנת פרזול", profile_order: "הזמנת פרופילים", motor_order: "הזמנת מנועים", preframe_order: "הזמנת פריקסטים", cutting_list: "רשימת חיתוך", cost_report: "דוח עלויות" }[kind];
   const d = new Date();
   const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   return `${[label, quoteNo, safeFilePart(customer), date].filter(Boolean).join(" ")}.${ext}`;

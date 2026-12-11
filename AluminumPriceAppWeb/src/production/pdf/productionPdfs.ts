@@ -12,6 +12,7 @@ import type { CostingSettings, GlassOrder, GlassSupplierContact, GlassType } fro
 import { rowCost, rowKg, type ProfileOrderRow } from "../profileOrder";
 import { makatImageUrl } from "../profileImages";
 import { MOTOR_CONTROL_LABELS, MOTOR_SIDE_LABELS, motorOrderTotal, motorsByCapacity, type MotorOrderRow } from "../motorOrder";
+import { preframeTotals, rowMeters, SIDES_LABELS, type PreframeOrder } from "../preframeOrder";
 
 export type ProjectDocContext = {
   customerName: string;
@@ -946,5 +947,76 @@ export function motorOrderCsv(rows: MotorOrderRow[], withPrices: boolean): strin
     ...(withPrices ? [r.price ?? "", r.price != null ? r.price * r.qty : ""] : []),
     r.note,
   ]);
+  return toCsv([head, ...body]);
+}
+
+// ---------------------------------------------------------------- הזמנת פריקסטים
+
+export async function buildPreframeOrderPdf(order: PreframeOrder, ctx: ProjectDocContext, opts: { withPrices: boolean }): Promise<Uint8Array> {
+  const kit = await createDoc({ title: "הזמנת פריקסטים", subtitle: `${ctx.customerName} · ${ctx.quoteLabel}`, internal: opts.withPrices });
+  const rows = order.rows.filter((r) => r.widthCm > 0 && r.heightCm > 0 && r.qty > 0);
+  const t = preframeTotals(order);
+  kit.meta([
+    ["לכבוד", order.supplier || ctx.supplierName || ""],
+    ["תאריך", fmtDate(ctx.dateMs)],
+    ["פרויקט", ctx.customerName],
+    ["אסמכתא", ctx.quoteLabel],
+    ...(order.material.trim() ? ([["חומר / פרופיל", order.material.trim()]] as [string, string][]) : []),
+    ["סה״כ פריקסטים", String(t.pieces)],
+    ["סה״כ מטר רץ", fmtNum(t.meters, 1)],
+  ]);
+  kit.gap(4);
+  kit.table(
+    [
+      { header: "#", width: 0.6, align: "center", ltr: true },
+      { header: "פריט", width: 1.6 },
+      { header: "מיקום", width: 2 },
+      { header: "רוחב (ס״מ)", width: 1.1, align: "center", ltr: true },
+      { header: "גובה (ס״מ)", width: 1.1, align: "center", ltr: true },
+      { header: "כמות", width: 0.8, align: "center", ltr: true },
+      { header: "צדדים", width: 1.6, align: "center" },
+      { header: "מטר רץ", width: 1, align: "center", ltr: true },
+      ...(opts.withPrices ? [{ header: "מחיר", width: 1.2, align: "center" as const, ltr: true }] : []),
+      { header: "הערות", width: 2.2 },
+    ],
+    [
+      ...rows.map((r, i) => ({
+        cells: [
+          String(i + 1),
+          r.reference || "—",
+          r.location || "—",
+          fmtNum(r.widthCm, r.widthCm % 1 ? 1 : 0),
+          fmtNum(r.heightCm, r.heightCm % 1 ? 1 : 0),
+          String(r.qty),
+          SIDES_LABELS[r.sides],
+          fmtNum(rowMeters(r), 2),
+          ...(opts.withPrices ? [order.pricePerM ? fmtMoney(rowMeters(r) * order.pricePerM) : "—"] : []),
+          r.note,
+        ],
+      })),
+      { cells: ["סה״כ", "", "", "", "", String(t.pieces), "", fmtNum(t.meters, 2), ...(opts.withPrices ? [order.pricePerM ? fmtMoney(t.cost) : "—"] : []), ""], bold: true },
+    ],
+    { size: 9 }
+  );
+  if (opts.withPrices && order.pricePerM) kit.text(`מחיר למטר רץ: ${fmtMoney(order.pricePerM)} · סה״כ (לפני מע״מ): ${fmtMoney(t.cost)}`, { size: 11, bold: true });
+  if (order.notes.trim()) {
+    kit.heading("הערות", 11);
+    kit.text(order.notes.trim());
+  }
+  kit.heading("הסברים", 10);
+  for (const line of [
+    "המידות הן מידות הפריקסט החיצוניות, רוחב × גובה בס״מ.",
+    "3 צדדים = ללא פרופיל תחתון (דלתות / ספים). מטר רץ = סכום אורכי הצדדים × כמות.",
+  ])
+    kit.text(line, { size: 8.5, color: MUTED });
+  kit.gap(6);
+  kit.text("נא לאשר זמינות, מחיר ומועד אספקה. תודה.", { size: 10 });
+  return kit.finish(`הזמנת פריקסטים · ${ctx.customerName} · ${ctx.quoteLabel}`);
+}
+
+export function preframeOrderCsv(order: PreframeOrder, withPrices: boolean): string {
+  const head = ["#", "פריט", "מיקום", "רוחב ס״מ", "גובה ס״מ", "כמות", "צדדים", "מטר רץ", ...(withPrices ? ["מחיר"] : []), "הערות"];
+  const rows = order.rows.filter((r) => r.widthCm > 0 && r.heightCm > 0 && r.qty > 0);
+  const body = rows.map((r, i) => [i + 1, r.reference, r.location, r.widthCm, r.heightCm, r.qty, r.sides, Math.round(rowMeters(r) * 100) / 100, ...(withPrices ? [order.pricePerM ? Math.round(rowMeters(r) * order.pricePerM * 100) / 100 : ""] : []), r.note]);
   return toCsv([head, ...body]);
 }

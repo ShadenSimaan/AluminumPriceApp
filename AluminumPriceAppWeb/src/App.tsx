@@ -6,11 +6,12 @@ import { buildWhatsappMessage, normalizeWhatsappPhone, sendPdfOnWhatsapp } from 
 import { AppCurrentState, AppState, Customer, LineItem, Profile, FreeFormAddition, Addon, Quote, documentTypeLabel, normalizeDocumentType } from "./types";
 import { readStateFromFile, writeStateToFile, isTauri, getDataFilePath, SAVED_AT_KEY, chooseStartupSource, stateHasData, logDataEvent } from "./storage";
 import QuotePage from "./QuotePage";
-import AppSidebar from "./shell/AppSidebar";
-import DashboardPage from "./pages/DashboardPage";
+import AppSidebar, { tabLabel } from "./shell/AppSidebar";
 import QuotesPage from "./pages/QuotesPage";
 import type { QuoteStatus } from "./quote/status";
 import CustomersPage from "./CustomersPage";
+import { CustomerFormDialog, type CustomerDraft } from "./pages/customerUi";
+import CustomerContextBar from "./shell/CustomerContextBar";
 import type { RfqSlice } from "./rfq/rfqState";
 import { DEFAULT_STATE, normalizeState, uuid } from "./appState";
 import { confirmDestructive } from "./confirmDialog";
@@ -35,8 +36,6 @@ import { buildCustomerQuoteFromRfq, type ConvertToQuoteOptions } from "./rfq/toC
 import { dict, fmt } from "./rfq/i18n";
 import { ProfileMarketCell, ProfileMarketDetails, ProfileMarketToolbar, useProfileMarket } from "./market/ProfileMarket";
 import { profileMarketStats } from "./market/profileCheck";
-import { applyMarketUpdate, pruneCache, type MarketUpdate } from "./market/runner";
-import type { MarketCacheEntry, MarketLineInputs } from "./market/types";
 
 /** =========================
  *  Constants & Utilities
@@ -48,9 +47,10 @@ const ProductionPage = React.lazy(() => import("./production/ProductionPage"));
 const CostCatalogPage = React.lazy(() => import("./production/CostCatalogPage"));
 const GlassOrdersPage = React.lazy(() => import("./production/GlassOrdersPage"));
 const JobOrdersPage = React.lazy(() => import("./production/JobOrdersPage"));
+const CustomerHubPage = React.lazy(() => import("./pages/CustomerHubPage"));
 /** Sidebar tab of each job page (order pages and the cutting list), and back. */
-const JOB_PAGE_TAB = { profiles: "profileOrders", hardware: "hardwareOrders", motors: "motorOrders", cutting: "cuttingJobs" } as const;
-const JOB_PAGE_KIND = { profileOrders: "profiles", hardwareOrders: "hardware", motorOrders: "motors", cuttingJobs: "cutting" } as const;
+const JOB_PAGE_TAB = { profiles: "profileOrders", hardware: "hardwareOrders", motors: "motorOrders", preframes: "preframeOrders", cutting: "cuttingJobs" } as const;
+const JOB_PAGE_KIND = { profileOrders: "profiles", hardwareOrders: "hardware", motorOrders: "motors", preframeOrders: "preframes", cuttingJobs: "cutting" } as const;
 
 /** The quote's phone, or the phone saved on the customer's card when the quote has none. */
 function customerPhoneFor(state: AppState): string {
@@ -462,27 +462,6 @@ function saveQuoteToState(
   return { nextState, quote, quoteUnchanged };
 }
 
-/**
- * Market data lives on the line. When the open document is a saved quote and the line content still matches the
- * saved line, the saved copy receives the same market data, without touching its date or totals.
- */
-function patchSavedQuoteMarket(s: AppState, items: LineItem[]): Quote[] {
-  const qid = s.current.quoteId;
-  if (!qid) return s.quotes;
-  return s.quotes.map((q) => {
-    if (q.id !== qid || q.items.length !== items.length) return q;
-    let changed = false;
-    const next = q.items.map((qi, i) => {
-      const ci = items[i];
-      if (qi.marketCheck === ci.marketCheck && qi.marketInputs === ci.marketInputs) return qi;
-      if (JSON.stringify(normalizeLineItemForCompare(qi)) !== JSON.stringify(normalizeLineItemForCompare(ci))) return qi;
-      changed = true;
-      return { ...qi, marketCheck: ci.marketCheck, marketInputs: ci.marketInputs };
-    });
-    return changed ? { ...q, items: next } : q;
-  });
-}
-
 /** =========================
  *  App Component
  *  ========================= */
@@ -819,26 +798,6 @@ export default function App() {
     }));
   }, []);
 
-  /** Market results arrive asynchronously and are merged into the quotation as it is now. Prices are not touched. */
-  const applyMarketUpdates = useCallback((updates: MarketUpdate[], cache?: MarketCacheEntry) => {
-    setState((s) => {
-      const byLine = new Map(updates.map((u) => [u.lineId, u]));
-      const items = s.current.items.map((it) => {
-        const u = byLine.get(it.id);
-        return u ? { ...it, marketCheck: applyMarketUpdate(it.marketCheck, u) } : it;
-      });
-      const marketCache = cache ? pruneCache({ ...s.marketCache, [cache.researchKey]: cache }) : s.marketCache;
-      return { ...s, marketCache, current: { ...s.current, items }, quotes: patchSavedQuoteMarket(s, items) };
-    });
-  }, []);
-
-  const updateLineMarketInputs = useCallback((id: string, inputs: MarketLineInputs) => {
-    setState((s) => {
-      const items = s.current.items.map((it) => (it.id === id ? { ...it, marketInputs: inputs } : it));
-      return { ...s, current: { ...s.current, items }, quotes: patchSavedQuoteMarket(s, items) };
-    });
-  }, []);
-
   function moveItemUp(id: string) {
     setState((s) => {
       const items = [...s.current.items];
@@ -931,7 +890,7 @@ export default function App() {
       const { nextState } = saveQuoteToState(s);
       return {
         ...nextState,
-        ui: { ...nextState.ui, tab },
+        ui: { ...nextState.ui, tab, customerId: undefined },
         current: emptyCurrentState(),
       };
     });
@@ -941,7 +900,7 @@ export default function App() {
 
   // ✅ On app load: ALWAYS start with a fresh new quote (not old one)
   useEffect(() => {
-    startNewEmptyQuote("dashboard");
+    startNewEmptyQuote("customers");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1043,7 +1002,7 @@ export default function App() {
       const s = prev.current.quoteId === quoteId ? prev : saveQuoteToState(prev).nextState;
       return {
       ...s,
-      ui: { ...s.ui, tab: "quote" },
+      ui: { ...s.ui, tab: "quote", customerId: q.customerId },
       current: {
         ...s.current,
         quoteId: q.id,
@@ -1083,7 +1042,8 @@ export default function App() {
       // The open document is saved first so the production page works on its latest version.
       const saved = !quoteId || quoteId === s.current.quoteId ? saveQuoteToState(s).nextState : s;
       const id = quoteId ?? saved.current.quoteId;
-      return { ...saved, ui: { ...saved.ui, tab: "production", productionQuoteId: id ?? saved.ui.productionQuoteId } };
+      const owner = saved.quotes.find((q) => q.id === id)?.customerId;
+      return { ...saved, ui: { ...saved.ui, tab: "production", productionQuoteId: id ?? saved.ui.productionQuoteId, customerId: owner ?? saved.ui.customerId } };
     });
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   }
@@ -1091,9 +1051,13 @@ export default function App() {
   /** Opens a glass order on the הזמנת זכוכית page; with a quote id and no order id, creates one for that job. */
   function openGlassOrder(target: { orderId?: string; quoteId?: string }) {
     setState((s) => {
-      if (target.orderId) return { ...s, ui: { ...s.ui, tab: "glassOrders", glassOrderId: target.orderId, glassSettings: false } };
+      const owner = (quoteId?: string) => s.quotes.find((q) => q.id === quoteId)?.customerId ?? s.ui.customerId;
+      if (target.orderId) {
+        const quoteId = s.production.glassOrders.find((o) => o.id === target.orderId)?.quoteId;
+        return { ...s, ui: { ...s.ui, tab: "glassOrders", glassOrderId: target.orderId, glassSettings: false, customerId: owner(quoteId) } };
+      }
       const { production, order } = createGlassOrder(s, target.quoteId);
-      return { ...s, production, ui: { ...s.ui, tab: "glassOrders", glassOrderId: order.id, glassSettings: false } };
+      return { ...s, production, ui: { ...s.ui, tab: "glassOrders", glassOrderId: order.id, glassSettings: false, customerId: owner(target.quoteId) } };
     });
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   }
@@ -1108,7 +1072,7 @@ export default function App() {
       openGlassOrder(latest ? { orderId: latest.id } : { quoteId });
       return;
     }
-    setState((s) => ({ ...s, ui: { ...s.ui, tab: JOB_PAGE_TAB[kind], orderQuoteId: quoteId, orderSettings: false } }));
+    setState((s) => ({ ...s, ui: { ...s.ui, tab: JOB_PAGE_TAB[kind], orderQuoteId: quoteId, orderSettings: false, customerId: s.quotes.find((q) => q.id === quoteId)?.customerId ?? s.ui.customerId } }));
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   }
 
@@ -1154,12 +1118,14 @@ export default function App() {
     const name = customer?.name ? ` "${customer.name}"` : "";
     const message = `האם אתה בטוח שברצונך למחוק את הלקוח${name}? פעולה זו תמחק גם את כל ההצעות השמורות של הלקוח.`;
     const confirmed = await confirmDestructive(message);
-    if (!confirmed) return;
+    if (!confirmed) return false;
     setState((s) => ({
       ...s,
       customers: s.customers.filter((c) => c.id !== customerId),
       quotes: s.quotes.filter((q) => q.customerId !== customerId),
+      ui: s.ui.customerId === customerId ? { ...s.ui, customerId: undefined } : s.ui,
     }));
+    return true;
   }
 
   function duplicateCustomer(customerId: string) {
@@ -1502,7 +1468,64 @@ export default function App() {
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   }
   function closeSettings() {
-    navigateTo("quote");
+    navigateTo("customers");
+  }
+
+  /** ======= Customers first: the customer's card is the starting point for their documents and orders ======= */
+  const [customerForm, setCustomerForm] = useState<{ mode: "new" } | { mode: "edit"; id: string } | null>(null);
+
+  function openCustomer(customerId: string) {
+    setState((s) => ({ ...s, ui: { ...s.ui, tab: "customer", customerId, settingsOpen: false, profilesSettingsOpen: false, orderSettings: false, glassSettings: false } }));
+    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+  }
+
+  function submitCustomerForm(draft: CustomerDraft) {
+    if (!customerForm) return;
+    if (customerForm.mode === "new") {
+      const created: Customer = { id: uuid(), name: draft.name, phone: draft.phone.trim() || undefined, email: draft.email.trim() || undefined, notes: draft.notes.trim() || undefined, createdAt: Date.now() };
+      setState((s) => ({ ...s, customers: [...s.customers, created], ui: { ...s.ui, tab: "customer", customerId: created.id } }));
+      showToast(`הלקוח "${created.name}" נוסף`, "success");
+    } else {
+      const id = customerForm.id;
+      setState((s) => {
+        const before = s.customers.find((c) => c.id === id);
+        if (!before) return s;
+        const after: Customer = { ...before, name: draft.name, phone: draft.phone.trim() || undefined, email: draft.email.trim() || undefined, notes: draft.notes.trim() || undefined };
+        // The open document finds its customer by name: keep it pointing at the same customer.
+        const openIsTheirs = s.current.quoteId ? s.quotes.find((q) => q.id === s.current.quoteId)?.customerId === id : s.current.customerName.trim() === before.name;
+        return {
+          ...s,
+          customers: s.customers.map((c) => (c.id === id ? after : c)),
+          current: openIsTheirs ? { ...s.current, customerName: after.name, customerPhone: after.phone ?? "", customerEmail: after.email ?? "", customerNotes: after.notes ?? "" } : s.current,
+        };
+      });
+      showToast("פרטי הלקוח עודכנו", "success");
+    }
+    setCustomerForm(null);
+  }
+
+  /** New empty quotation already addressed to this customer. */
+  function newQuoteForCustomer(customerId: string) {
+    const c = state.customers.find((x) => x.id === customerId);
+    if (!c) return;
+    setState((s) => {
+      const { nextState } = saveQuoteToState(s);
+      return {
+        ...nextState,
+        ui: { ...nextState.ui, tab: "quote", customerId },
+        current: { ...emptyCurrentState(), customerName: c.name, customerPhone: c.phone ?? "", customerEmail: c.email ?? "", customerNotes: c.notes ?? "" },
+      };
+    });
+    clearCurrentForm();
+    setActiveProfileId(undefined);
+    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+  }
+
+  /** "Back" from a job page: to the customer's card when the job is theirs, otherwise to the page's own list. */
+  function backFromJob(quoteId: string | undefined, fallback: () => void) {
+    const owner = state.quotes.find((q) => q.id === quoteId)?.customerId;
+    if (owner && owner === state.ui.customerId && state.customers.some((c) => c.id === owner)) openCustomer(owner);
+    else fallback();
   }
   function openProfilesSettings() {
     navigateTo("catalog");
@@ -1840,30 +1863,55 @@ export default function App() {
     showToast("תיקיית שמירה אופסה - יישמר בשולחן העבודה", "info");
   }
 
+  /** The customer being worked on: the one whose card is open, or the owner of the open document / job. */
+  const activeCustomer = (() => {
+    const c = state.customers.find((x) => x.id === state.ui.customerId);
+    if (!c) return undefined;
+    if (state.ui.tab === "quote") {
+      const owner = state.current.quoteId ? state.quotes.find((q) => q.id === state.current.quoteId)?.customerId : undefined;
+      if (owner ? owner !== c.id : state.current.customerName.trim() !== c.name) return undefined;
+    }
+    return c;
+  })();
+  /** Page name for the breadcrumb on the customer's pages; null = no breadcrumb (lists, tools, the card itself). */
+  const contextPage: string | null = (() => {
+    const t = state.ui.tab;
+    if (t === "quote") return documentTypeLabel(state.current.documentType);
+    if (t === "production" && state.ui.productionQuoteId) return "ייצור ועלויות";
+    if (t === "glassOrders" && state.ui.glassOrderId && !state.ui.glassSettings) return "הזמנת זכוכית";
+    if (t in JOB_PAGE_KIND && state.ui.orderQuoteId && !state.ui.orderSettings) return tabLabel(t);
+    return null;
+  })();
+
   /** ======= UI ========= */
   return (
     <div className="app-shell">
       <AppSidebar
         tab={state.ui.tab}
         onNavigate={navigateTo}
-        onNewQuote={() => startNewEmptyQuote()}
+        onNewQuote={() => (activeCustomer ? newQuoteForCustomer(activeCustomer.id) : startNewEmptyQuote())}
+        onNewCustomer={() => setCustomerForm({ mode: "new" })}
+        customer={activeCustomer ? { id: activeCustomer.id, name: activeCustomer.name } : undefined}
+        onOpenCustomer={openCustomer}
         customerCount={state.customers.length}
         quoteCount={state.quotes.length}
-        onOpenSettings={openOrderSettings}
       />
       <main className="app-main">
-        {/* Pages */}
-        {state.ui.tab === "dashboard" ? (
-          <DashboardPage
-            quotes={state.quotes}
-            customers={state.customers}
-            supplierRequests={state.supplierRequests}
-            onOpenQuote={openQuote}
-            onSetStatus={setQuoteStatus}
-            onNewQuote={() => startNewEmptyQuote()}
-            onGoTo={navigateTo}
+        {activeCustomer && contextPage !== null && (
+          <CustomerContextBar customerName={activeCustomer.name} page={contextPage} onCustomers={() => navigateTo("customers")} onCustomer={() => openCustomer(activeCustomer.id)} />
+        )}
+        {customerForm && (
+          <CustomerFormDialog
+            title={customerForm.mode === "new" ? "לקוח חדש" : "עריכת פרטי לקוח"}
+            submitLabel={customerForm.mode === "new" ? "הוספה ופתיחת כרטיס" : "שמירה"}
+            initial={customerForm.mode === "edit" ? state.customers.find((c) => c.id === customerForm.id) : undefined}
+            existingNames={state.customers.filter((c) => customerForm.mode === "new" || c.id !== customerForm.id).map((c) => c.name)}
+            onSubmit={submitCustomerForm}
+            onClose={() => setCustomerForm(null)}
           />
-        ) : state.ui.tab === "quotes" ? (
+        )}
+        {/* Pages */}
+        {state.ui.tab === "quotes" || state.ui.tab === "dashboard" ? (
           <QuotesPage
             quotes={state.quotes}
             customers={state.customers}
@@ -1914,8 +1962,6 @@ export default function App() {
             onAddConfiguredLines={addConfiguredLines}
             onDuplicateItem={duplicateItem}
             onRemapQuoteProfiles={remapQuoteProfiles}
-            onMarketUpdates={applyMarketUpdates}
-            onMarketInputs={updateLineMarketInputs}
             savedQuote={state.quotes.find((q) => q.id === state.current.quoteId)}
             onSetQuoteStatus={setQuoteStatus}
             onOpenProduction={() => openProduction()}
@@ -1935,25 +1981,45 @@ export default function App() {
           <CustomersPage
             customers={state.customers}
             quotes={state.quotes}
-            profiles={state.profiles}
-            manufacturers={state.manufacturers}
-            openQuoteId={state.current.quoteId}
-            onOpenLast={openLastQuoteForCustomer}
-            onOpenQuote={openQuote}
-            onDeleteQuote={deleteQuote}
-            onDuplicateQuote={duplicateQuote}
+            onOpenCustomer={openCustomer}
+            onNewCustomer={() => setCustomerForm({ mode: "new" })}
             onOpenPdfFolder={isTauri() ? handleOpenPdfFolder : undefined}
             onDeleteCustomer={deleteCustomer}
             onDuplicateCustomer={duplicateCustomer}
             onImportCustomers={importCustomers}
           />
+        ) : state.ui.tab === "customer" && state.ui.customerId ? (
+          <React.Suspense fallback={<div className="card p-6 text-center text-slate-500">…</div>}>
+            <CustomerHubPage
+              state={state}
+              customerId={state.ui.customerId}
+              onBack={() => navigateTo("customers")}
+              onEdit={() => setCustomerForm({ mode: "edit", id: state.ui.customerId! })}
+              onNewQuote={() => newQuoteForCustomer(state.ui.customerId!)}
+              onOpenQuote={openQuote}
+              onDuplicateQuote={duplicateQuote}
+              onDeleteQuote={deleteQuote}
+              onSetStatus={setQuoteStatus}
+              onOpenProduction={openProduction}
+              onOpenOrders={openOrders}
+              onDuplicateCustomer={() => duplicateCustomer(state.ui.customerId!)}
+              onDeleteCustomer={async () => {
+                const id = state.ui.customerId!;
+                if (await deleteCustomer(id)) navigateTo("customers");
+              }}
+              onOpenPdfFolder={isTauri() ? handleOpenPdfFolder : undefined}
+            />
+          </React.Suspense>
         ) : state.ui.tab === "production" ? (
           <React.Suspense fallback={<div className="card p-6 text-center text-slate-500">…</div>}>
             <ProductionPage
               state={state}
               quoteId={state.ui.productionQuoteId}
+              initialCustomerId={state.ui.customerId}
               unsavedForQuote={state.current.quoteId === state.ui.productionQuoteId && hasUnsavedChanges}
-              onSelectQuote={(id) => setState((s) => ({ ...s, ui: { ...s.ui, productionQuoteId: id } }))}
+              onSelectQuote={(id) =>
+                id ? setState((s) => ({ ...s, ui: { ...s.ui, productionQuoteId: id } })) : backFromJob(state.ui.productionQuoteId, () => setState((s) => ({ ...s, ui: { ...s.ui, productionQuoteId: id } })))
+              }
               onUpdateProduction={updateProduction}
               onOpenQuote={openQuote}
               onSetStatus={setQuoteStatus}
@@ -1967,7 +2033,12 @@ export default function App() {
             <GlassOrdersPage
               state={state}
               orderId={state.ui.glassOrderId}
-              onSelectOrder={(id) => setState((s) => ({ ...s, ui: { ...s.ui, glassOrderId: id, glassSettings: false } }))}
+              initialCustomerId={state.ui.customerId}
+              onSelectOrder={(id) => {
+                const select = () => setState((s) => ({ ...s, ui: { ...s.ui, glassOrderId: id, glassSettings: false } }));
+                if (id) select();
+                else backFromJob(state.production.glassOrders.find((o) => o.id === state.ui.glassOrderId)?.quoteId, select);
+              }}
               settingsOpen={!!state.ui.glassSettings}
               onSettingsOpen={(open) => {
                 setState((s) => ({ ...s, ui: { ...s.ui, glassSettings: open } }));
@@ -1986,7 +2057,12 @@ export default function App() {
               kind={JOB_PAGE_KIND[state.ui.tab as keyof typeof JOB_PAGE_KIND]}
               state={state}
               quoteId={state.ui.orderQuoteId}
-              onSelectQuote={(id) => setState((s) => ({ ...s, ui: { ...s.ui, orderQuoteId: id, orderSettings: false } }))}
+              onSelectQuote={(id) => {
+                const select = () => setState((s) => ({ ...s, ui: { ...s.ui, orderQuoteId: id, orderSettings: false } }));
+                if (id) select();
+                else backFromJob(state.ui.orderQuoteId, select);
+              }}
+              initialCustomerId={state.ui.customerId}
               settingsOpen={!!state.ui.orderSettings}
               onSettingsOpen={(open) => {
                 setState((s) => ({ ...s, ui: { ...s.ui, orderSettings: open } }));

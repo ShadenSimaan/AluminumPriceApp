@@ -38,6 +38,8 @@ import { Collapsible, NumberField, Section, TextField, VerifyBadge } from "./ui"
 export type GlassOrdersPageProps = {
   state: AppState;
   orderId?: string;
+  /** Customer chosen on their card: their orders are listed first. */
+  initialCustomerId?: string;
   onSelectOrder: (id: string | undefined) => void;
   onUpdateProduction: (fn: (p: ProductionState) => ProductionState) => void;
   onOpenProduction: (quoteId: string) => void;
@@ -58,7 +60,7 @@ export default function GlassOrdersPage(props: GlassOrdersPageProps) {
   const prod = state.production;
   const order = prod.glassOrders.find((o) => o.id === orderId);
   // Kept here so the chosen customer stays chosen after opening one of their orders and coming back.
-  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [customerId, setCustomerId] = useState<string | null>(props.initialCustomerId ?? null);
 
   const create = (quoteId?: string) => {
     const id = newId();
@@ -412,21 +414,21 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onOpenProductio
         <button type="button" className="btn btn-ghost px-2" onClick={onBack} aria-label="חזרה לרשימת ההזמנות">
           <ArrowRight className="w-4 h-4" />
         </button>
-        <div className="min-w-[12rem] flex-1 basis-[16rem]">
+        <div className="min-w-0 flex-1 basis-[12rem]">
           <div className="text-xs text-slate-500">הזמנת זכוכית למפעל</div>
           <div className="text-lg font-semibold leading-snug break-words">
             {quote ? `${quoteDisplayNumber(quote)} · ${customerName(state.customers, quote.customerId) || order.customerName}` : orderJobLabel(order, state.quotes)}
           </div>
         </div>
         {quote && onOpenOrders && (
-          <nav className="flex rounded-lg border border-slate-200 overflow-hidden text-sm" aria-label="הזמנות לעבודה זו">
+          <nav className="order-last basis-full min-w-0 max-w-full xl:order-none xl:basis-auto flex rounded-lg border border-slate-200 overflow-x-auto no-scrollbar text-sm" aria-label="הזמנות לעבודה זו">
             {JOB_SWITCHES.map(({ key, label, icon: Icon }) => (
               <button
                 key={key}
                 type="button"
                 aria-current={key === "glass" ? "page" : undefined}
                 onClick={() => key !== "glass" && onOpenOrders(key, quote.id)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 ${key === "glass" ? "bg-sky-600 text-white" : "bg-white hover:bg-sky-50 text-slate-700"}`}
+                className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 ${key === "glass" ? "bg-sky-600 text-white" : "bg-white hover:bg-sky-50 text-slate-700"}`}
               >
                 <Icon className="w-4 h-4" aria-hidden />
                 {label}

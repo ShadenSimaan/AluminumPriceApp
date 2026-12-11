@@ -203,12 +203,13 @@ export function normalizeState(obj: unknown): AppState {
   };
   const uiRaw: any = o.ui ?? {};
   // Legacy "supplier_import" tab is gone — quotation prices are imported on בקשה לספק.
-  const tab: AppState["ui"]["tab"] = ["dashboard", "quotes", "catalog", "settings", "production", "costCatalog", "glassOrders", "profileOrders", "hardwareOrders", "motorOrders", "cuttingJobs"].includes(uiRaw.tab) ? uiRaw.tab :
+  const tab: AppState["ui"]["tab"] = ["dashboard", "customer", "quotes", "catalog", "settings", "production", "costCatalog", "glassOrders", "profileOrders", "hardwareOrders", "motorOrders", "preframeOrders", "cuttingJobs"].includes(uiRaw.tab) ? uiRaw.tab :
     uiRaw.tab === "customers" ? "customers" : uiRaw.tab === "rfq" || uiRaw.tab === "supplier_import" ? "rfq" : "quote";
   const ui = {
     tab,
     settingsOpen: Boolean(uiRaw.settingsOpen ?? false),
     profilesSettingsOpen: Boolean(uiRaw.profilesSettingsOpen ?? false),
+    customerId: typeof uiRaw.customerId === "string" && customers.some((c) => c.id === uiRaw.customerId) ? uiRaw.customerId : undefined,
     productionQuoteId:
       typeof uiRaw.productionQuoteId === "string" && quotes.some((q) => q.id === uiRaw.productionQuoteId) ? uiRaw.productionQuoteId : undefined,
     glassOrderId:

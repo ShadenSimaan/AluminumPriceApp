@@ -308,3 +308,70 @@ h3 { font-size: 1.1rem; font-weight: 700; }
   font-size: 0.875rem;
 }
 .spec-input:disabled { background: rgb(241 245 249); color: rgb(148 163 184); }
+
+/* ===== Phones and tablets (below lg): bottom tab bar, roomier touch targets ===== */
+:root { --tabbar-h: 0px; }
+@media (max-width: 1023.98px) {
+  :root { --tabbar-h: calc(60px + env(safe-area-inset-bottom)); }
+  html { font-size: 1rem; }                      /* 16px: more fits on a phone, still readable */
+  .app-main {
+    padding: 12px 10px calc(var(--tabbar-h) + 20px);
+    gap: 12px;
+  }
+  /* Inputs at 16px so iOS does not zoom in when a field is focused. */
+  #root input:not([type="checkbox"]):not([type="radio"]),
+  #root select,
+  #root textarea { font-size: 16px; }
+  .btn { padding: 9px 14px; min-height: 40px; }
+  .card { border-radius: 0.9rem; }
+  /* Dialogs become full-height sheets */
+  .modal-overlay { padding: 0; place-items: end center; }
+  .modal-panel {
+    width: 100%;
+    max-height: calc(100dvh - env(safe-area-inset-top) - 8px);
+    border-radius: 1.25rem 1.25rem 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .mobile-sheet-nav .nav-item { padding: 11px 10px; font-size: 1rem; }
+}
+.mobile-tabbar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 45;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  height: var(--tabbar-h);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid rgb(226 232 240);
+  box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
+}
+.mobile-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 0.7rem;
+  color: rgb(100 116 139);
+}
+#root .mobile-tab { font-weight: 600; }
+.mobile-tab-active { color: rgb(3 105 161); }
+.mobile-tab-active svg { stroke-width: 2.5; }
+
+/* Totals bar of the open document: above the phone tab bar */
+.quote-totals-bar { bottom: var(--tabbar-h); }
+@media (min-width: 1024px) { .quote-totals-bar { bottom: 0; } }
+
+/* Print / PDF previews never show the navigation */
+@media print { .mobile-tabbar, .app-sidebar { display: none !important; } }
+
+/* Horizontal chip / tab rows: swipe without a visible scrollbar */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* A grid without explicit columns is one column that may shrink, so a wide table scrolls inside its card
+   instead of widening the whole page (phones). Unlayered, so it applies under Tailwind's grid utilities. */
+.grid:not([class*="grid-cols-"]) { grid-template-columns: minmax(0, 1fr); }

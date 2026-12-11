@@ -34,7 +34,7 @@ export default function QuoteProductList({
 }) {
   const d = dict("he");
   if (!items.length) {
-    return <div className="text-sm text-slate-500 py-6 text-center">אין עדיין פריטים. ב"הוסף פריט" בחר/י סוג חלון או דלת כדי שהפריט יופיע כאן עם השרטוט.</div>;
+    return <div className="text-sm text-slate-500 py-6 text-center">אין עדיין פריטים. ב"הוסף פריט" בוחרים פרופיל — החלון משורטט אוטומטית ויופיע כאן.</div>;
   }
   return (
     <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">

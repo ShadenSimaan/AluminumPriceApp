@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- saved settings from older versions are untyped */
+import { emptyPreframeOrder, normalizePreframeOrder } from "./preframeOrder";
 import seed from "./data/klilCatalog.json";
 import type {
   AccessoryDef,
@@ -459,6 +460,7 @@ function normalizeProject(quoteId: string, raw: any): ProjectRecord {
     profileEdits: rec(r.profileEdits) as ProjectRecord["profileEdits"],
     motorEdits: rec(r.motorEdits) as ProjectRecord["motorEdits"],
     motorNotes: str(r.motorNotes),
+    preframes: normalizePreframeOrder(r.preframes),
     extraProfiles: arr(r.extraProfiles, (x) =>
       x && str(x.id)
         ? { id: str(x.id), makat: str(x.makat), name: str(x.name), series: str(x.series), supplier: str(x.supplier, "קליל"), bars: num(x.bars, 1), stockMm: num(x.stockMm, 6000), weightGm: num(x.weightGm), ...(str(x.profileId) ? { profileId: str(x.profileId) } : {}), ...(str(x.note) ? { note: str(x.note) } : {}) }
@@ -550,6 +552,7 @@ export function newProject(quoteId: string, settings: CostingSettings): ProjectR
     extraProfiles: [],
     motorEdits: {},
     motorNotes: "",
+    preframes: emptyPreframeOrder(),
   };
 }
 

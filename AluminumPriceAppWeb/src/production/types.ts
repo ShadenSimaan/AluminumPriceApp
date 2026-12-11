@@ -6,6 +6,7 @@
 //  2. The user's editable layer (prices, glass types, custom/edited templates, hardware rules) stored in
 //     AppState.production.settings. Per-quotation choices live in AppState.production.projects[quoteId].
 
+import type { PreframeOrder } from "./preframeOrder";
 import type { MotorEdit } from "./motorOrder";
 
 /** One aluminium profile (מק״ט). Weight is grams per metre, as printed in the Kalil catalogs. */
@@ -301,6 +302,8 @@ export type ProjectRecord = {
   /** Motor order: cable side, control, capacity / quantity corrections by row key (line id | add-on id), notes. */
   motorEdits: Record<string, MotorEdit>;
   motorNotes: string;
+  /** הזמנת פריקסטים: sizes typed by the user (or copied from the items), supplier, material and price per metre. */
+  preframes: PreframeOrder;
 };
 
 /** A bar added by hand to the profile order (spare, a profile not in the templates). */

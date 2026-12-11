@@ -1,7 +1,7 @@
 // FILE: src/QuotePage.tsx
 import React, { useMemo } from "react";
 import { normalizeWhatsappPhone } from "./share/whatsapp";
-import { Calculator, FileDown, FolderOpen, Pencil, Printer, Save, Search, Settings, Trash2 } from "lucide-react";
+import { Calculator, FileDown, FolderOpen, Pencil, Plus, Printer, Save, Settings, SlidersHorizontal, Trash2, X } from "lucide-react";
 import {
   AppState,
   LineItem,
@@ -20,13 +20,15 @@ import {
   withSubtotal,
   withSyncedConfiguration,
 } from "./quote/windowLine";
-import WindowTypeSelector, { nextWindowReference } from "./quote/WindowTypeSelector";
+import { nextWindowReference } from "./quote/WindowTypeSelector";
+import ProfilePicker from "./quote/ProfilePicker";
+import ItemShapePicker from "./quote/ItemShapePicker";
+import { applySuggestionToConfig, preferredType, profileWindowSuggestion, shapeInfo, type WindowSuggestion } from "./quote/profileWindow";
 import QuoteStatusSelect from "./pages/QuoteStatusSelect";
 import type { QuoteStatus } from "./quote/status";
 import type { Quote } from "./types";
 import { buildDiagram } from "./rfq/diagram";
 import { DiagramSvg } from "./rfq/RfqDiagram";
-import { dict as rfqDict } from "./rfq/i18n";
 import { createRfqItem } from "./rfq/presets";
 import type { RfqOpeningType } from "./rfq/types";
 import QuoteProductList from "./quote/QuoteProductList";
@@ -45,13 +47,6 @@ import { importWindowsFromFile, quoteLineFromWindow } from "./quote/windowImport
 import RfqItemEditor from "./rfq/RfqItemEditor";
 import { sizedMotor, withAutoMotor } from "./quote/shutterMotors";
 import RfqImportDialog from "./rfq/RfqImportDialog";
-import MarketLinePanel from "./market/MarketLinePanel";
-import MarketSummaryCard from "./market/MarketSummaryCard";
-import { buildAll, quoteContext, type MarketUpdate } from "./market/runner";
-import { compareLine, summarizeQuote } from "./market/compute";
-import { specKey } from "./market/spec";
-import { useMarketRunner } from "./market/useMarketRunner";
-import type { MarketCacheEntry, MarketLineInputs } from "./market/types";
 import {
   Select,
   SelectContent,
@@ -164,9 +159,6 @@ type QuotePageProps = {
   onDuplicateItem?: (id: string) => void;
   /** Map source profile keys → target catalog profile ids for the whole quotation. */
   onRemapQuoteProfiles?: (mapping: Record<string, string>, opts?: { asCopy?: boolean }) => void;
-  /** Internal market comparison: merge results into the lines (never changes prices). */
-  onMarketUpdates?: (updates: MarketUpdate[], cache?: MarketCacheEntry) => void;
-  onMarketInputs?: (lineId: string, inputs: MarketLineInputs) => void;
   /** Saved copy of the open document (for its status). */
   savedQuote?: Quote;
   onSetQuoteStatus?: (quoteId: string, status: QuoteStatus) => void;
@@ -176,7 +168,6 @@ type QuotePageProps = {
   onEklienDefaults?: (d: EklienDefaults) => void;
 };
 
-const noMarketUpdates = () => {};
 
 /** Convert stored cm to display value (cm or mm) */
 function cmToDisplay(cm: number, unit: "cm" | "mm"): number {
@@ -432,8 +423,6 @@ const QuotePage: React.FC<QuotePageProps> = ({
   onAddConfiguredLines,
   onDuplicateItem,
   onRemapQuoteProfiles,
-  onMarketUpdates,
-  onMarketInputs,
   savedQuote,
   onSetQuoteStatus,
   onOpenProduction,
@@ -458,7 +447,6 @@ const QuotePage: React.FC<QuotePageProps> = ({
   const [showAddItemModal, setShowAddItemModal] = React.useState(false);
   /** When set, the add-item calculator modal is editing this existing line instead of adding a new one. */
   const [addItemModalEditingId, setAddItemModalEditingId] = React.useState<string | null>(null);
-  const [addItemModalContentEl, setAddItemModalContentEl] = React.useState<HTMLDivElement | null>(null);
   const [editItemModalContentEl, setEditItemModalContentEl] = React.useState<HTMLDivElement | null>(null);
   const [customAddonDraft, setCustomAddonDraft] = React.useState<{ name: string; price: string }>({ name: "", price: "" });
   const [showFreeFormInput, setShowFreeFormInput] = React.useState(false);
@@ -483,7 +471,10 @@ const QuotePage: React.FC<QuotePageProps> = ({
   const [calcDrawingOpen, setCalcDrawingOpen] = React.useState(false);
   const [itemsView, setItemsView] = React.useState<"table" | "cards">(() => {
     try {
-      return localStorage.getItem("aluprice:itemsView") === "cards" ? "cards" : "table";
+      const saved = localStorage.getItem("aluprice:itemsView");
+      if (saved === "cards" || saved === "table") return saved;
+      // Phones: one card per item reads better than a wide table.
+      return typeof window !== "undefined" && window.innerWidth < 640 ? "cards" : "table";
     } catch {
       return "table";
     }
@@ -654,32 +645,93 @@ const QuotePage: React.FC<QuotePageProps> = ({
   }
 
   /** Pick the window / door type in the calculator: the line gets a drawing like the ones in "מוצרים בהצעה". */
-  function chooseEditorOpeningType(type: RfqOpeningType | null) {
-    if (!type) {
-      setItemEditor({ ...itemEditor, configuration: undefined, configurationNeedsReview: undefined });
-      return;
-    }
-    const prev = itemEditor.configuration;
-    if (prev?.openingType === type) return;
+  /** The shape on this line was set from the profile; choosing a shape by hand or in the detailed editor clears it. */
+  const [shapeAuto, setShapeAuto] = React.useState(true);
+  React.useEffect(() => {
+    if (showAddItemModal) setShapeAuto(!addItemModalEditingId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset once per opening of the calculator
+  }, [showAddItemModal, addItemModalEditingId]);
+  const activeProfile = state.profiles.find((p) => p.id === activeProfileId);
+  const shapeSuggestion = React.useMemo(() => profileWindowSuggestion(activeProfile), [activeProfile]);
+  const quoteProfileIds = React.useMemo(() => {
+    const count = new Map<string, number>();
+    for (const it of state.current.items) if (it.profileId) count.set(it.profileId, (count.get(it.profileId) ?? 0) + 1);
+    return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  }, [state.current.items]);
+
+  /** The editor with a fresh drawing of `type` (keeps the line's size, reference and quantity). */
+  function editorWithShape(editor: LineItem, type: RfqOpeningType | null, suggestion?: WindowSuggestion): LineItem {
+    if (!type) return { ...editor, configuration: undefined, configurationNeedsReview: undefined };
+    const prev = editor.configuration;
     const prevRef = prev?.reference?.trim() ?? "";
     const sameKind = prevRef !== "" && prevRef.startsWith(type.includes("door") ? "D" : "W");
-    const cfg = createRfqItem({
-      id: uuid(),
+    const hasWidth = parseLooseNumber(editor.widthCm) > 0;
+    const hasHeight = parseLooseNumber(editor.heightCm) > 0;
+    let cfg = createRfqItem({
+      id: prev?.id ?? uuid(),
       openingType: type,
       unit: dimensionUnit,
       reference: sameKind ? prevRef : nextWindowReference(type, otherWindowReferences()),
       withDefaultSize: true,
     });
-    const hasWidth = parseLooseNumber(itemEditor.widthCm) > 0;
-    const hasHeight = parseLooseNumber(itemEditor.heightCm) > 0;
+    if (hasWidth) cfg = { ...cfg, widthCm: parseLooseNumber(editor.widthCm) };
+    if (hasHeight) cfg = { ...cfg, heightCm: parseLooseNumber(editor.heightCm) };
+    cfg = applySuggestionToConfig(cfg, suggestion);
     const next: LineItem = {
-      ...itemEditor,
-      widthCm: hasWidth ? itemEditor.widthCm : cfg.widthCm != null ? String(cfg.widthCm) : "",
-      heightCm: hasHeight ? itemEditor.heightCm : cfg.heightCm != null ? String(cfg.heightCm) : "",
+      ...editor,
+      widthCm: hasWidth ? editor.widthCm : cfg.widthCm != null ? String(cfg.widthCm) : "",
+      heightCm: hasHeight ? editor.heightCm : cfg.heightCm != null ? String(cfg.heightCm) : "",
       configuration: cfg,
       configurationNeedsReview: false,
     };
-    setItemEditor(withSyncedConfiguration(next));
+    return withSyncedConfiguration(next);
+  }
+
+  /** Shape chosen by hand. */
+  function chooseEditorOpeningType(type: RfqOpeningType | null) {
+    setShapeAuto(false);
+    if (type && itemEditor.configuration?.openingType === type) return;
+    setItemEditor(editorWithShape(itemEditor, type, shapeSuggestion));
+  }
+
+  /**
+   * A profile was chosen: draw the window its series makes. A shape set from the previous profile is replaced; a shape
+   * chosen by hand stays when the new profile makes it too, and a compound window drawn by hand is never thrown away.
+   */
+  function pickProfile(id: string | undefined) {
+    const profile = state.profiles.find((p) => p.id === id);
+    let editor = itemEditor;
+    if (editor.eklien && id) editor = { ...editor, eklien: undefined, manualUnitPrice: "", priceBasis: "per_m2" };
+    const sug = profileWindowSuggestion(profile);
+    const cur = editor.configuration;
+    if (sug) {
+      const want = preferredType(sug, parseLooseNumber(editor.heightCm));
+      const handDrawn = Boolean(cur && !shapeAuto);
+      const compound = Boolean(cur && cur.openingType !== "custom" && shapeInfo(cur).structure === "custom");
+      if (!cur) {
+        if (want) {
+          editor = editorWithShape(editor, want, sug);
+          setShapeAuto(true);
+        }
+      } else if (!handDrawn) {
+        editor = want ? editorWithShape(editor, want, sug) : editorWithShape(editor, null);
+        setShapeAuto(true);
+      } else if (!compound && cur.openingType !== "custom" && !sug.types.includes(cur.openingType) && want) {
+        editor = editorWithShape(editor, want, sug);
+        setShapeAuto(true);
+      }
+    }
+    if (editor !== itemEditor) setItemEditor(editor);
+    setActiveProfileId(id);
+  }
+
+  /** Height typed: a profile-drawn window turns into the door of the same system at 2 m and back. */
+  function editorAfterHeight(editor: LineItem): LineItem {
+    if (!shapeAuto || !shapeSuggestion || !editor.configuration) return editor;
+    const want = preferredType(shapeSuggestion, parseLooseNumber(editor.heightCm));
+    if (!want || want === editor.configuration.openingType) return editor;
+    if (shapeInfo(editor.configuration).structure === "custom") return editor;
+    return editorWithShape(editor, want, shapeSuggestion);
   }
 
   React.useEffect(() => {
@@ -838,38 +890,16 @@ const QuotePage: React.FC<QuotePageProps> = ({
   );
   const totalSubTotal = priced.sub;
 
-  // ---- בדיקת מחירי שוק (internal decision support; reads the quotation, never writes prices) ----
-  const market = useMarketRunner(state, onMarketUpdates ?? noMarketUpdates);
-  const [marketVisible, setMarketVisible] = React.useState(() => state.current.items.some((it) => it.marketCheck));
-  React.useEffect(() => {
-    // Reopening a quotation that was compared shows its saved comparison.
-    if (state.current.items.some((it) => it.marketCheck)) setMarketVisible(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.current.quoteId]);
-  const marketBuilds = useMemo(
-    () => buildAll(state.current.items, quoteContext({ profiles: state.profiles, manufacturers: state.manufacturers, current: state.current })),
-    [state.current, state.profiles, state.manufacturers]
-  );
-  const marketComparisons = useMemo(
-    () =>
-      state.current.items.map((it) => {
-        const b = marketBuilds.get(it.id)!;
-        return compareLine({
-          line: it,
-          snapshot: it.marketCheck,
-          currentSpecKey: specKey(b.spec),
-          currentUnit: b.spec.unit,
-          comparable: b.comparable,
-          notComparableReason: b.notComparableReason,
-          discountRate: priced.discountRate,
-        });
-      }),
-    [state.current.items, marketBuilds, priced.discountRate]
-  );
-  const marketSummary = useMemo(
-    () => summarizeQuote({ items: state.current.items, comparisons: marketComparisons, freeFormAdditions: state.current.freeFormAdditions, money: priced }),
-    [state.current.items, marketComparisons, state.current.freeFormAdditions, priced]
-  );
+  /** The discount / VAT side panel — hidden by default so the document gets the full width; remembered between visits. */
+  const [summaryPanelOpen, setSummaryPanelOpen] = React.useState(() => {
+    try { return localStorage.getItem("quote.summaryPanelOpen") === "1"; } catch { return false; }
+  });
+  const toggleSummaryPanel = React.useCallback(() => {
+    setSummaryPanelOpen((open) => {
+      try { localStorage.setItem("quote.summaryPanelOpen", open ? "0" : "1"); } catch { /* ignore */ }
+      return !open;
+    });
+  }, []);
 
   const taxDecimal = useMemo(() => {
     const raw = state.current.taxPercentText ?? "18";
@@ -1028,7 +1058,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
       )}
       {/* Workspace header — the document, its customer and the main actions stay on screen */}
       <div className="quote-toolbar lg:sticky lg:top-0 z-30 px-3 sm:px-4 py-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-sm flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-full sm:basis-0">
           <div className="text-xs text-slate-500">
             {DOCUMENT_TYPE_LABELS[state.current.documentType ?? "quote"]}
             {state.current.documentType !== "payment_request" && state.current.quoteNumber
@@ -1101,7 +1131,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
       </div>
 
       {/* Sections of the document */}
-      <nav className="flex gap-1 border-b border-slate-200 overflow-x-auto" aria-label="חלקי המסמך">
+      <nav className="flex gap-1 border-b border-slate-200 overflow-x-auto overflow-y-hidden no-scrollbar" aria-label="חלקי המסמך">
         {QUOTE_SECTIONS.map((entry) => {
           const active = section === entry.key;
           const count = entry.key === "items" ? state.current.items.length + (state.current.freeFormAdditions?.length ?? 0) : 0;
@@ -1123,7 +1153,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
         })}
       </nav>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px] items-start">
+      <div className={`grid gap-4 items-start ${summaryPanelOpen ? "lg:grid-cols-[minmax(0,1fr)_300px]" : ""}`}>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 min-w-0">
           {section === "customer" && (
             <>
@@ -1335,21 +1365,6 @@ const QuotePage: React.FC<QuotePageProps> = ({
                       החלף פרופיל בהצעה
                     </button>
                   )}
-                  {state.current.items.length > 0 && (
-                    <button
-                      type="button"
-                      className="px-4 py-2 rounded-lg bg-white border border-slate-400 text-slate-800 text-sm hover:bg-slate-50 inline-flex items-center gap-1.5"
-                      onClick={() => {
-                        setMarketVisible(true);
-                        void market.runAll();
-                      }}
-                      title="השוואת מחירי המכירה שלנו למחירי שוק עדכניים בישראל — פנימי, לא משנה את ההצעה"
-                    >
-                      <Search className="w-4 h-4" aria-hidden />
-                      בדיקת מחירי שוק
-                      {market.running.size > 0 && <span className="text-xs text-slate-500">({market.running.size} בבדיקה…)</span>}
-                    </button>
-                  )}
                 </div>
               </div>
               <WindowImportNote
@@ -1374,16 +1389,6 @@ const QuotePage: React.FC<QuotePageProps> = ({
                 >
                   {windowImportNote.text}
                 </p>
-              )}
-              {marketVisible && state.current.items.length > 0 && (
-                <MarketSummaryCard
-                  summary={marketSummary}
-                  banner={market.banner}
-                  runningCount={market.running.size}
-                  hasFixture={state.current.items.some((it) => it.marketCheck?.source === "fixture")}
-                  hasCache={state.current.items.some((it) => it.marketCheck?.source === "cache")}
-                  onHide={() => setMarketVisible(false)}
-                />
               )}
               {itemsView === "cards" ? (
                 <QuoteProductList
@@ -1760,22 +1765,6 @@ const QuotePage: React.FC<QuotePageProps> = ({
                               </tr>
                             );
                           })}
-                          {marketVisible && (
-                            <tr data-drag-row="item" data-item-id={it.id} className="border-b">
-                              <td colSpan={itemsColumns.visibleCols.length} className="px-1 pt-0 pb-2">
-                                <MarketLinePanel
-                                  line={it}
-                                  index={idx}
-                                  comparison={marketComparisons[idx]}
-                                  build={marketBuilds.get(it.id)!}
-                                  running={market.running.has(it.id)}
-                                  discountPercent={priced.discountRate * 100}
-                                  onRefresh={() => void market.refreshLine(it.id)}
-                                  onInputs={(inputs) => onMarketInputs?.(it.id, inputs)}
-                                />
-                              </td>
-                            </tr>
-                          )}
                           </React.Fragment>
                         );
                       })
@@ -1958,10 +1947,22 @@ const QuotePage: React.FC<QuotePageProps> = ({
           )}
         </div>
 
-        {/* Totals panel — stays beside the document while editing */}
+        {/* Discount / VAT panel — opens beside the document on demand; the totals live in the bottom bar */}
+        {summaryPanelOpen && (
         <aside className="grid gap-3 lg:sticky lg:top-20 min-w-0">
           <section className="card p-4 w-full">
-            <h2 className="text-lg font-semibold mb-3">סיכום</h2>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h2 className="text-lg font-semibold">הנחה ומע״מ</h2>
+              <button
+                type="button"
+                className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                onClick={toggleSummaryPanel}
+                title="הסתר את הלוח"
+                aria-label="הסתר את לוח ההנחה והמע״מ"
+              >
+                <X className="w-4 h-4" aria-hidden />
+              </button>
+            </div>
             {/* Totals row + toggle — compact layout; money stays LTR so ₪ fits inside each card */}
             <div className="flex flex-col gap-3">
               <div className="flex flex-col gap-3">
@@ -2040,20 +2041,63 @@ const QuotePage: React.FC<QuotePageProps> = ({
                     <span>חשב והצג סיכום כללי (מחיר, מע״מ, סה״כ)</span>
                   </label>
                 </div>
-                {state.current.showTotals && (
-                  <div
-                    className="grid gap-1.5 text-sm"
-                  >
-                    <Stat row label="מחיר" amount={totalSubTotal} />
-                    {priced.discount > 0 && <Stat row label="הנחה" amount={priced.discount} />}
-                    <Stat row label="מע״מ" amount={taxValue} />
-                    <Stat row label="סה״כ לתשלום" amount={grandTotal} highlight />
-                  </div>
-                )}
               </div>
             </div>
           </section>
         </aside>
+        )}
+      </div>
+
+      {/* Totals bar — always visible at the bottom of the window */}
+      <div className="quote-totals-bar sticky z-20 -mx-1 px-3 sm:px-4 py-2 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-[0_-2px_10px_rgba(15,23,42,0.08)] flex flex-wrap sm:flex-wrap items-center gap-x-3 sm:gap-x-5 gap-y-2 text-sm">
+        <div className="flex items-center gap-2" role="group" aria-label="הוספה להצעה">
+          <button
+            type="button"
+            className="btn bg-sky-500 border-sky-500 text-white hover:bg-sky-600"
+            onClick={() => {
+              setAddItemModalEditingId(null);
+              setShowAddItemModal(true);
+            }}
+            title="הוספת חלון / דלת / פריט להצעה"
+          >
+            <Plus className="w-4 h-4 shrink-0" aria-hidden />
+            פריט
+          </button>
+          <button
+            type="button"
+            className="btn bg-amber-500 border-amber-500 text-white hover:bg-amber-600"
+            onClick={() => setShowFreeFormInput(true)}
+            title="הוספת תוספת חופשית (שורה עם מחיר וכמות)"
+          >
+            <Plus className="w-4 h-4 shrink-0" aria-hidden />
+            תוספת
+          </button>
+        </div>
+        <span className="hidden sm:block w-px self-stretch bg-slate-200" aria-hidden />
+        <button
+          type="button"
+          className={`btn ${summaryPanelOpen ? "btn-primary" : "btn-secondary"}`}
+          onClick={toggleSummaryPanel}
+          aria-expanded={summaryPanelOpen}
+          title={summaryPanelOpen ? "הסתר את לוח ההנחה והמע״מ" : "הצג את לוח ההנחה והמע״מ"}
+        >
+          <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden />
+          <span className="hidden xl:inline">הנחה ומע״מ</span>
+          <span className="xl:hidden">הנחה</span>
+        </button>
+        {state.current.showTotals ? (
+          <>
+            <BarAmount label="מחיר" amount={totalSubTotal} className="hidden xl:flex" />
+            {priced.discount > 0 && <BarAmount label="הנחה" amount={priced.discount} />}
+            <BarAmount label="מע״מ" amount={taxValue} className="hidden xl:flex" />
+            <div className="ms-auto flex items-center gap-3 rounded-lg px-3 py-1.5 bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold text-base">
+              <span>סה״כ לתשלום</span>
+              <span className="tabular-nums whitespace-nowrap" dir="ltr">{formatMoneyDisplay(grandTotal)}</span>
+            </div>
+          </>
+        ) : (
+          <span className="text-slate-500">הסיכום הכללי כבוי — אפשר להפעיל אותו בלוח ״הנחה ומע״מ״</span>
+        )}
       </div>
 
       {/* Remap profiles for the whole quotation */}
@@ -2286,7 +2330,6 @@ const QuotePage: React.FC<QuotePageProps> = ({
           onClick={closeAddItemModal}
         >
           <div
-            ref={(el) => el && setAddItemModalContentEl(el)}
             className="side-panel bg-white shadow-2xl w-full max-w-2xl h-full overflow-y-auto overflow-x-hidden"
             onClick={(e) => e.stopPropagation()}
           >
@@ -2374,140 +2417,109 @@ const QuotePage: React.FC<QuotePageProps> = ({
                 </>
               ) : (
                 <>
-              <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 space-y-3">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="text-sm font-medium text-slate-800">סוג הפריט</div>
-                  <span className="text-xs text-slate-500">פריט עם שרטוט יופיע גם ב&quot;מוצרים בהצעה&quot; וב-PDF</span>
-                </div>
-                <WindowTypeSelector
-                  value={itemEditor.configuration?.openingType ?? null}
-                  onChange={chooseEditorOpeningType}
-                />
-                {itemEditor.configuration && (() => {
-                  const cfg = withSyncedConfiguration(itemEditor).configuration!;
-                  const spec = buildDiagram(cfg, { width: 260, height: 190, customPlaceholder: "שרטוט מצורף", showDivisionDims: cfg.openingType !== "custom" });
-                  return (
-                    <div className="grid sm:grid-cols-[240px_1fr] gap-3 items-start">
-                      <div className="rounded border border-slate-200 bg-white">
-                        <DiagramSvg spec={spec} className="w-full h-auto" title={cfg.reference || "שרטוט"} />
-                        <p className="text-center text-[11px] text-slate-500 pb-1">מבט חזית מחוץ למבנה</p>
-                      </div>
-                      <div className="grid gap-2 text-sm">
-                        <div>
-                          <bdi className="font-semibold">{cfg.reference}</bdi> · {rfqDict("he").openingType[cfg.openingType]}
-                        </div>
-                        <p className="text-xs text-slate-600">
-                          הרוחב, הגובה, הכמות והמיקום שמוזנים למטה מתעדכנים בשרטוט. לכנפיים, כיווני פתיחה, זכוכית ותריס — עריכת שרטוט מפורט.
-                        </p>
-                        <div>
-                          <button
-                            type="button"
-                            className="px-3 py-1.5 rounded-lg bg-sky-600 text-white text-sm hover:opacity-95"
-                            onClick={() => setCalcDrawingOpen(true)}
-                          >
-                            עריכת שרטוט מפורט
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <LabeledInput
-                  label={dimensionUnit === "mm" ? "רוחב (מ״מ)" : "רוחב (ס״מ)"}
-                  value={
-                    dimensionUnit === "mm"
-                      ? String(Math.round(cmToDisplay(parseLooseNumber(itemEditor.widthCm), "mm")))
-                      : itemEditor.widthCm
+              <ItemStep n={1} title="פרופיל">
+                <ProfilePicker
+                  profiles={state.profiles}
+                  manufacturers={state.manufacturers}
+                  value={activeProfileId}
+                  recentIds={quoteProfileIds}
+                  onChange={pickProfile}
+                  onAdd={
+                    onAddProfileQuick
+                      ? () => {
+                          setShowAddProfileModal(true);
+                          setProfileModalEditId(null);
+                          setAddProfileDraft({ name: "", unitPrice: "" });
+                        }
+                      : undefined
                   }
-                  onChange={(v) =>
-                    setItemEditor({
-                      ...itemEditor,
-                      widthCm: String(displayToCm(parseLooseNumber(v), dimensionUnit)),
-                    })
+                  onEdit={
+                    onUpdateProfileQuick
+                      ? (pid) => {
+                          const p = state.profiles.find((x) => x.id === pid);
+                          if (!p) return;
+                          setProfileModalEditId(pid);
+                          setAddProfileDraft({ name: p.name, unitPrice: String(p.unitPrice), manufacturerId: p.manufacturerId });
+                          setShowAddProfileModal(true);
+                        }
+                      : undefined
                   }
-                  inputMode="numeric"
                 />
-                <LabeledInput
-                  label={dimensionUnit === "mm" ? "גובה (מ״מ)" : "גובה (ס״מ)"}
-                  value={
-                    dimensionUnit === "mm"
-                      ? String(Math.round(cmToDisplay(parseLooseNumber(itemEditor.heightCm), "mm")))
-                      : itemEditor.heightCm
-                  }
-                  onChange={(v) =>
-                    setItemEditor({
-                      ...itemEditor,
-                      heightCm: String(displayToCm(parseLooseNumber(v), dimensionUnit)),
-                    })
-                  }
-                  inputMode="numeric"
-                />
-                <LabeledQuantityInput
-                  label="כמות"
-                  value={itemEditor.qty}
-                  onChange={(v) => setItemEditor({ ...itemEditor, qty: v })}
-                />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <label className="grid gap-1.5 w-full">
-                  <span className="text-sm text-slate-700">פרופיל</span>
-                  <Select
+              </ItemStep>
+              <ItemStep n={2} title="מידות">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <LabeledInput
+                    label={dimensionUnit === "mm" ? "רוחב (מ״מ)" : "רוחב (ס״מ)"}
                     value={
-                      showAddProfileModal && profileModalEditId
-                        ? "__edit_profile__"
-                        : showAddProfileModal
-                        ? "__add_profile__"
-                        : (activeProfileId ?? "__empty__")
+                      dimensionUnit === "mm"
+                        ? String(Math.round(cmToDisplay(parseLooseNumber(itemEditor.widthCm), "mm")))
+                        : itemEditor.widthCm
                     }
-                    onValueChange={(id) => {
-                      if (id === "__add_profile__") {
-                        setShowAddProfileModal(true);
-                        setProfileModalEditId(null);
-                        setAddProfileDraft({ name: "", unitPrice: "" });
-                      } else if (id === "__edit_profile__") {
-                        const pid = activeProfileId;
-                        if (!pid || !onUpdateProfileQuick) return;
-                        const p = state.profiles.find((x) => x.id === pid);
-                        if (!p) return;
-                        setProfileModalEditId(pid);
-                        setAddProfileDraft({ name: p.name, unitPrice: String(p.unitPrice), manufacturerId: p.manufacturerId });
-                        setShowAddProfileModal(true);
-                      } else if (id === "__empty__") {
-                        setActiveProfileId(undefined);
-                      } else {
-                        if (itemEditor.eklien) setItemEditor({ ...itemEditor, eklien: undefined, manualUnitPrice: "", priceBasis: "per_m2" });
-                        setActiveProfileId(id);
-                      }
-                    }}
-                  >
-                    <SelectTrigger className="w-full rounded-md bg-white border border-slate-300 px-3 py-2 text-sm">
-                      <SelectValue placeholder="— בחר/י —" />
-                    </SelectTrigger>
-                    <SelectContent portalContainer={addItemModalContentEl}>
-                      <SelectItem value="__empty__">— בחר/י —</SelectItem>
-                      <ProfileOptions profiles={state.profiles} manufacturers={state.manufacturers} />
-                      {activeProfileId && onUpdateProfileQuick && (
-                        <SelectItem value="__edit_profile__">✏️ ערוך פרופיל...</SelectItem>
-                      )}
-                      {onAddProfileQuick && (
-                        <SelectItem value="__add_profile__">➕ הוסף פרופיל...</SelectItem>
-                      )}
-                    </SelectContent>
-                  </Select>
-                </label>
+                    onChange={(v) =>
+                      setItemEditor(withSyncedConfiguration({
+                        ...itemEditor,
+                        widthCm: String(displayToCm(parseLooseNumber(v), dimensionUnit)),
+                      }))
+                    }
+                    inputMode="numeric"
+                  />
+                  <LabeledInput
+                    label={dimensionUnit === "mm" ? "גובה (מ״מ)" : "גובה (ס״מ)"}
+                    value={
+                      dimensionUnit === "mm"
+                        ? String(Math.round(cmToDisplay(parseLooseNumber(itemEditor.heightCm), "mm")))
+                        : itemEditor.heightCm
+                    }
+                    onChange={(v) =>
+                      setItemEditor(editorAfterHeight(withSyncedConfiguration({
+                        ...itemEditor,
+                        heightCm: String(displayToCm(parseLooseNumber(v), dimensionUnit)),
+                      })))
+                    }
+                    inputMode="numeric"
+                  />
+                  <LabeledQuantityInput
+                    label="כמות"
+                    value={itemEditor.qty}
+                    onChange={(v) => setItemEditor({ ...itemEditor, qty: v })}
+                  />
+                  <LabeledInput
+                    label="מיקום"
+                    placeholder="סלון, חדר שינה…"
+                    value={itemEditor.location || ""}
+                    onChange={(v) => setItemEditor({ ...itemEditor, location: v })}
+                  />
+                </div>
+              </ItemStep>
+              <ItemStep n={3} title="צורת החלון" aside={<span className="hidden sm:inline">מופיע ב״מוצרים בהצעה״ וב-PDF</span>}>
+                <ItemShapePicker
+                  configuration={itemEditor.configuration ? withSyncedConfiguration(itemEditor).configuration : undefined}
+                  suggestion={shapeSuggestion}
+                  auto={shapeAuto}
+                  hasProfile={Boolean(activeProfile)}
+                  onChooseType={chooseEditorOpeningType}
+                  onChange={(cfg) => {
+                    setShapeAuto(false);
+                    setItemEditor({ ...itemEditor, configuration: cfg });
+                  }}
+                  onOpenDetailed={() => setCalcDrawingOpen(true)}
+                />
+              </ItemStep>
+              <ItemStep n={4} title="מחיר ותוספות">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <LabeledInput
                   label="מחיר למ״ר"
                   value={itemEditor.unitPrice}
                   onChange={(v) => setItemEditor({ ...itemEditor, unitPrice: v })}
                   inputMode="numeric"
                 />
-                <LabeledInput
-                  label="מיקום"
-                  value={itemEditor.location || ""}
-                  onChange={(v) => setItemEditor({ ...itemEditor, location: v })}
-                />
+              <LabeledInput
+                label="מחיר ליח׳ ידני (אופציונלי)"
+                placeholder="השאר ריק לחישוב מנוסחה"
+                value={itemEditor.manualUnitPrice ?? ""}
+                onChange={(v) => setItemEditor({ ...itemEditor, manualUnitPrice: v })}
+                inputMode="numeric"
+              />
               </div>
               <EklienPricingPanel
                 line={itemEditor}
@@ -2517,13 +2529,6 @@ const QuotePage: React.FC<QuotePageProps> = ({
                 }}
                 defaults={state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS}
                 onDefaultsChange={onEklienDefaults}
-              />
-              <LabeledInput
-                label="מחיר ליח׳ ידני (אופציונלי)"
-                placeholder="השאר ריק לחישוב מנוסחה"
-                value={itemEditor.manualUnitPrice ?? ""}
-                onChange={(v) => setItemEditor({ ...itemEditor, manualUnitPrice: v })}
-                inputMode="numeric"
               />
               <LabeledInput
                 label="פרטים"
@@ -2678,16 +2683,35 @@ const QuotePage: React.FC<QuotePageProps> = ({
                   </div>
                 </div>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 text-sm">
-                <Stat label="שטח (מ״ר)" value={fmtNumber.format(liveArea)} />
-                <Stat label="תוס׳ ליח׳" amount={liveAddonsSumPerItem} />
-                <Stat label="מחיר ליח׳" amount={livePerItemPrice} />
-                <Stat label="כמות" value={fmtNumber.format(liveQty)} />
-                <Stat label="סה״כ לפריט" amount={liveLineSubtotal} highlight />
-              </div>
-              <div className="flex flex-wrap gap-2 pt-2 border-t">
+              </ItemStep>
+              <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-2 border-t border-slate-200 bg-white/95 backdrop-blur px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-wrap items-center gap-x-4 gap-y-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-sm text-slate-500">סה״כ לפריט</span>
+                    <span className="text-xl font-bold text-emerald-700 tabular-nums whitespace-nowrap" dir="ltr">{formatMoneyDisplay(liveLineSubtotal)}</span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 flex flex-wrap gap-x-3">
+                    <span>{fmtNumber.format(liveArea)} מ״ר</span>
+                    <span>
+                      <span dir="ltr">{formatMoneyDisplay(livePerItemPrice)}</span> ליח׳ × {fmtNumber.format(liveQty)}
+                    </span>
+                    {liveAddonsSumPerItem > 0 && (
+                      <span>
+                        כולל תוספות <span dir="ltr">{formatMoneyDisplay(liveAddonsSumPerItem)}</span> ליח׳
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex gap-2 w-full sm:w-auto">
                 <button
-                  className="px-4 py-2 rounded-lg bg-sky-500 text-white hover:opacity-95"
+                  type="button"
+                  className="px-4 py-2.5 rounded-lg bg-white border hover:bg-slate-50"
+                  onClick={closeAddItemModal}
+                >
+                  ביטול
+                </button>
+                <button
+                  className="flex-1 sm:flex-none px-5 py-2.5 rounded-lg bg-sky-600 text-white font-medium hover:opacity-95"
                   onClick={() => {
                     const pendingName = customAddonDraft.name.trim();
                     const draft: LineItem = pendingName
@@ -2709,13 +2733,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                 >
                   {addItemModalEditingId ? "שמור שינויים" : "הוסף להצעה"}
                 </button>
-                <button
-                  type="button"
-                  className="px-4 py-2 rounded-lg bg-white border hover:bg-slate-50"
-                  onClick={closeAddItemModal}
-                >
-                  ביטול
-                </button>
+                </div>
               </div>
                 </>
               )}
@@ -3369,43 +3387,26 @@ function formatMoneyDisplay(amount: number): string {
   return `${fmtNumber.format(amount)}\u00A0₪`;
 }
 
-function Stat({
-  label,
-  value,
-  amount,
-  highlight,
-  row,
-}: {
-  label: string;
-  value?: string;
-  amount?: number;
-  highlight?: boolean;
-  /** Label and amount on one line (totals panel). */
-  row?: boolean;
-}) {
-  const display = amount != null ? formatMoneyDisplay(amount) : value ?? "";
-  if (row) {
-    return (
-      <div
-        className={`flex items-center justify-between gap-2 rounded-lg px-3 ${
-          highlight ? "py-2.5 bg-emerald-50 border border-emerald-200 text-base font-bold text-emerald-900" : "py-1.5"
-        }`}
-      >
-        <span className={highlight ? "" : "text-slate-600"}>{label}</span>
-        <span className="tabular-nums whitespace-nowrap" dir="ltr">{display}</span>
-      </div>
-    );
-  }
+/** One amount in the bottom totals bar. */
+/** A numbered step of the item calculator. */
+function ItemStep({ n, title, aside, children }: { n: number; title: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div
-      className={`rounded-lg border px-3 py-2 min-w-[8.5rem] ${
-        highlight ? "bg-emerald-50 border-emerald-200" : "bg-white border-slate-200"
-      }`}
-    >
-      <div className="text-xs text-slate-500">{label}</div>
-      <div className="text-sm font-medium tabular-nums whitespace-nowrap" dir="ltr">
-        {display}
+    <section className="rounded-xl border border-slate-200 bg-slate-50/50 p-3 grid gap-3" aria-label={title}>
+      <div className="flex items-center gap-2">
+        <span className="w-6 h-6 rounded-full bg-sky-600 text-white text-xs font-bold grid place-items-center shrink-0" aria-hidden>{n}</span>
+        <h3 className="font-semibold text-slate-800 flex-1 min-w-0">{title}</h3>
+        {aside && <span className="text-[11px] text-slate-500">{aside}</span>}
       </div>
+      {children}
+    </section>
+  );
+}
+
+function BarAmount({ label, amount, className = "" }: { label: string; amount: number; className?: string }) {
+  return (
+    <div className={`flex items-baseline gap-2 ${className}`}>
+      <span className="text-slate-500">{label}</span>
+      <span className="font-semibold tabular-nums whitespace-nowrap" dir="ltr">{formatMoneyDisplay(amount)}</span>
     </div>
   );
 }

@@ -19,6 +19,8 @@ import {
   Users,
   Settings2,
   Trash2,
+  SquareDashed,
+  ReceiptText,
 } from "lucide-react";
 import type { AppState, Quote } from "../types";
 import { customerName, quoteDisplayNumber, quoteStatus, statusLabel, STATUS_STYLES, type QuoteStatus } from "../quote/status";
@@ -47,7 +49,7 @@ const TABS: { key: Tab; label: string; icon: typeof Calculator }[] = [
 ];
 
 /** Pages that open a job: the supplier orders and the cutting list. */
-export type OrderKind = "glass" | "profiles" | "hardware" | "motors" | "cutting";
+export type OrderKind = "glass" | "profiles" | "hardware" | "motors" | "preframes" | "cutting";
 
 
 export type ProductionPageProps = {
@@ -63,6 +65,8 @@ export type ProductionPageProps = {
   /** Opens the job on one of the order pages (glass, profiles, hardware). */
   onOpenOrders?: (kind: OrderKind, quoteId: string) => void;
   showToast: (message: string, variant?: "success" | "error" | "info") => void;
+  /** Customer chosen on their card: their quotations are listed. */
+  initialCustomerId?: string;
 };
 
 export default function ProductionPage(props: ProductionPageProps) {
@@ -81,7 +85,7 @@ export default function ProductionPage(props: ProductionPageProps) {
   );
   const customers = useCustomerJobs(state);
   // The customer whose quotations are listed; kept when a job is opened so "back" returns to their list.
-  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [customerId, setCustomerId] = useState<string | null>(props.initialCustomerId ?? null);
   const selected = customers.find((c) => c.id === customerId);
 
   if (quote)
@@ -99,9 +103,20 @@ export default function ProductionPage(props: ProductionPageProps) {
   if (selected) return <CustomerQuotes customer={selected} onBack={() => setCustomerId(null)} onSelectQuote={onSelectQuote} />;
   return (
     <section className="card p-4 sm:p-5 grid gap-4 min-w-0">
-      <div>
-        <h2 className="text-xl font-semibold">ייצור ועלויות</h2>
-        <p className="text-sm text-slate-500">בוחרים לקוח מהרשימה, ואז את ההצעה שלו — ונפתח הייצור והעלויות שלה: פריטים ותבניות, עלויות ורווחיות, וקישורים להזמנות ולחיתוך.</p>
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="min-w-0 flex-1 basis-[16rem]">
+          <h2 className="text-xl font-semibold">ייצור ועלויות</h2>
+          <p className="text-sm text-slate-500">בוחרים לקוח מהרשימה, ואז את ההצעה שלו — ונפתח הייצור והעלויות שלה: פריטים ותבניות, עלויות ורווחיות, וקישורים להזמנות ולחיתוך.</p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={props.onGoToCatalog}
+          title="עלויות עבודה, תריסים ורשתות, תבניות ייצור ובדיקת התאמה — ומשם גם מחירוני הזמנות"
+        >
+          <ReceiptText className="w-4 h-4" aria-hidden />
+          מחירון ייצור
+        </button>
       </div>
       {customers.length === 0 ? (
         <div className="text-slate-500 text-sm py-6 text-center">אין לקוחות. שמרו הצעה (עם שם לקוח) ואז חזרו לכאן.</div>
@@ -229,7 +244,7 @@ function ProjectView({
         <button type="button" className="btn btn-ghost px-2" onClick={onBack} aria-label="חזרה להצעות הלקוח" title="חזרה להצעות הלקוח">
           <ArrowRight className="w-4 h-4" />
         </button>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-[calc(100%-3rem)] sm:basis-0">
           <div className="text-xs text-slate-500">פרויקט · ייצור ועלויות (פנימי)</div>
           <div className="flex items-center gap-2 min-w-0">
             <select
@@ -842,6 +857,7 @@ function OrdersStrip({
     { kind: "profiles", label: "הזמנת פרופילים", icon: Package, detail: `${profiles.length} מק״טים · ${bars} מוטות` },
     { kind: "hardware", label: "הזמנת פרזול ואביזרים", icon: Hammer, detail: `${costing.hardware.length} פריטים` },
     { kind: "motors", label: "הזמנת מנועים", icon: Zap, detail: `${motors} מנועים` },
+    { kind: "preframes", label: "הזמנת פריקסטים", icon: SquareDashed, detail: `${project.preframes.rows.reduce((s, r) => s + r.qty, 0)} פריקסטים` },
     { kind: "cutting", label: "חיתוך פרופילים", icon: Scissors, detail: `${costing.groups.reduce((s, g) => s + g.plan.bars.length, 0)} מוטות לחיתוך` },
   ];
   return (
@@ -851,7 +867,7 @@ function OrdersStrip({
         <span className="font-semibold">הזמנות וחיתוך לעבודה זו</span>
         <span className="text-xs text-slate-500">— מכינים ושולחים בדפי ההזמנות</span>
       </div>
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
         {cards.map(({ kind, label, icon: Icon, detail, extra }) => (
           <button key={kind} type="button" onClick={() => onOpen(kind)} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white hover:border-sky-300 hover:bg-sky-50/50 px-3 py-2 text-start">
             <span className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-sky-50 text-sky-700 shrink-0">
