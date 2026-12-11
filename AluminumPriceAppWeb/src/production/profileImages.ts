@@ -1,7 +1,8 @@
-// Drawings of every makat (profile cross-sections and Kalil accessories), exported from the Alumin-Packer
-// database (Makat.Image / Extra.Image) by scripts/alumin-packer/export-images.ps1 into public/profiles.
-// Photos the user uploads for a profile (הגדרות פרופילים) take precedence over the bundled drawing.
+// Pictures of every makat. In order: a photo the user uploaded for the profile (הגדרות פרופילים), the official Klil
+// picture (system.klil.co.il, bundled in public/klil by scripts/klil-system), then the Alumin-Packer drawing
+// (Makat.Image / Extra.Image, exported by scripts/alumin-packer/export-images.ps1 into public/profiles).
 import index from "./data/profileImages.json";
+import { klilProfileImageUrl } from "./klilSystem";
 
 const files = index as Record<string, string>;
 let uploaded = new Map<string, string>();
@@ -11,12 +12,17 @@ export function setUploadedMakatImages(entries: [string, string][]) {
   uploaded = new Map(entries.map(([m, src]) => [m.trim(), src]));
 }
 
-/** The bundled drawing of the makat, ignoring uploaded photos. */
-export function bundledMakatImageUrl(makat: string | undefined | null): string | undefined {
+/** The Alumin-Packer drawing of the makat. */
+export function alumiPackerImageUrl(makat: string | undefined | null): string | undefined {
   const key = makat?.trim();
   if (!key) return undefined;
   const file = files[key];
   return file ? `/profiles/${file}` : undefined;
+}
+
+/** The bundled picture of the makat (Klil's, else Alumin-Packer's), ignoring uploaded photos. */
+export function bundledMakatImageUrl(makat: string | undefined | null): string | undefined {
+  return klilProfileImageUrl(makat) ?? alumiPackerImageUrl(makat);
 }
 
 /** URL of the makat's photo or drawing, if there is one. */

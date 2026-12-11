@@ -6,6 +6,7 @@ import { SERIES_INFO, isWindowProduct, seriesInfo } from "../quote/profileSpec";
 import { findManufacturer } from "../quote/manufacturers";
 import type { EffectiveCatalog } from "./catalog";
 import { PROFILE_CORRECTIONS } from "./catalog";
+import { KLIL_SYSTEM } from "./klilSystem";
 import { computeFormula } from "./formula";
 import { templateKind } from "./matching";
 import type { CostingSettings, OpeningKind, ProfileDef } from "./types";
@@ -43,6 +44,17 @@ export function scanCatalog(settings: CostingSettings, catalog: EffectiveCatalog
   for (const [id, c] of Object.entries(PROFILE_CORRECTIONS)) {
     const p = catalog.profiles.get(id);
     if (p && settings.profileOverrides[id]?.weightGm == null) out.push({ level: "fixed", area: "data", text: `${p.makat} (${p.series}) — ${c.reason}` });
+  }
+
+  // 1b. Makats whose Alumin-Packer description is a different item on the Klil website.
+  for (const m of KLIL_SYSTEM.mismatches) {
+    const p = catalog.profiles.get(m.id);
+    if (!p || settings.profileOverrides[m.id]) continue;
+    out.push({
+      level: "warn",
+      area: "data",
+      text: `${m.makat} (${m.series}) "${m.appName}" — באתר קליל המק״ט הזה הוא "${m.klilName}"${m.klilWeight ? ` (${m.klilWeight} גרם/מ׳)` : ""}. כנראה מק״ט שגוי; הנתונים והשרטוט נשארו כמו שהיו`,
+    });
   }
 
   // 2. Same makat with different weights in different series.

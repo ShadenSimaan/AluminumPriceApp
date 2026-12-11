@@ -8,6 +8,7 @@ import { effectiveCatalog } from "./catalog";
 import { OPENING_KIND_LABELS } from "./compute";
 import { templateKind } from "./matching";
 import { bundledMakatImageUrl } from "./profileImages";
+import { klilInfo } from "./klilSystem";
 import {
   OTHER_CATEGORY,
   PROFILE_CATEGORIES,
@@ -550,6 +551,70 @@ function ProfileTable({
   );
 }
 
+// ---------------------------------------------------------------- Klil data
+
+const fmtNum = new Intl.NumberFormat("he-IL", { maximumFractionDigits: 2 });
+
+/** Official data of the makat from the Klil professional centre, with a button to take its weight / bar length. */
+function KlilPanel({ makat, weightGm, stockLengthMm, onApply }: { makat: string; weightGm: number; stockLengthMm?: number; onApply: (p: Partial<ProfileDef>) => void }) {
+  const k = klilInfo(makat);
+  if (!k) return null;
+  const bar = k.barLengthM ? Math.round(k.barLengthM * 1000) : undefined;
+  const differs = (k.weightGm && k.weightGm !== weightGm) || (bar && bar !== stockLengthMm);
+  const rows: [string, string | undefined][] = [
+    ["משקל", k.weightGm ? `${fmtNum.format(k.weightGm)} גרם/מ׳` : undefined],
+    ["אורך מוט", k.barLengthM ? `${fmtNum.format(k.barLengthM)} מ׳` : undefined],
+    ["שטח חתך", k.areaMm2 ? `${fmtNum.format(k.areaMm2)} ממ״ר` : undefined],
+    ["היקף", k.perimeterMm ? `${fmtNum.format(k.perimeterMm)} מ״מ` : undefined],
+    ["מומנט אינרציה X / Y", k.ixCm4 != null ? `${fmtNum.format(k.ixCm4)} / ${fmtNum.format(k.iyCm4 ?? 0)} ס״מ⁴` : undefined],
+    ["מומנט התנגדות X / Y", k.wxCm3 != null ? `${fmtNum.format(k.wxCm3)} / ${fmtNum.format(k.wyCm3 ?? 0)} ס״מ³` : undefined],
+  ];
+  return (
+    <div className="rounded-md border border-sky-100 bg-sky-50/60 px-3 py-2 text-sm grid gap-1.5">
+      <div className="flex items-baseline gap-2 flex-wrap">
+        <span className="font-semibold">נתוני קליל</span>
+        <span className="text-slate-700">{k.name}</span>
+        <bdi dir="ltr" className="text-xs text-slate-500 tabular-nums">
+          {k.makat}
+        </bdi>
+        {k.catalogOnly && <span className="text-xs text-slate-500">(מקטלוג הסדרה)</span>}
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-0.5 text-xs">
+        {rows
+          .filter(([, v]) => v)
+          .map(([label, v]) => (
+            <div key={label}>
+              <span className="text-slate-500">{label}: </span>
+              <span className="tabular-nums">{v}</span>
+            </div>
+          ))}
+      </div>
+      {k.compatible?.length ? <div className="text-xs text-slate-600">תואם לסדרות: {k.compatible.join(" · ")}</div> : null}
+      <div className="flex flex-wrap items-center gap-3 text-xs">
+        {k.pdf && (
+          <a href={k.pdf} target="_blank" rel="noreferrer" className="text-sky-700 underline">
+            שרטוט PDF
+          </a>
+        )}
+        {k.dwg && (
+          <a href={k.dwg} target="_blank" rel="noreferrer" className="text-sky-700 underline">
+            קובץ DWG
+          </a>
+        )}
+        {differs ? (
+          <button
+            type="button"
+            className="btn btn-ghost px-2 py-0.5 text-xs ms-auto"
+            onClick={() => onApply({ ...(k.weightGm ? { weightGm: k.weightGm } : {}), ...(bar ? { stockLengthMm: bar } : {}) })}
+          >
+            עדכון משקל ואורך מוט לפי קליל
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- Editor
 
 function ProfileEditor({
@@ -733,6 +798,7 @@ function ProfileEditor({
             <textarea value={d.notes ?? ""} onChange={(e) => patch({ notes: e.target.value })} rows={2} placeholder="למשל: גוון, ספק חלופי, תאימות לסדרה אחרת" className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm" />
           </Field>
           {otherSeries.length > 0 && <div className="text-xs text-slate-500">המק״ט קיים גם בסדרות: {[...new Set(otherSeries)].join(", ")}</div>}
+          {d.supplier === "קליל" && <KlilPanel makat={d.makat} weightGm={d.weightGm} stockLengthMm={d.stockLengthMm} onApply={patch} />}
           {errors.length > 0 && (makat || !editing.isNew) && <div className="text-sm text-rose-700">{errors.join(" · ")}</div>}
 
           {/* Where it is used */}

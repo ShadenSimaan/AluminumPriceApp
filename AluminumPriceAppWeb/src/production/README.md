@@ -165,6 +165,28 @@ opening system, glass / screen / shutter / box, glazing, configuration extras, a
   item number, kerf, green reusable / orange waste offcut, used/offcut/waste per bar), a tick list of lengths, then the
   item key and the pieces of each item.
 
+## Klil professional centre (klilSystem.ts, scripts/klil-system) — Dec 2026
+
+Data of system.klil.co.il (public endpoints, no login needed) layered over the Alumin-Packer catalog, under the
+user's own edits:
+- `crawl.py <dir>` reads every series of the profile and accessory catalogs (makat, name, weight, picture, PDF/DWG)
+  and each profile's detail popup (bar length, section area, inertia, compatible series).
+- `build.mjs <dir>` writes `data/klilSystem.json`: official data per makat, Klil weights that differ (only when the
+  weight agrees with the section area, ≈ 2.7 g/m per mm²), bar lengths, profiles of Klil window/door series the
+  app lacked (2600, 1600, 7800, 5800, BASIC, SKY, ZeroLine, Belgi Plus…) and missing makats of existing series, the
+  2600 accessories, and the 2600 lift-and-slide templates (`templates2600.mjs`, read from the series catalog
+  Files/2600.pdf, chapter ב; reinforced interlock options are in each template's notes).
+- `images.py <dir>` downloads the pictures into `public/klil` (drawings: cropped 800 px grey PNG; photos: JPEG)
+  and writes `data/klilImages.json`. `bundledMakatImageUrl` prefers them over the Alumin-Packer drawing.
+- Makats the site has no picture for: `catalog_pictures.py <dir> <pages> <ocr.json>` cuts the drawing above each
+  makat label out of a series catalog's profile chapter (pages rendered at ~4000 px with the Windows PDF renderer,
+  labels read with the Windows OCR engine, en-US is enough for digits) into `<dir>/catalog`; check its review
+  sheets, then `images.py <dir> --catalog-only` adds them as `public/klil/catalog-<makat>.png`. Done for the 1700
+  catalog (Files/1700_20250304151216901.pdf, pages 75–88) and 4400 (Files/4400.pdf, pages 95–101); the 4500 and
+  9000 catalogs only have small table icons, and Klil publishes no catalog for 7000, 2000 or the monoblocks.
+- A makat whose Alumin-Packer name is another item on the Klil site keeps its own data and drawing; the catalog
+  scan lists it ("באתר קליל המק״ט הזה הוא …"). Klil weights show in the scan as corrections.
+
 ## Templates ↔ catalog scan (catalogScan.ts)
 
 - `PROFILE_CORRECTIONS` fixes data the data itself proves wrong (makat 5922 in 9000 = 209 g/m as in 7600).

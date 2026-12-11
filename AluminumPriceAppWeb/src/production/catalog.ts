@@ -22,17 +22,21 @@ import type {
 import { OPENING_KINDS } from "./types";
 import { templateKind } from "./matching";
 import { setUploadedMakatImages } from "./profileImages";
+import { KLIL_WEIGHT_CORRECTIONS, withKlilSystem } from "./klilSystem";
 import type { LinkCatalog } from "../quote/profileSpec";
 import { GRAZIANI_ACCESSORIES, GRAZIANI_RULES, HARDWARE_RULES_VERSION, LEGACY_RULE_ID } from "./graziani";
 import { BUNDLED_GLASS_CONFIGS, DEFAULT_GLASS_PRICES, GLASS_CONFIGS_VERSION, findGlassConfig, glassConfigCode, normalizeBuild } from "./glassRules";
 
-export const KLIL_CATALOG = seed as KlilCatalog;
+/** Alumin-Packer export with the Klil professional-centre layer (klilSystem.ts). */
+export const KLIL_CATALOG = withKlilSystem(seed as KlilCatalog);
 
 /**
  * Corrections of errors in the Alumin-Packer data, applied under the user's own overrides. Only values the
  * data itself proves wrong are corrected; doubtful values are listed by the consistency scan (catalogScan.ts).
+ * Weights published by Klil (checked against the section area) come first.
  */
 export const PROFILE_CORRECTIONS: Record<string, { set: Partial<ProfileDef>; reason: string }> = {
+  ...KLIL_WEIGHT_CORRECTIONS,
   // Makat 5922 (שתל למזוזה) is one Kalil profile: 209 g/m in series 7600; in 9000 the makat was typed as its weight.
   p626: { set: { weightGm: 209 }, reason: "משקל 5922 גרם/מ׳ הוקלד במקום המשקל — אותו מק״ט בסדרה 7600 שוקל 209 גרם/מ׳" },
 };
