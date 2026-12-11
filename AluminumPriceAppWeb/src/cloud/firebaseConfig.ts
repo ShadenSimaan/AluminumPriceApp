@@ -10,5 +10,12 @@ export type FirebaseWebConfig = {
   appId: string;
 };
 
-/** Null until the project is set up: the app then works on this device only, as before. */
-export const FIREBASE_CONFIG: FirebaseWebConfig | null = null;
+/** Null = no cloud: the app then works on this device only. */
+export const FIREBASE_CONFIG: FirebaseWebConfig | null = {
+  apiKey: "AIzaSyBhcDH2onsMWKRnGC-qFlOrK3s0d3OCIKE",
+  authDomain: "alum-simaan-app.firebaseapp.com",
+  projectId: "alum-simaan-app",
+  storageBucket: "alum-simaan-app.firebasestorage.app",
+  messagingSenderId: "40203982589",
+  appId: "1:40203982589:web:f69d4acd866cc8aad8d094",
+};
