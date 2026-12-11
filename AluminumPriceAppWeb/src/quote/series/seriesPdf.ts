@@ -371,7 +371,7 @@ async function drawCompany(w: PageWriter, doc: PDFDocument, cache: ImageCache, b
     w.y -= h + 8;
   }
 
-  drawSources(w, c.sources, `${c.photoCredit} · מידע נבדק: ${hebrewDate(c.verifiedDate)}`);
+  drawSources(w, c.sources, c.photoCredit);
 }
 
 function hexColor(hex: string | undefined): RGB | undefined {
@@ -519,7 +519,9 @@ async function drawSheet(
     w.y -= 6;
   }
 
-  drawSources(w, record.sources, `מידע נבדק: ${hebrewDate(record.verifiedDate)} · מקור: ${brand.credit}`);
+  // EKLIEN sheets carry no check date (the customer sees the manufacturer and its links only).
+  const checked = record.brand === "eklien" ? "" : `מידע נבדק: ${hebrewDate(record.verifiedDate)} · `;
+  drawSources(w, record.sources, `${checked}מקור: ${brand.credit}`);
 }
 
 function drawSources(w: PageWriter, sources: SourceRef[], footnote: string): void {
@@ -609,7 +611,8 @@ async function drawChart(w: PageWriter, doc: PDFDocument, cache: ImageCache, cha
     }
   }
 
-  drawSources(w, palette.sources, `${palette.credit} · ${PALETTE_DISCLAIMER} · נבדק: ${hebrewDate(palette.verifiedDate)}`);
+  const paletteChecked = chart.brand === "eklien" ? "" : ` · נבדק: ${hebrewDate(palette.verifiedDate)}`;
+  drawSources(w, palette.sources, `${palette.credit} · ${PALETTE_DISCLAIMER}${paletteChecked}`);
   return first;
 }
 

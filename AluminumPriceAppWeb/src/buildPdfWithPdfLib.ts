@@ -20,6 +20,7 @@ import {
 import { drawQuoteProducts } from "./quote/quotePdfProducts";
 import { computeAppendixPlan, hasAppendix } from "./quote/series/appendix";
 import { drawSeriesAppendix } from "./quote/series/seriesPdf";
+import { customerProfileLabel } from "./quote/profileLabel";
 import { imageKind, loadLogoBytes } from "./quote/manufacturers";
 import { drawCompanyLogoHeader, embedCompanyLogo } from "./brand/logoAsset";
 
@@ -591,7 +592,7 @@ export async function buildQuotePdfBytes(payload: PdfQuotePayload): Promise<Uint
     const lineTotal = pricedLineTotal(it) - subSum * qty;
     const unitPriceText = rateOnly ? `${formatNum(perItem)} למ״ר` : formatNum(perItem);
     const totalText = rateOnly ? "—" : `${formatNum(lineTotal)} ₪`;
-    const profileStr = it.profileName || "";
+    const profileStr = customerProfileLabel(it);
     const locationStr = it.location || "";
     const addonLines = (it.addons || [])
       .filter((a) => a.checked && !a.custom)
