@@ -32,6 +32,8 @@ import type { RfqOpeningType } from "./rfq/types";
 import QuoteProductList from "./quote/QuoteProductList";
 import ManufacturerBadge from "./quote/ManufacturerBadge";
 import { CompanySelect, ProfileOptions } from "./quote/ProfileOptions";
+import { EklienPricingPanel } from "./quote/EklienPricingPanel";
+import { DEFAULT_EKLIEN_DEFAULTS, type EklienDefaults } from "./quote/eklienPricing";
 import { lineManufacturer, quoteManufacturers } from "./quote/manufacturers";
 import { SeriesAppendixControls } from "./quote/series/SeriesAppendixControls";
 import { defaultSeriesAppendix, normalizeSeriesAppendix } from "./quote/series/settings";
@@ -170,6 +172,8 @@ type QuotePageProps = {
   onSetQuoteStatus?: (quoteId: string, status: QuoteStatus) => void;
   /** Saves the document and opens internal costing / supplier orders / cutting for it. */
   onOpenProduction?: () => void;
+  /** Saves the EKLIEN calculator's default USD rate and internal markup. */
+  onEklienDefaults?: (d: EklienDefaults) => void;
 };
 
 const noMarketUpdates = () => {};
@@ -424,6 +428,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
   dimensionUnit = "cm",
   onAddProfileQuick,
   onUpdateProfileQuick,
+  onEklienDefaults,
   onAddConfiguredLines,
   onDuplicateItem,
   onRemapQuoteProfiles,
@@ -2472,6 +2477,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                       } else if (id === "__empty__") {
                         setActiveProfileId(undefined);
                       } else {
+                        if (itemEditor.eklien) setItemEditor({ ...itemEditor, eklien: undefined, manualUnitPrice: "", priceBasis: "per_m2" });
                         setActiveProfileId(id);
                       }
                     }}
@@ -2503,6 +2509,15 @@ const QuotePage: React.FC<QuotePageProps> = ({
                   onChange={(v) => setItemEditor({ ...itemEditor, location: v })}
                 />
               </div>
+              <EklienPricingPanel
+                line={itemEditor}
+                onChange={(next) => {
+                  if (next.eklien && activeProfileId) setActiveProfileId(undefined);
+                  setItemEditor(next);
+                }}
+                defaults={state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS}
+                onDefaultsChange={onEklienDefaults}
+              />
               <LabeledInput
                 label="מחיר ליח׳ ידני (אופציונלי)"
                 placeholder="השאר ריק לחישוב מנוסחה"
@@ -3042,6 +3057,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                       } else if (id === "__empty__") {
                         setEditActiveProfileId(undefined);
                       } else {
+                        if (editDraft.eklien) setEditDraft({ ...editDraft, eklien: undefined, manualUnitPrice: "", priceBasis: "per_m2" });
                         setEditActiveProfileId(id);
                       }
                     }}
@@ -3077,6 +3093,15 @@ const QuotePage: React.FC<QuotePageProps> = ({
                   }
                 />
               </div>
+              <EklienPricingPanel
+                line={editDraft}
+                onChange={(next) => {
+                  if (next.eklien && editActiveProfileId) setEditActiveProfileId(undefined);
+                  setEditDraft(next);
+                }}
+                defaults={state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS}
+                onDefaultsChange={onEklienDefaults}
+              />
               <LabeledInput
                 label="מחיר ליח׳ ידני (אופציונלי)"
                 placeholder="השאר ריק לחישוב מנוסחה"

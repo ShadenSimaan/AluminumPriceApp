@@ -1910,6 +1910,7 @@ export default function App() {
             dimensionUnit={state.dimensionUnit ?? "cm"}
             onAddProfileQuick={addProfileQuick}
             onUpdateProfileQuick={updateProfileQuick}
+            onEklienDefaults={(eklienDefaults) => setState((s) => ({ ...s, eklienDefaults }))}
             onAddConfiguredLines={addConfiguredLines}
             onDuplicateItem={duplicateItem}
             onRemapQuoteProfiles={remapQuoteProfiles}

@@ -5,6 +5,7 @@ import type { DiscountMode, PriceBasis } from "./quote/pricing";
 import type { MarketCacheEntry, MarketLineInputs, MarketLineSnapshot, MarketSettings } from "./market/types";
 import type { ProductionState } from "./production/types";
 import type { ProfileSpec } from "./quote/profileSpec";
+import type { EklienDefaults, EklienLineConfig } from "./quote/eklienPricing";
 
 /** Document kind for PDF / saved file identity (priced documents only) */
 export type DocumentType = "quote" | "payment_request";
@@ -157,6 +158,8 @@ export type LineItem = {
   marketCheck?: MarketLineSnapshot;
   /** Estimator inputs used only by the market comparison (screened area, confirmed model). */
   marketInputs?: MarketLineInputs;
+  /** EKLIEN price-list selections, USD rate and internal markup. Never on the customer PDF. */
+  eklien?: EklienLineConfig;
 };
 
 /** Per-quotation choice of supplementary series sheets appended after the quotation. */
@@ -302,4 +305,6 @@ export type AppState = {
   profileLinkVersion?: number;
   /** When the price list was first organized into structured profiles (epoch ms). Unset = not yet. */
   profilesOrganizedAt?: number;
+  /** Default USD rate and internal markup for the EKLIEN price-list calculator. */
+  eklienDefaults?: EklienDefaults;
 };

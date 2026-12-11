@@ -9,6 +9,7 @@ import { defaultSeriesAppendix, normalizeSeriesAppendix } from "./quote/series/s
 import { DEFAULT_MARKET_SETTINGS, type MarketCacheEntry, type MarketLineSnapshot, type MarketSettings } from "./market/types";
 import { defaultProductionState, linkCatalog, normalizeProductionState } from "./production/catalog";
 import { DEFAULT_SHUTTER_MOTORS, normalizeShutterMotors } from "./quote/shutterMotors";
+import { normalizeEklienDefaults } from "./quote/eklienPricing";
 import { PROFILE_LINK_VERSION, organizeProfiles, relinkProfiles } from "./quote/profileSpec";
 
 export function uuid() {
@@ -250,6 +251,7 @@ export function normalizeState(obj: unknown): AppState {
     profileMarket: normalizeProfileMarket((o as any).profileMarket),
     production,
     shutterMotors: normalizeShutterMotors((o as any).shutterMotors),
+    eklienDefaults: normalizeEklienDefaults((o as any).eklienDefaults),
     profileLinkVersion,
     profilesOrganizedAt,
   };
