@@ -42,3 +42,6 @@ android/local.properties
 
 # PDF written by the series-appendix test
 tmp/
+
+# Firebase deploy cache
+.firebase/

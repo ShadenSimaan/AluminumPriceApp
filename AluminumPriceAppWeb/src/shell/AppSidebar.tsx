@@ -24,6 +24,8 @@ import CompanyLogo from "../brand/CompanyLogo";
 import type { AppState } from "../types";
 import { useIsDevBuild } from "./devBuild";
 import { customerInitials } from "../pages/customerUi";
+import { CloudBadge } from "../cloud/CloudDialog";
+import type { CloudSync } from "../cloud/useCloudSync";
 
 export type AppTab = AppState["ui"]["tab"];
 
@@ -96,6 +98,8 @@ export default function AppSidebar({
   onOpenCustomer,
   customerCount,
   quoteCount,
+  cloud,
+  onOpenCloud,
 }: {
   tab: AppTab;
   onNavigate: (tab: AppTab) => void;
@@ -106,7 +110,21 @@ export default function AppSidebar({
   onOpenCustomer: (id: string) => void;
   customerCount: number;
   quoteCount: number;
+  /** Cloud sync state (hidden when the cloud is not set up). */
+  cloud?: CloudSync;
+  onOpenCloud?: () => void;
 }) {
+  const cloudBadge = (compact: boolean) =>
+    cloud && onOpenCloud && cloud.status !== "off" ? (
+      <CloudBadge
+        sync={cloud}
+        compact={compact}
+        onOpen={() => {
+          setSheetOpen(false);
+          onOpenCloud();
+        }}
+      />
+    ) : null;
   const ordersActive = ORDERS_NAV.some((e) => isActive(e, tab));
   const [ordersOpen, setOrdersOpen] = useState(ordersActive);
   useEffect(() => {
@@ -214,7 +232,10 @@ export default function AppSidebar({
         </div>
         {/* The menu scrolls on short windows; the header and הגדרות stay in place. */}
         <nav className="app-sidebar-nav grid content-start gap-1 flex-1 min-h-0 overflow-y-auto overscroll-contain -mx-1 px-1">{navBody}</nav>
-        <div className="shrink-0 pt-2 mt-1 border-t border-slate-200">{item(SETTINGS_NAV)}</div>
+        <div className="shrink-0 pt-2 mt-1 border-t border-slate-200 grid gap-1">
+          {cloudBadge(false)}
+          {item(SETTINGS_NAV)}
+        </div>
       </aside>
 
       {/* Phones and tablets: slim top bar */}
@@ -229,6 +250,7 @@ export default function AppSidebar({
               </button>
             )}
           </div>
+          {cloudBadge(true)}
           <button type="button" className="btn btn-primary px-3" onClick={onNewQuote} aria-label="הצעה חדשה">
             <FilePlus2 className="w-4 h-4" aria-hidden />
             <span className="hidden sm:inline">הצעה חדשה</span>
@@ -285,7 +307,10 @@ export default function AppSidebar({
             </div>
             <nav className="grid gap-1 mobile-sheet-nav">
               {navBody}
-              <div className="pt-2 mt-1 border-t border-slate-200">{item(SETTINGS_NAV)}</div>
+              <div className="pt-2 mt-1 border-t border-slate-200 grid gap-1">
+                {cloudBadge(false)}
+                {item(SETTINGS_NAV)}
+              </div>
             </nav>
           </div>
         </div>

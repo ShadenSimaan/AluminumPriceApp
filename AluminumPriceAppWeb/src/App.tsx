@@ -36,6 +36,8 @@ import { buildCustomerQuoteFromRfq, type ConvertToQuoteOptions } from "./rfq/toC
 import { dict, fmt } from "./rfq/i18n";
 import { ProfileMarketCell, ProfileMarketDetails, ProfileMarketToolbar, useProfileMarket } from "./market/ProfileMarket";
 import { profileMarketStats } from "./market/profileCheck";
+import { useCloudSync } from "./cloud/useCloudSync";
+import CloudDialog from "./cloud/CloudDialog";
 
 /** =========================
  *  Constants & Utilities
@@ -462,6 +464,54 @@ function saveQuoteToState(
   return { nextState, quote, quoteUnchanged };
 }
 
+/** The editing copy of a saved quotation (what "open" loads into the quote page). */
+function currentFromQuote(base: AppCurrentState, q: Quote, customer: Customer): AppCurrentState {
+  return {
+        ...base,
+        quoteId: q.id,
+        customerName: customer.name,
+        customerPhone: q.customerPhone ?? customer.phone ?? "",
+        customerEmail: q.customerEmail ?? customer.email ?? "",
+        customerNotes: customer.notes ?? "",
+        // Line ids stay stable so production choices (template, glass, cutting) keep pointing at their lines.
+        items: q.items.map((it) => ({ ...it, id: it.id || uuid() })),
+        title: q.title || documentTypeLabel(q.documentType),
+        documentType: normalizeDocumentType(q.documentType),
+        documentNumber: q.documentNumber,
+        freeFormAdditions: (q.freeFormAdditions ?? []).map((add) => ({ ...add, id: uuid() })),
+        taxPercentText: String(q.taxPercent ?? "18"),
+        discountPercentText: q.discountPercent != null ? String(q.discountPercent) : "",
+        discountMode: normalizeDiscountMode(q.discountMode),
+        discountFinalText: q.discountFinalPrice ? String(q.discountFinalPrice) : "",
+        validityText: q.validityText ?? "",
+        paymentTerms: q.paymentTerms ?? "",
+        installationTerms: q.installationTerms ?? "",
+        quoteNumber: q.quoteNumber,
+        notes: q.notes ?? "",
+        showTotals: q.showTotals !== false,
+        includeProductDetails: q.includeProductDetails !== false,
+        seriesAppendix: normalizeSeriesAppendix(q.seriesAppendix),
+        glassOptionsSection: q.glassOptionsSection !== false,
+        originalHardwareNote: q.originalHardwareNote !== false,
+  };
+}
+
+/**
+ * Quotations changed on another device: when one of them is open here with no unsaved changes, the open copy is
+ * reloaded from the new version (an open copy with unsaved changes is left as it is).
+ */
+function refreshOpenQuoteFromRemote(prev: AppState, next: AppState, changedQuoteIds: Set<string>): AppState {
+  const id = next.current.quoteId;
+  if (!id || !changedQuoteIds.has(id)) return next;
+  const before = prev.quotes.find((q) => q.id === id);
+  const after = next.quotes.find((q) => q.id === id);
+  const customer = after && next.customers.find((c) => c.id === after.customerId);
+  if (!after || !customer) return next;
+  const clean = before && JSON.stringify(buildQuoteContentSnapshotFromQuote(before)) === JSON.stringify(buildQuoteContentSnapshotFromCurrent(next.current));
+  if (!clean) return next;
+  return { ...next, current: currentFromQuote(next.current, after, customer) };
+}
+
 /** =========================
  *  App Component
  *  ========================= */
@@ -528,6 +578,8 @@ export default function App() {
   // Never write before the startup read of the data file finished, or a slow read would let the
   // initial (empty/stale localStorage) state overwrite the saved data.
   const fileReadFinishedRef = useRef(false);
+  /** The local data is loaded (desktop: the data file was read): the cloud sync may start. */
+  const [localReady, setLocalReady] = useState(() => !isTauri());
 
   // Persist on change: localStorage (fast cache) and, in Tauri, the app data file (the reliable store).
   useEffect(() => {
@@ -563,6 +615,7 @@ export default function App() {
     readStateFromFile()
       .then((fileState) => {
         fileReadFinishedRef.current = true;
+        setLocalReady(true);
         const local = initialLocalRef.current ?? { savedAt: 0, hasData: false };
         const source = chooseStartupSource(fileState, local);
         logDataEvent(
@@ -577,8 +630,12 @@ export default function App() {
       })
       .catch(() => {
         fileReadFinishedRef.current = true;
+        setLocalReady(true);
       });
   }, []);
+
+  const cloud = useCloudSync({ state, setState, ready: localReady, afterRemote: refreshOpenQuoteFromRemote });
+  const [cloudOpen, setCloudOpen] = useState(false);
 
   /** When loading a line into the item calculator for edit, skip one sync so מחיר למ״ר stays as on the line. */
   const skipProfileUnitPriceSyncRef = useRef(false);
@@ -1003,34 +1060,7 @@ export default function App() {
       return {
       ...s,
       ui: { ...s.ui, tab: "quote", customerId: q.customerId },
-      current: {
-        ...s.current,
-        quoteId: q.id,
-        customerName: customer.name,
-        customerPhone: q.customerPhone ?? customer.phone ?? "",
-        customerEmail: q.customerEmail ?? customer.email ?? "",
-        customerNotes: customer.notes ?? "",
-        // Line ids stay stable so production choices (template, glass, cutting) keep pointing at their lines.
-        items: q.items.map((it) => ({ ...it, id: it.id || uuid() })),
-        title: q.title || documentTypeLabel(q.documentType),
-        documentType: normalizeDocumentType(q.documentType),
-        documentNumber: q.documentNumber,
-        freeFormAdditions: (q.freeFormAdditions ?? []).map((add) => ({ ...add, id: uuid() })),
-        taxPercentText: String(q.taxPercent ?? "18"),
-        discountPercentText: q.discountPercent != null ? String(q.discountPercent) : "",
-        discountMode: normalizeDiscountMode(q.discountMode),
-        discountFinalText: q.discountFinalPrice ? String(q.discountFinalPrice) : "",
-        validityText: q.validityText ?? "",
-        paymentTerms: q.paymentTerms ?? "",
-        installationTerms: q.installationTerms ?? "",
-        quoteNumber: q.quoteNumber,
-        notes: q.notes ?? "",
-        showTotals: q.showTotals !== false,
-        includeProductDetails: q.includeProductDetails !== false,
-        seriesAppendix: normalizeSeriesAppendix(q.seriesAppendix),
-        glassOptionsSection: q.glassOptionsSection !== false,
-        originalHardwareNote: q.originalHardwareNote !== false,
-      },
+      current: currentFromQuote(s.current, q, customer),
       };
     });
     clearCurrentForm();
@@ -1895,7 +1925,10 @@ export default function App() {
         onOpenCustomer={openCustomer}
         customerCount={state.customers.length}
         quoteCount={state.quotes.length}
+        cloud={cloud}
+        onOpenCloud={() => setCloudOpen(true)}
       />
+      {cloudOpen && <CloudDialog sync={cloud} onClose={() => setCloudOpen(false)} />}
       <main className="app-main">
         {activeCustomer && contextPage !== null && (
           <CustomerContextBar customerName={activeCustomer.name} page={contextPage} onCustomers={() => navigateTo("customers")} onCustomer={() => openCustomer(activeCustomer.id)} />

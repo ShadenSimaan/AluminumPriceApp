@@ -16,6 +16,13 @@ window.addEventListener("resize", setVHVar);
 (window as any).visualViewport?.addEventListener("resize", setVHVar);
 window.addEventListener("orientationchange", setVHVar);
 
+// Installed phone app: offline support. Not in the desktop app, nor on the dev server.
+if ("serviceWorker" in navigator && import.meta.env.PROD && !("__TAURI_INTERNALS__" in window)) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
+}
+
 // Use the same storage key here so the ErrorBoundary can clear it if needed.
 const STORAGE_KEY = "aluminum-quote-app:new-mobile-style-v1";
 
