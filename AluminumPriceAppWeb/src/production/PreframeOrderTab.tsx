@@ -41,7 +41,7 @@ export function PreframeOrderTab({
   onExportCsv: (withPrices: boolean) => void;
   /** Sends the supplier PDF to the supplier's phone on WhatsApp. */
   onSendWhatsapp: () => void;
-  /** Pre-frame suppliers from the settings (ספקי פריקסטים). */
+  /** Pre-frame suppliers from the settings (ספקים). */
   suppliers: OrderSupplier[];
   onOpenSettings: () => void;
 }) {
@@ -132,7 +132,7 @@ export function PreframeOrderTab({
             <FileDown className="w-4 h-4" aria-hidden />
             PDF לספק
           </button>
-          <WhatsappButton onClick={onSendWhatsapp} phone={phone} setupHint="ספקי פריקסטים (הכפתור למטה)" disabled={!anything} />
+          <WhatsappButton onClick={onSendWhatsapp} phone={phone} setupHint="ספקים (הכפתור למטה)" disabled={!anything} />
         </>
       }
     >
@@ -317,7 +317,7 @@ export function PreframeOrderTab({
             <span className={`flex-1 min-w-0 truncate ${phone?.trim() ? "text-slate-900" : "text-slate-400"}`} dir="ltr">
               {phone?.trim() || "לא הוגדר"}
             </span>
-            <button type="button" className="btn btn-ghost px-2 text-sky-800 shrink-0" onClick={onOpenSettings} title="ספקי פריקסטים — שם, טלפון, איש קשר">
+            <button type="button" className="btn btn-ghost px-2 text-sky-800 shrink-0" onClick={onOpenSettings} title="ספקים — שם, טלפון, איש קשר">
               <Settings2 className="w-4 h-4" aria-hidden />
               ספקים
             </button>

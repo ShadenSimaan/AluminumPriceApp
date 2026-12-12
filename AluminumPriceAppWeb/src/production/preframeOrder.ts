@@ -32,7 +32,7 @@ export type PreframeRow = {
 export type PreframeOrder = {
   rows: PreframeRow[];
   supplier: string;
-  /** Phone typed on the order before suppliers moved to ספקי פריקסטים; still used when the supplier has none there. */
+  /** Phone typed on the order before suppliers moved to ספקים; still used when the supplier has none there. */
   supplierPhone: string;
   /** Material / profile of the pre-frame (e.g. פח מגולוון 1.5 מ״מ). */
   material: string;

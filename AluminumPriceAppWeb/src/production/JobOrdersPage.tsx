@@ -74,7 +74,7 @@ const TEXT: Record<JobOrderKind, { title: string; intro: string; settings: strin
   preframes: {
     title: "הזמנת פריקסטים ומשקופי עיוור",
     intro: "בוחרים לקוח ופותחים עבודה: פריקסטים (רוחב, גובה וסף תחתון, או ייבוא מ-Excel) ומשקופי עיוור (חלון וארגז, מחובר, סף, עוגן — עם שרטוט וחתכי פרופיל). מפיקים PDF לספק ושולחים לו בוואטסאפ.",
-    settings: "ספקי פריקסטים",
+    settings: "ספקים",
     icon: SquareDashed,
   },
   cutting: {
@@ -393,7 +393,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
       // orders made before the supplier list kept the phone on the order
       phone: contact?.phone || order.supplierPhone,
       contact: contact?.contact,
-      whereToSet: "ספקי פריקסטים",
+      whereToSet: "ספקים",
       summary: `${t.text}${order.material.trim() ? `, ${order.material.trim()}` : ""}`,
       filename: productionFilename("preframe_order", customer, quoteDisplayNumber(quote), "pdf"),
       build: async () => (await import("./pdf/productionPdfs")).buildPreframeOrderPdf(order, docCtx(order.supplier || contact?.name), { withPrices: false }),
