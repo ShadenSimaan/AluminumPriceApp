@@ -1,6 +1,8 @@
-// הזמנת פריקסטים — the sub-frames fixed in the wall opening before the window or door goes in. The user types each
-// pre-frame's width × height (or copies the sizes from the job's items and adjusts them), how many, and whether it
-// has 4 sides or 3 (no bottom — doors / thresholds). The order shows running metres and, with a price per metre, the cost.
+// הזמנת פריקסטים — the sub-frames fixed in the wall opening before the window or door goes in. Each pre-frame is a
+// T shape: the shutter box (ארגז תריס) on top — its own width × height — and the window under it, centred
+// (or a plain rectangle when there is no shutter box). The user types the sizes (or copies the window sizes from the
+// job's items and adjusts them), how many, and whether it has 4 sides or 3 (no bottom — doors / thresholds).
+// The order shows running metres (the outline of the shape) and, with a price per metre, the cost.
 import type { LineItem } from "../types";
 import { isOpenAreaRate, lineQuantity, parseLooseNumber } from "../quote/pricing";
 import { lineRef } from "./compute";
@@ -13,9 +15,14 @@ export type PreframeRow = {
   lineId?: string;
   reference: string;
   location: string;
-  /** Pre-frame size in cm (outside). */
+  /** Window part (the bottom of the T), in cm (outside). */
   widthCm: number;
   heightCm: number;
+  /** Shutter box part (the top of the T), in cm; 0 = no shutter box (a plain rectangle). */
+  shutterWidthCm: number;
+  shutterHeightCm: number;
+  /** Wall thickness at the opening, in cm (the pre-frame's depth); 0 = not given. */
+  wallThicknessCm: number;
   qty: number;
   sides: PreframeSides;
   note: string;
@@ -38,13 +45,72 @@ export function emptyPreframeOrder(): PreframeOrder {
 }
 
 export function newPreframeRow(patch: Partial<PreframeRow> = {}): PreframeRow {
-  return { id: crypto.randomUUID(), reference: "", location: "", widthCm: 0, heightCm: 0, qty: 1, sides: 4, note: "", ...patch };
+  return { id: crypto.randomUUID(), reference: "", location: "", widthCm: 0, heightCm: 0, shutterWidthCm: 0, shutterHeightCm: 0, wallThicknessCm: 0, qty: 1, sides: 4, note: "", ...patch };
 }
 
-/** Running metres of one row (all pieces). */
+export const hasShutter = (r: Pick<PreframeRow, "shutterWidthCm" | "shutterHeightCm">) => r.shutterWidthCm > 0 && r.shutterHeightCm > 0;
+
+/** Overall height of the pre-frame (shutter box + window). */
+export const totalHeightCm = (r: PreframeRow) => r.heightCm + (hasShutter(r) ? r.shutterHeightCm : 0);
+
+/**
+ * Running metres of one row (all pieces): the outline of the shape. With a shutter box the horizontal edges add up
+ * to twice the wider part (top + the two shoulders + bottom) and the vertical ones to twice the full height;
+ * 3 sides leaves out the window's bottom edge.
+ */
 export function rowMeters(r: PreframeRow): number {
-  const widths = r.sides === 3 ? 1 : 2;
-  return ((widths * r.widthCm + 2 * r.heightCm) / 100) * r.qty;
+  const shutter = hasShutter(r);
+  const wide = shutter ? Math.max(r.shutterWidthCm, r.widthCm) : r.widthCm;
+  const outline = 2 * wide + 2 * totalHeightCm(r) - (r.sides === 3 ? r.widthCm : 0);
+  return (outline / 100) * r.qty;
+}
+
+export type ShapePoint = { x: number; y: number };
+
+/**
+ * The pre-frame's outline in cm, y pointing down, origin at the top-left of the bounding box. The shutter box and
+ * the window are centred on each other. `bottom` is the window's bottom edge (left open on a 3-sided pre-frame).
+ */
+export function preframeShape(r: PreframeRow): {
+  width: number;
+  height: number;
+  outline: ShapePoint[];
+  bottom: [ShapePoint, ShapePoint];
+  shutter?: { x: number; width: number; height: number };
+  window: { x: number; y: number; width: number; height: number };
+} {
+  const shutter = hasShutter(r);
+  const sw = shutter ? r.shutterWidthCm : 0;
+  const sh = shutter ? r.shutterHeightCm : 0;
+  const width = Math.max(sw, r.widthCm);
+  const height = sh + r.heightCm;
+  const sx = (width - sw) / 2;
+  const wx = (width - r.widthCm) / 2;
+  const outline: ShapePoint[] = shutter
+    ? [
+        { x: sx, y: 0 },
+        { x: sx + sw, y: 0 },
+        { x: sx + sw, y: sh },
+        { x: wx + r.widthCm, y: sh },
+        { x: wx + r.widthCm, y: height },
+        { x: wx, y: height },
+        { x: wx, y: sh },
+        { x: sx, y: sh },
+      ]
+    : [
+        { x: 0, y: 0 },
+        { x: width, y: 0 },
+        { x: width, y: height },
+        { x: 0, y: height },
+      ];
+  return {
+    width,
+    height,
+    outline,
+    bottom: [{ x: wx + r.widthCm, y: height }, { x: wx, y: height }],
+    ...(shutter ? { shutter: { x: sx, width: sw, height: sh } } : {}),
+    window: { x: wx, y: sh, width: r.widthCm, height: r.heightCm },
+  };
 }
 
 export function preframeTotals(order: PreframeOrder): { pieces: number; meters: number; cost: number } {
@@ -79,6 +145,9 @@ export function normalizePreframeOrder(raw: unknown): PreframeOrder {
                 location: s(x.location),
                 widthCm: n(x.widthCm),
                 heightCm: n(x.heightCm),
+                shutterWidthCm: n(x.shutterWidthCm),
+                shutterHeightCm: n(x.shutterHeightCm),
+                wallThicknessCm: n(x.wallThicknessCm),
                 qty: n(x.qty, 1),
                 sides: (Number(x.sides) === 3 ? 3 : 4) as PreframeSides,
                 note: s(x.note),

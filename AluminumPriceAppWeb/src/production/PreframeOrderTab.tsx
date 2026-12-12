@@ -1,11 +1,15 @@
-// הזמנת פריקסטים — one job's pre-frames (fixed in the opening before the window / door is installed). The user types
-// width × height for each one (quick-add form), or copies the sizes from the job's items and adjusts them; PDF / Excel
-// for the supplier. Rows are cards, so the page works the same on a phone and on the desktop.
+// הזמנת פריקסטים — one job's pre-frames (fixed in the opening before the window / door is installed). Each one is a
+// T: the shutter box (width × height) on top and the window (width × height) under it, drawn with its sizes so it
+// can be measured and checked. The user types the sizes (quick-add form), or copies the window sizes from the job's
+// items and adjusts them; PDF / Excel for the supplier. Rows are cards, so the page works the same on a phone and on
+// the desktop.
 import { useState } from "react";
-import { ClipboardCopy, FileDown, FileSpreadsheet, Plus, Trash2 } from "lucide-react";
+import { ClipboardCopy, FileDown, FileSpreadsheet, FileUp, Plus, Trash2 } from "lucide-react";
 import type { LineItem } from "../types";
 import type { ProjectRecord } from "./types";
 import { newPreframeRow, preframeTotals, rowMeters, rowsFromItems, SIDES_LABELS, type PreframeOrder, type PreframeRow, type PreframeSides } from "./preframeOrder";
+import { PreframeShape } from "./PreframeShape";
+import { PreframeImportDialog } from "./PreframeImportDialog";
 import { ils, num1 } from "./format";
 import { Kpi, NumberField, Section, TextField } from "./ui";
 
@@ -35,25 +39,41 @@ export function PreframeOrderTab({
   const patchRow = (id: string, patch: Partial<PreframeRow>) => set((o) => ({ ...o, rows: o.rows.map((r) => (r.id === id ? { ...r, ...patch } : r)) }));
   const removeRow = (id: string) => set((o) => ({ ...o, rows: o.rows.filter((r) => r.id !== id) }));
 
+  const fmt = (cm: number) => `${num1.format(fromCm(cm, unit))}`;
+
   // Quick-add form
-  const [draft, setDraft] = useState({ w: "", h: "", qty: "1", location: "", sides: 4 as PreframeSides });
-  const dw = Number(draft.w.replace(",", "."));
-  const dh = Number(draft.h.replace(",", "."));
+  const [draft, setDraft] = useState({ sw: "", sh: "", w: "", h: "", wall: "", qty: "1", location: "", sides: 4 as PreframeSides });
+  const numOf = (v: string) => Math.max(0, Number(v.replace(",", ".")) || 0);
+  const dw = numOf(draft.w);
+  const dh = numOf(draft.h);
   const canAdd = dw > 0 && dh > 0;
+  const draftRow = newPreframeRow({
+    widthCm: toCm(dw, unit),
+    heightCm: toCm(dh, unit),
+    shutterWidthCm: toCm(numOf(draft.sw), unit),
+    shutterHeightCm: toCm(numOf(draft.sh), unit),
+    wallThicknessCm: toCm(numOf(draft.wall), unit),
+    sides: draft.sides,
+  });
   const add = () => {
     if (!canAdd) return;
     const row = newPreframeRow({
-      widthCm: toCm(dw, unit),
-      heightCm: toCm(dh, unit),
+      widthCm: draftRow.widthCm,
+      heightCm: draftRow.heightCm,
+      shutterWidthCm: draftRow.shutterWidthCm,
+      shutterHeightCm: draftRow.shutterHeightCm,
+      wallThicknessCm: draftRow.wallThicknessCm,
       qty: Math.max(1, Math.round(Number(draft.qty) || 1)),
       location: draft.location.trim(),
       sides: draft.sides,
       reference: `פריקסט ${order.rows.length + 1}`,
     });
     set((o) => ({ ...o, rows: [...o.rows, row] }));
+    // The shutter box and the wall are usually the same along a job: keep them for the next one.
     setDraft((d) => ({ ...d, w: "", h: "", qty: "1", location: "" }));
   };
 
+  const [importOpen, setImportOpen] = useState(false);
   const fromItems = rowsFromItems(items);
   // Adds rows (never replaces): the sizes are a starting point to adjust; a row can be deleted.
   const copyFromItems = () => set((o) => ({ ...o, rows: [...o.rows, ...fromItems] }));
@@ -63,7 +83,7 @@ export function PreframeOrderTab({
   return (
     <Section
       title="הזמנת פריקסטים"
-      subtitle="מסגרות שמותקנות בפתח לפני הכנסת החלון או הדלת. מזינים רוחב × גובה לכל פריקסט, או מעתיקים את מידות הפריטים ומתקנים."
+      subtitle="מסגרות שמותקנות בפתח לפני הכנסת החלון או הדלת. לכל פריקסט: רוחב וגובה לתריס (ארגז התריס למעלה) ורוחב וגובה לחלון עצמו. בלי תריס — משאירים את מידות התריס ריקות."
       actions={
         <>
           <button type="button" className="btn btn-ghost" onClick={() => onExportCsv(true)} disabled={!totals.pieces}>
@@ -86,40 +106,83 @@ export function PreframeOrderTab({
       {/* Quick add */}
       <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3 grid gap-3">
         <div className="font-semibold text-sky-900">הוספת פריקסט</div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-[1fr_1fr_6rem_1.5fr_12rem_auto] gap-2 items-end">
-          <label className="grid gap-1 text-sm">
-            <span className="text-slate-600">רוחב ({unitLabel})</span>
-            <input className={`${input} text-end tabular-nums`} dir="ltr" inputMode="decimal" value={draft.w} onChange={(e) => setDraft({ ...draft, w: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} autoComplete="off" />
-          </label>
-          <label className="grid gap-1 text-sm">
-            <span className="text-slate-600">גובה ({unitLabel})</span>
-            <input className={`${input} text-end tabular-nums`} dir="ltr" inputMode="decimal" value={draft.h} onChange={(e) => setDraft({ ...draft, h: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} autoComplete="off" />
-          </label>
-          <label className="grid gap-1 text-sm">
-            <span className="text-slate-600">כמות</span>
-            <input className={`${input} text-end tabular-nums`} dir="ltr" inputMode="numeric" value={draft.qty} onChange={(e) => setDraft({ ...draft, qty: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} />
-          </label>
-          <label className="grid gap-1 text-sm">
-            <span className="text-slate-600">מיקום</span>
-            <input className={input} value={draft.location} onChange={(e) => setDraft({ ...draft, location: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="סלון, חדר שינה…" />
-          </label>
-          <label className="grid gap-1 text-sm">
-            <span className="text-slate-600">צדדים</span>
-            <select className={input} value={draft.sides} onChange={(e) => setDraft({ ...draft, sides: Number(e.target.value) as PreframeSides })}>
-              <option value={4}>{SIDES_LABELS[4]}</option>
-              <option value={3}>{SIDES_LABELS[3]}</option>
-            </select>
-          </label>
-          <button type="button" className="btn btn-primary justify-center col-span-2 sm:col-span-1 py-2.5" onClick={add} disabled={!canAdd}>
-            <Plus className="w-4 h-4" aria-hidden />
-            הוסף
-          </button>
+        <div className="flex flex-col xl:flex-row gap-3 items-stretch">
+          <div className="flex-1 min-w-0 grid gap-2 content-start">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <fieldset className="rounded-lg border border-slate-200 bg-white p-2 grid grid-cols-2 gap-2">
+                <legend className="px-1 text-sm font-medium text-slate-700">תריס</legend>
+                <label className="grid gap-1 text-sm">
+                  <span className="text-slate-600">רוחב ({unitLabel})</span>
+                  <input className={`${input} text-end tabular-nums`} dir="ltr" inputMode="decimal" value={draft.sw} onChange={(e) => setDraft({ ...draft, sw: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} autoComplete="off" placeholder="אין תריס" />
+                </label>
+                <label className="grid gap-1 text-sm">
+                  <span className="text-slate-600">גובה ({unitLabel})</span>
+                  <input className={`${input} text-end tabular-nums`} dir="ltr" inputMode="decimal" value={draft.sh} onChange={(e) => setDraft({ ...draft, sh: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} autoComplete="off" />
+                </label>
+              </fieldset>
+              <fieldset className="rounded-lg border border-sky-200 bg-white p-2 grid grid-cols-2 gap-2">
+                <legend className="px-1 text-sm font-medium text-sky-800">חלון</legend>
+                <label className="grid gap-1 text-sm">
+                  <span className="text-slate-600">רוחב ({unitLabel})</span>
+                  <input className={`${input} text-end tabular-nums`} dir="ltr" inputMode="decimal" value={draft.w} onChange={(e) => setDraft({ ...draft, w: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} autoComplete="off" />
+                </label>
+                <label className="grid gap-1 text-sm">
+                  <span className="text-slate-600">גובה ({unitLabel})</span>
+                  <input className={`${input} text-end tabular-nums`} dir="ltr" inputMode="decimal" value={draft.h} onChange={(e) => setDraft({ ...draft, h: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} autoComplete="off" />
+                </label>
+              </fieldset>
+            </div>
+            <div className="grid grid-cols-2 2xl:grid-cols-[6rem_5rem_1fr_11rem_auto] gap-2 items-end">
+              <label className="grid gap-1 text-sm">
+                <span className="text-slate-600">עובי קיר ({unitLabel})</span>
+                <input className={`${input} text-end tabular-nums`} dir="ltr" inputMode="decimal" value={draft.wall} onChange={(e) => setDraft({ ...draft, wall: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} autoComplete="off" placeholder="לא חובה" />
+              </label>
+              <label className="grid gap-1 text-sm">
+                <span className="text-slate-600">כמות</span>
+                <input className={`${input} text-end tabular-nums`} dir="ltr" inputMode="numeric" value={draft.qty} onChange={(e) => setDraft({ ...draft, qty: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} />
+              </label>
+              <label className="grid gap-1 text-sm">
+                <span className="text-slate-600">מיקום</span>
+                <input className={input} value={draft.location} onChange={(e) => setDraft({ ...draft, location: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="סלון, חדר שינה…" />
+              </label>
+              <label className="grid gap-1 text-sm">
+                <span className="text-slate-600">צדדים</span>
+                <select className={input} value={draft.sides} onChange={(e) => setDraft({ ...draft, sides: Number(e.target.value) as PreframeSides })}>
+                  <option value={4}>{SIDES_LABELS[4]}</option>
+                  <option value={3}>{SIDES_LABELS[3]}</option>
+                </select>
+              </label>
+              <button type="button" className="btn btn-primary justify-center col-span-2 sm:col-span-1 py-2.5" onClick={add} disabled={!canAdd}>
+                <Plus className="w-4 h-4" aria-hidden />
+                הוסף
+              </button>
+            </div>
+          </div>
+          <div className="shrink-0 self-center rounded-lg bg-white border border-slate-200">
+            <PreframeShape row={draftRow} format={fmt} />
+          </div>
         </div>
-        {fromItems.length > 0 && (
-          <button type="button" className="btn btn-ghost justify-self-start text-sky-800" onClick={copyFromItems}>
-            <ClipboardCopy className="w-4 h-4" aria-hidden />
-            העתק מידות מ-{fromItems.length} פריטי ההצעה
+        <div className="flex flex-wrap gap-1">
+          <button type="button" className="btn btn-ghost text-sky-800" onClick={() => setImportOpen(true)} title="Excel / CSV, או טבלה שהודבקה — כולל הנחיה ל-AI שמסדר קובץ לא מסודר">
+            <FileUp className="w-4 h-4" aria-hidden />
+            ייבוא מקובץ Excel
           </button>
+          {fromItems.length > 0 && (
+            <button type="button" className="btn btn-ghost text-sky-800" onClick={copyFromItems}>
+              <ClipboardCopy className="w-4 h-4" aria-hidden />
+              העתק מידות מ-{fromItems.length} פריטי ההצעה
+            </button>
+          )}
+        </div>
+        {importOpen && (
+          <PreframeImportDialog
+            existingCount={order.rows.length}
+            onClose={() => setImportOpen(false)}
+            onImport={(rows) => {
+              set((o) => ({ ...o, rows: [...o.rows, ...rows] }));
+              setImportOpen(false);
+            }}
+          />
         )}
       </div>
 
@@ -132,7 +195,7 @@ export function PreframeOrderTab({
       )}
 
       {order.rows.length === 0 ? (
-        <div className="text-sm text-slate-500 text-center py-6">עדיין אין פריקסטים. מזינים רוחב וגובה למעלה ולוחצים ״הוסף״.</div>
+        <div className="text-sm text-slate-500 text-center py-6">עדיין אין פריקסטים. מזינים מידות לתריס ולחלון למעלה ולוחצים ״הוסף״.</div>
       ) : (
         <ul className="grid gap-2">
           {order.rows.map((r, i) => (
@@ -145,14 +208,30 @@ export function PreframeOrderTab({
                   <Trash2 className="w-4 h-4" aria-hidden />
                 </button>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-[1fr_1fr_5rem_1.5fr_11rem_1.5fr] gap-2">
+              <div className="flex flex-col xl:flex-row gap-3">
+              <div className="flex-1 min-w-0 grid gap-2 content-start">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <label className="grid gap-0.5 text-xs text-slate-500">
-                  רוחב ({unitLabel})
-                  <NumberField value={fromCm(r.widthCm, unit)} allowEmpty={false} onCommit={(v) => patchRow(r.id, { widthCm: Math.max(0, toCm(v ?? 0, unit)) })} className="text-base sm:text-sm py-1.5" ariaLabel="רוחב" />
+                  תריס — רוחב ({unitLabel})
+                  <NumberField value={r.shutterWidthCm ? fromCm(r.shutterWidthCm, unit) : null} onCommit={(v) => patchRow(r.id, { shutterWidthCm: Math.max(0, toCm(v ?? 0, unit)) })} placeholder="אין" className="text-base sm:text-sm py-1.5" ariaLabel="רוחב התריס" />
                 </label>
                 <label className="grid gap-0.5 text-xs text-slate-500">
-                  גובה ({unitLabel})
-                  <NumberField value={fromCm(r.heightCm, unit)} allowEmpty={false} onCommit={(v) => patchRow(r.id, { heightCm: Math.max(0, toCm(v ?? 0, unit)) })} className="text-base sm:text-sm py-1.5" ariaLabel="גובה" />
+                  תריס — גובה ({unitLabel})
+                  <NumberField value={r.shutterHeightCm ? fromCm(r.shutterHeightCm, unit) : null} onCommit={(v) => patchRow(r.id, { shutterHeightCm: Math.max(0, toCm(v ?? 0, unit)) })} placeholder="אין" className="text-base sm:text-sm py-1.5" ariaLabel="גובה התריס" />
+                </label>
+                <label className="grid gap-0.5 text-xs text-sky-800">
+                  חלון — רוחב ({unitLabel})
+                  <NumberField value={fromCm(r.widthCm, unit)} allowEmpty={false} onCommit={(v) => patchRow(r.id, { widthCm: Math.max(0, toCm(v ?? 0, unit)) })} className="text-base sm:text-sm py-1.5" ariaLabel="רוחב החלון" />
+                </label>
+                <label className="grid gap-0.5 text-xs text-sky-800">
+                  חלון — גובה ({unitLabel})
+                  <NumberField value={fromCm(r.heightCm, unit)} allowEmpty={false} onCommit={(v) => patchRow(r.id, { heightCm: Math.max(0, toCm(v ?? 0, unit)) })} className="text-base sm:text-sm py-1.5" ariaLabel="גובה החלון" />
+                </label>
+              </div>
+              <div className="grid grid-cols-2 2xl:grid-cols-[6rem_5rem_1.5fr_11rem_1.5fr] gap-2">
+                <label className="grid gap-0.5 text-xs text-slate-500">
+                  עובי קיר ({unitLabel})
+                  <NumberField value={r.wallThicknessCm ? fromCm(r.wallThicknessCm, unit) : null} onCommit={(v) => patchRow(r.id, { wallThicknessCm: Math.max(0, toCm(v ?? 0, unit)) })} placeholder="—" className="text-base sm:text-sm py-1.5" ariaLabel="עובי קיר" />
                 </label>
                 <label className="grid gap-0.5 text-xs text-slate-500">
                   כמות
@@ -173,6 +252,11 @@ export function PreframeOrderTab({
                   הערה
                   <TextField value={r.note} onCommit={(v) => patchRow(r.id, { note: v })} className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-base sm:text-sm" ariaLabel="הערה" />
                 </label>
+              </div>
+              </div>
+              <div className="shrink-0 self-center">
+                <PreframeShape row={r} format={fmt} width={220} height={190} />
+              </div>
               </div>
             </li>
           ))}

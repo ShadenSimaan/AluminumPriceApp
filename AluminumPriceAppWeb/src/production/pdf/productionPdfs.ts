@@ -12,7 +12,7 @@ import type { CostingSettings, GlassOrder, GlassSupplierContact, GlassType } fro
 import { rowCost, rowKg, type ProfileOrderRow } from "../profileOrder";
 import { makatImageUrl } from "../profileImages";
 import { MOTOR_CONTROL_LABELS, MOTOR_SIDE_LABELS, motorOrderTotal, motorsByCapacity, type MotorOrderRow } from "../motorOrder";
-import { preframeTotals, rowMeters, SIDES_LABELS, type PreframeOrder } from "../preframeOrder";
+import { hasShutter, preframeShape, preframeTotals, rowMeters, SIDES_LABELS, totalHeightCm, type PreframeOrder, type PreframeRow } from "../preframeOrder";
 
 export type ProjectDocContext = {
   customerName: string;
@@ -971,13 +971,15 @@ export async function buildPreframeOrderPdf(order: PreframeOrder, ctx: ProjectDo
       { header: "#", width: 0.6, align: "center", ltr: true },
       { header: "פריט", width: 1.6 },
       { header: "מיקום", width: 2 },
-      { header: "רוחב (ס״מ)", width: 1.1, align: "center", ltr: true },
-      { header: "גובה (ס״מ)", width: 1.1, align: "center", ltr: true },
-      { header: "כמות", width: 0.8, align: "center", ltr: true },
-      { header: "צדדים", width: 1.6, align: "center" },
+      { header: "תריס ר×ג (ס״מ)", width: 1.5, align: "center", ltr: true },
+      { header: "חלון ר×ג (ס״מ)", width: 1.5, align: "center", ltr: true },
+      { header: "גובה כולל", width: 1, align: "center", ltr: true },
+      { header: "עובי קיר", width: 0.9, align: "center", ltr: true },
+      { header: "כמות", width: 0.7, align: "center", ltr: true },
+      { header: "צדדים", width: 1.4, align: "center" },
       { header: "מטר רץ", width: 1, align: "center", ltr: true },
       ...(opts.withPrices ? [{ header: "מחיר", width: 1.2, align: "center" as const, ltr: true }] : []),
-      { header: "הערות", width: 2.2 },
+      { header: "הערות", width: 1.8 },
     ],
     [
       ...rows.map((r, i) => ({
@@ -985,8 +987,10 @@ export async function buildPreframeOrderPdf(order: PreframeOrder, ctx: ProjectDo
           String(i + 1),
           r.reference || "—",
           r.location || "—",
-          fmtNum(r.widthCm, r.widthCm % 1 ? 1 : 0),
-          fmtNum(r.heightCm, r.heightCm % 1 ? 1 : 0),
+          hasShutter(r) ? `${cmText(r.shutterWidthCm)} × ${cmText(r.shutterHeightCm)}` : "—",
+          `${cmText(r.widthCm)} × ${cmText(r.heightCm)}`,
+          cmText(totalHeightCm(r)),
+          r.wallThicknessCm > 0 ? cmText(r.wallThicknessCm) : "—",
           String(r.qty),
           SIDES_LABELS[r.sides],
           fmtNum(rowMeters(r), 2),
@@ -994,10 +998,11 @@ export async function buildPreframeOrderPdf(order: PreframeOrder, ctx: ProjectDo
           r.note,
         ],
       })),
-      { cells: ["סה״כ", "", "", "", "", String(t.pieces), "", fmtNum(t.meters, 2), ...(opts.withPrices ? [order.pricePerM ? fmtMoney(t.cost) : "—"] : []), ""], bold: true },
+      { cells: ["סה״כ", "", "", "", "", "", "", String(t.pieces), "", fmtNum(t.meters, 2), ...(opts.withPrices ? [order.pricePerM ? fmtMoney(t.cost) : "—"] : []), ""], bold: true },
     ],
     { size: 9 }
   );
+  drawPreframeShapes(kit, rows);
   if (opts.withPrices && order.pricePerM) kit.text(`מחיר למטר רץ: ${fmtMoney(order.pricePerM)} · סה״כ (לפני מע״מ): ${fmtMoney(t.cost)}`, { size: 11, bold: true });
   if (order.notes.trim()) {
     kit.heading("הערות", 11);
@@ -1005,8 +1010,8 @@ export async function buildPreframeOrderPdf(order: PreframeOrder, ctx: ProjectDo
   }
   kit.heading("הסברים", 10);
   for (const line of [
-    "המידות הן מידות הפריקסט החיצוניות, רוחב × גובה בס״מ.",
-    "3 צדדים = ללא פרופיל תחתון (דלתות / ספים). מטר רץ = סכום אורכי הצדדים × כמות.",
+    "המידות הן מידות הפריקסט החיצוניות בס״מ: ארגז התריס (למעלה) רוחב × גובה, והחלון (מתחתיו, במרכז) רוחב × גובה.",
+    "3 צדדים = ללא פרופיל תחתון (דלתות / ספים) — מסומן בקו מקווקו. מטר רץ = היקף הצורה × כמות.",
   ])
     kit.text(line, { size: 8.5, color: MUTED });
   kit.gap(6);
@@ -1014,9 +1019,86 @@ export async function buildPreframeOrderPdf(order: PreframeOrder, ctx: ProjectDo
   return kit.finish(`הזמנת פריקסטים · ${ctx.customerName} · ${ctx.quoteLabel}`);
 }
 
+const cmText = (cm: number) => fmtNum(cm, cm % 1 ? 1 : 0);
+
+/** One drawing per pre-frame (the T of shutter box and window, every size beside its edge), three to a row. */
+function drawPreframeShapes(kit: DocKit, rows: PreframeRow[]) {
+  if (!rows.length) return;
+  kit.heading("שרטוטים", 11);
+  const PER_ROW = 3;
+  const CELL_H = 190;
+  const cellW = kit.contentW / PER_ROW;
+  const BLUE = rgb(0.01, 0.52, 0.78);
+  const PAD_TOP = 40;
+  const PAD_BOTTOM = 26;
+  const PAD_SIDE = 44;
+  for (let i = 0; i < rows.length; i += PER_ROW) {
+    kit.ensure(CELL_H + 6);
+    const top = kit.y;
+    rows.slice(i, i + PER_ROW).forEach((r, j) => {
+      const page = kit.page;
+      // right to left, like the table
+      const left = kit.M + kit.contentW - (j + 1) * cellW;
+      page.drawRectangle({ x: left + 3, y: top - CELL_H, width: cellW - 6, height: CELL_H, borderColor: RULE, borderWidth: 0.6 });
+      const title = [`${i + j + 1}.`, r.reference, r.location].filter(Boolean).join("  ");
+      drawLine(page, kit.fonts, title, left + cellW - 10, top - 14, { size: 9, bold: true, color: INK, align: "right", docRtl: true });
+      const sub = [r.qty > 1 ? `כמות: ${r.qty}` : "", r.wallThicknessCm > 0 ? `עובי קיר: ${cmText(r.wallThicknessCm)}` : ""].filter(Boolean).join("  ·  ");
+      if (sub) drawLine(page, kit.fonts, sub, left + cellW - 10, top - 26, { size: 8, color: MUTED, align: "right", docRtl: true });
+
+      const shape = preframeShape(r);
+      const boxW = cellW - 6 - 2 * PAD_SIDE;
+      const boxH = CELL_H - PAD_TOP - PAD_BOTTOM;
+      const k = Math.min(boxW / shape.width, boxH / shape.height);
+      const ox = left + 3 + PAD_SIDE + (boxW - shape.width * k) / 2;
+      const oyTop = top - PAD_TOP - (boxH - shape.height * k) / 2;
+      const X = (cm: number) => ox + cm * k;
+      const Y = (cm: number) => oyTop - cm * k; // PDF y grows upwards
+      const seg = (x1: number, y1: number, x2: number, y2: number, thickness: number, color = INK, dashArray?: number[]) =>
+        page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness, color, dashArray });
+
+      const s = shape.shutter;
+      const w = shape.window;
+      page.drawRectangle({ x: X(w.x), y: Y(w.y + w.height), width: w.width * k, height: w.height * k, color: rgb(0.94, 0.97, 1) });
+      const pts = shape.outline;
+      const [b1, b2] = shape.bottom;
+      for (let n = 0; n < pts.length; n++) {
+        const a = pts[n];
+        const b = pts[(n + 1) % pts.length];
+        const isBottom = a.x === b1.x && a.y === b1.y && b.x === b2.x && b.y === b2.y;
+        if (isBottom && r.sides === 3) seg(X(a.x), Y(a.y), X(b.x), Y(b.y), 0.8, MUTED, [3, 2]);
+        else seg(X(a.x), Y(a.y), X(b.x), Y(b.y), 1.4);
+      }
+      if (s) drawLine(page, kit.fonts, "תריס", X(s.x + s.width / 2), Y(s.height / 2) - 3, { size: 7.5, color: MUTED, align: "center", docRtl: true });
+      drawLine(page, kit.fonts, "חלון", X(w.x + w.width / 2), Y(w.y + w.height / 2) - 3, { size: 7.5, color: MUTED, align: "center", docRtl: true });
+
+      const tick = 3;
+      const hDim = (x1: number, x2: number, y: number, label: string, below: boolean) => {
+        seg(x1, y, x2, y, 0.6, BLUE);
+        seg(x1, y - tick, x1, y + tick, 0.6, BLUE);
+        seg(x2, y - tick, x2, y + tick, 0.6, BLUE);
+        drawLine(page, kit.fonts, label, (x1 + x2) / 2, below ? y - 10 : y + 3, { size: 8, bold: true, color: INK, align: "center", docRtl: false });
+      };
+      const vDim = (y1: number, y2: number, x: number, label: string, right: boolean, color = BLUE) => {
+        seg(x, y1, x, y2, 0.6, color);
+        seg(x - tick, y1, x + tick, y1, 0.6, color);
+        seg(x - tick, y2, x + tick, y2, 0.6, color);
+        drawLine(page, kit.fonts, label, right ? x + 3 : x - 3, (y1 + y2) / 2 - 3, { size: 8, bold: true, color: INK, align: right ? "left" : "right", docRtl: false });
+      };
+      if (s) hDim(X(s.x), X(s.x + s.width), Y(0) + 6, cmText(s.width), false);
+      hDim(X(w.x), X(w.x + w.width), Y(shape.height) - 6, cmText(w.width), true);
+      if (s) vDim(Y(0), Y(s.height), X(s.x + s.width) + 6, cmText(s.height), true);
+      vDim(Y(w.y), Y(shape.height), X(w.x + w.width) + 6, cmText(w.height), true);
+      if (s) vDim(Y(0), Y(shape.height), X(Math.min(s.x, w.x)) - 6, cmText(totalHeightCm(r)), false, MUTED);
+    });
+    kit.y = top - CELL_H - 6;
+  }
+  drawLine(kit.page, kit.fonts, "מידות בס״מ", kit.M + kit.contentW, kit.y - 4, { size: 7.5, color: MUTED, align: "right", docRtl: true });
+  kit.y -= 14;
+}
+
 export function preframeOrderCsv(order: PreframeOrder, withPrices: boolean): string {
-  const head = ["#", "פריט", "מיקום", "רוחב ס״מ", "גובה ס״מ", "כמות", "צדדים", "מטר רץ", ...(withPrices ? ["מחיר"] : []), "הערות"];
+  const head = ["#", "פריט", "מיקום", "תריס רוחב ס״מ", "תריס גובה ס״מ", "חלון רוחב ס״מ", "חלון גובה ס״מ", "גובה כולל ס״מ", "עובי קיר ס״מ", "כמות", "צדדים", "מטר רץ", ...(withPrices ? ["מחיר"] : []), "הערות"];
   const rows = order.rows.filter((r) => r.widthCm > 0 && r.heightCm > 0 && r.qty > 0);
-  const body = rows.map((r, i) => [i + 1, r.reference, r.location, r.widthCm, r.heightCm, r.qty, r.sides, Math.round(rowMeters(r) * 100) / 100, ...(withPrices ? [order.pricePerM ? Math.round(rowMeters(r) * order.pricePerM * 100) / 100 : ""] : []), r.note]);
+  const body = rows.map((r, i) => [i + 1, r.reference, r.location, hasShutter(r) ? r.shutterWidthCm : "", hasShutter(r) ? r.shutterHeightCm : "", r.widthCm, r.heightCm, totalHeightCm(r), r.wallThicknessCm || "", r.qty, r.sides, Math.round(rowMeters(r) * 100) / 100, ...(withPrices ? [order.pricePerM ? Math.round(rowMeters(r) * order.pricePerM * 100) / 100 : ""] : []), r.note]);
   return toCsv([head, ...body]);
 }
