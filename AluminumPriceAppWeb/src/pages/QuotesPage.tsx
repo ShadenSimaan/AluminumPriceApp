@@ -1,11 +1,14 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, Copy, Factory, FilePlus2, Files, PhoneCall, Search, Trash2, Users } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { ChevronDown, Copy, Factory, FilePlus2, PhoneCall, Search, Trash2, Upload, UserPlus } from "lucide-react";
 import type { Customer, Manufacturer, Profile, Quote } from "../types";
 import { documentTypeLabel } from "../types";
 import ManufacturerBadge from "../quote/ManufacturerBadge";
 import { quoteManufacturers } from "../quote/manufacturers";
 import { customerName, dashboardStats, FOLLOW_UP_DAYS, quoteDisplayNumber, quoteMatches, quoteStatus, QUOTE_STATUSES, statusLabel, type QuoteStatus } from "../quote/status";
 import QuoteStatusSelect from "./QuoteStatusSelect";
+import type { DraftRow } from "../customers/customerImport";
+
+const CustomerImportDialog = React.lazy(() => import("../customers/CustomerImportDialog"));
 
 const money = new Intl.NumberFormat("he-IL", { style: "currency", currency: "ILS", maximumFractionDigits: 0 });
 const date = new Intl.DateTimeFormat("he-IL", { dateStyle: "medium" });
@@ -14,13 +17,10 @@ type DocFilter = "all" | "quote" | "payment_request";
 
 const DAY = 24 * 60 * 60 * 1000;
 
-export type QuotesView = "customers" | "documents";
-/** The list chosen last in this run of the app; every launch starts on the customers. */
-let lastView: QuotesView = "customers";
-
 /**
- * Every saved quotation and payment request: the month in numbers and the customers to call back on top (what the
- * old dashboard showed), then one searchable list, newest first.
+ * The לקוחות page — the app's home: the month in numbers and the customers to call back on top, then one searchable
+ * list of every saved quotation and payment request, newest first. A customer's name opens their card; customers
+ * without a document yet are listed at the end, so every customer is on the one list.
  */
 export default function QuotesPage({
   quotes,
@@ -34,8 +34,10 @@ export default function QuotesPage({
   onSetStatus,
   onNewQuote,
   onOpenProduction,
-  customersList,
-  initialView,
+  onOpenCustomer,
+  onNewCustomer,
+  onImportCustomers,
+  onNewQuoteForCustomer,
 }: {
   quotes: Quote[];
   customers: Customer[];
@@ -49,16 +51,13 @@ export default function QuotesPage({
   onNewQuote: () => void;
   /** Costing, supplier orders and cutting for a saved quotation. */
   onOpenProduction?: (id: string) => void;
-  /** The customer list (search, filters, cards), shown in the "לפי לקוח" view. */
-  customersList: ReactNode;
-  /** Forces a view (e.g. "back to customers"); otherwise the last one chosen. */
-  initialView?: QuotesView;
+  /** Opens the customer's card (all their documents, production and orders). */
+  onOpenCustomer: (customerId: string) => void;
+  onNewCustomer: () => void;
+  onImportCustomers: (rows: DraftRow[]) => void;
+  onNewQuoteForCustomer: (customerId: string) => void;
 }) {
-  const [view, setViewState] = useState<QuotesView>(initialView ?? lastView);
-  const setView = (v: QuotesView) => {
-    lastView = v;
-    setViewState(v);
-  };
+  const [importOpen, setImportOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<QuoteStatus | "all">("all");
   const [docFilter, setDocFilter] = useState<DocFilter>("all");
@@ -81,6 +80,37 @@ export default function QuotesPage({
   }, [searched]);
   const shown = statusFilter === "all" ? searched : searched.filter((q) => quoteStatus(q) === statusFilter);
   const shownTotal = shown.reduce((sum, q) => sum + (q.totals?.grand ?? 0), 0);
+  // Customers with no document yet: at the end of the list while nothing narrows it to documents.
+  const withoutDocs = useMemo(() => {
+    if (statusFilter !== "all" || docFilter !== "all") return [];
+    const has = new Set(quotes.map((q) => q.customerId));
+    const t = query.trim().toLowerCase();
+    return customers
+      .filter((c) => !has.has(c.id))
+      .filter((c) => !t || [c.name, c.phone, c.email, c.notes].filter(Boolean).join(" ").toLowerCase().includes(t))
+      .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+  }, [customers, quotes, query, statusFilter, docFilter]);
+  // a span on phones, where the whole card is already a button
+  const nameButton = (customerId: string, className = "") => (
+    <span
+      role="link"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.stopPropagation();
+          onOpenCustomer(customerId);
+        }
+      }}
+      className={`cursor-pointer font-semibold text-start hover:text-sky-700 hover:underline ${className}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        onOpenCustomer(customerId);
+      }}
+      title="כרטיס הלקוח"
+    >
+      {customerName(customers, customerId)}
+    </span>
+  );
 
   const chip = (key: QuoteStatus | "all", label: string) => (
     <button
@@ -102,20 +132,40 @@ export default function QuotesPage({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold">לקוחות</h2>
-          <p className="text-sm text-slate-500">
-            {view === "customers" ? "בוחרים לקוח — ומשם ההצעות, הייצור וכל ההזמנות שלו." : "כל ההצעות והחשבונות השמורים. לחיצה על שורה פותחת את המסמך."}
-          </p>
+          <p className="text-sm text-slate-500">כל הלקוחות וההצעות והחשבונות שלהם. לחיצה על שורה פותחת את המסמך, ועל שם הלקוח — את הכרטיס שלו.</p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={onNewQuote}>
-          <FilePlus2 className="w-4 h-4" aria-hidden />
-          הצעה חדשה
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn btn-secondary" onClick={() => setImportOpen(true)} title="ייבוא לקוחות מקובץ CSV / Excel / אנשי קשר">
+            <Upload className="w-4 h-4" aria-hidden />
+            <span className="hidden sm:inline">ייבוא</span>
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={onNewCustomer}>
+            <UserPlus className="w-4 h-4" aria-hidden />
+            לקוח חדש
+          </button>
+          <button type="button" className="btn btn-primary" onClick={onNewQuote}>
+            <FilePlus2 className="w-4 h-4" aria-hidden />
+            הצעה חדשה
+          </button>
+        </div>
       </div>
+      {importOpen && (
+        <React.Suspense fallback={null}>
+          <CustomerImportDialog
+            customers={customers}
+            onClose={() => setImportOpen(false)}
+            onImport={(rows) => {
+              onImportCustomers(rows);
+              setImportOpen(false);
+            }}
+          />
+        </React.Suspense>
+      )}
 
       {quotes.length > 0 && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-          <Kpi label="הצעות פתוחות" value={String(stats.openCount)} hint={`שווי ${money.format(stats.openValue)}`} onClick={() => (setView("documents"), setStatusFilter("sent"))} />
-          <Kpi label="אושרו החודש" value={money.format(stats.approvedThisMonthValue)} hint={`${stats.approvedThisMonthCount} הצעות`} onClick={() => (setView("documents"), setStatusFilter("approved"))} />
+          <Kpi label="הצעות פתוחות" value={String(stats.openCount)} hint={`שווי ${money.format(stats.openValue)}`} onClick={() => setStatusFilter("sent")} />
+          <Kpi label="אושרו החודש" value={money.format(stats.approvedThisMonthValue)} hint={`${stats.approvedThisMonthCount} הצעות`} onClick={() => setStatusFilter("approved")} />
           <Kpi label="נוצרו החודש" value={String(stats.createdThisMonth)} />
           <Kpi label="אחוז סגירה" value={stats.winRate == null ? "—" : `${Math.round(stats.winRate * 100)}%`} hint="מתוך שאושרו או נדחו" />
         </div>
@@ -161,32 +211,6 @@ export default function QuotesPage({
         </div>
       )}
 
-      <div className="inline-flex justify-self-start rounded-xl border border-slate-200 bg-slate-100 p-1 gap-1" role="tablist" aria-label="תצוגה">
-        {([
-          ["customers", "לפי לקוח", Users, customers.length],
-          ["documents", "כל המסמכים", Files, quotes.length],
-        ] as const).map(([key, label, Icon, n]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={view === key}
-            onClick={() => setView(key)}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-              view === key ? "bg-white text-sky-700 shadow-sm" : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <Icon className="w-4 h-4" aria-hidden />
-            {label}
-            <span className={`text-xs ${view === key ? "text-sky-500" : "text-slate-400"}`}>{n}</span>
-          </button>
-        ))}
-      </div>
-
-      {view === "customers" ? (
-        customersList
-      ) : (
-      <>
       <div className="flex flex-wrap items-center gap-2">
         <label className="relative flex-1 min-w-0 basis-full sm:basis-[14rem]">
           <Search className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-slate-400" aria-hidden />
@@ -195,6 +219,7 @@ export default function QuotesPage({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="חיפוש לפי לקוח, טלפון, מספר הצעה או מיקום"
+            aria-label="חיפוש לקוח או מסמך"
             className="w-full rounded-lg border border-slate-300 bg-white ps-9 pe-3 py-2 text-sm"
           />
         </label>
@@ -215,9 +240,9 @@ export default function QuotesPage({
         {QUOTE_STATUSES.map((s) => chip(s, statusLabel(s)))}
       </div>
 
-      {shown.length === 0 ? (
+      {shown.length === 0 && withoutDocs.length === 0 ? (
         <div className="text-center text-slate-500 py-10 text-sm">
-          {quotes.length === 0 ? "עדיין אין מסמכים שמורים. הצעה נשמרת אוטומטית ברגע שיש לה שם לקוח." : "אין מסמכים שמתאימים לחיפוש."}
+          {quotes.length === 0 && customers.length === 0 ? "עדיין אין לקוחות. מוסיפים לקוח חדש, או יוצרים הצעה — היא נשמרת ברגע שיש לה שם לקוח." : "אין לקוחות או מסמכים שמתאימים לחיפוש."}
         </div>
       ) : (
         <>
@@ -227,7 +252,7 @@ export default function QuotesPage({
             <li key={q.id} className={`rounded-xl border p-3 grid gap-2 ${q.id === openQuoteId ? "border-sky-300 bg-sky-50/60" : "border-slate-200 bg-white"}`}>
               <button type="button" className="text-start grid gap-0.5" onClick={() => onOpenQuote(q.id)}>
                 <span className="flex items-baseline justify-between gap-2">
-                  <span className="font-semibold truncate">{customerName(customers, q.customerId)}</span>
+                  {nameButton(q.customerId, "truncate")}
                   <span className="font-bold tabular-nums whitespace-nowrap" dir="ltr">{money.format(q.totals?.grand ?? 0)}</span>
                 </span>
                 <span className="text-xs text-slate-500">
@@ -251,8 +276,19 @@ export default function QuotesPage({
               </div>
             </li>
           ))}
+          {withoutDocs.map((c) => (
+            <li key={c.id} className="rounded-xl border border-dashed border-slate-200 bg-white p-3 flex items-center gap-2">
+              <button type="button" className="flex-1 min-w-0 text-start" onClick={() => onOpenCustomer(c.id)}>
+                <span className="block font-semibold truncate">{c.name}</span>
+                <span className="block text-xs text-slate-500">{c.phone ? <span dir="ltr">{c.phone}</span> : null} {c.phone ? "· " : ""}אין מסמכים עדיין</span>
+              </button>
+              <button type="button" className="btn btn-ghost px-2 text-sky-700" aria-label={`הצעה חדשה ל${c.name}`} onClick={() => onNewQuoteForCustomer(c.id)}>
+                <FilePlus2 className="w-4 h-4" />
+              </button>
+            </li>
+          ))}
           <li className="flex justify-between text-sm text-slate-600 px-1 pt-1">
-            <span>{shown.length} מסמכים</span>
+            <span>{shown.length} מסמכים{withoutDocs.length ? ` · ${withoutDocs.length} לקוחות בלי מסמך` : ""}</span>
             <span>
               סה״כ: <b className="tabular-nums" dir="ltr">{money.format(shownTotal)}</b>
             </span>
@@ -287,7 +323,7 @@ export default function QuotesPage({
                       <div className="text-xs text-slate-500">{documentTypeLabel(q.documentType)}</div>
                     </td>
                     <td className="py-2.5 px-2">
-                      <div className="font-semibold">{customerName(customers, q.customerId)}</div>
+                      {nameButton(q.customerId)}
                       {isOpen && <div className="text-xs text-sky-700">פתוח כעת</div>}
                     </td>
                     <td className="py-2.5 px-2 whitespace-nowrap text-slate-600">{date.format(q.date)}</td>
@@ -326,18 +362,33 @@ export default function QuotesPage({
                   </tr>
                 );
               })}
+              {withoutDocs.map((c) => (
+                <tr key={c.id} className="border-b border-slate-100 cursor-pointer hover:bg-slate-50" onClick={() => onOpenCustomer(c.id)}>
+                  <td className="py-2.5 px-2 text-slate-400">—</td>
+                  <td className="py-2.5 px-2">
+                    <div className="font-semibold">{c.name}</div>
+                    {c.phone && <div className="text-xs text-slate-500" dir="ltr">{c.phone}</div>}
+                  </td>
+                  <td className="py-2.5 px-2 text-slate-400 text-xs" colSpan={5}>
+                    אין מסמכים עדיין
+                  </td>
+                  <td className="py-2.5 px-2 whitespace-nowrap" onClick={(event) => event.stopPropagation()}>
+                    <button type="button" className="btn btn-ghost px-2 text-sky-700" title="הצעה חדשה ללקוח" aria-label={`הצעה חדשה ל${c.name}`} onClick={() => onNewQuoteForCustomer(c.id)}>
+                      <FilePlus2 className="w-4 h-4" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
           <div className="flex justify-between text-sm text-slate-600 px-2 pt-3">
-            <span>{shown.length} מסמכים</span>
+            <span>{shown.length} מסמכים{withoutDocs.length ? ` · ${withoutDocs.length} לקוחות בלי מסמך` : ""}</span>
             <span>
               סה״כ: <b className="tabular-nums" dir="ltr">{money.format(shownTotal)}</b>
             </span>
           </div>
         </div>
         </>
-      )}
-      </>
       )}
     </section>
   );

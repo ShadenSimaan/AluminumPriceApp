@@ -992,7 +992,7 @@ export async function buildPreframeOrderPdf(order: PreframeOrder, ctx: ProjectDo
           cmText(totalHeightCm(r)),
           r.wallThicknessCm > 0 ? cmText(r.wallThicknessCm) : "—",
           String(r.qty),
-          SIDES_LABELS[r.sides],
+          r.sides === 3 ? "דלת — ללא תחתון" : SIDES_LABELS[4],
           fmtNum(rowMeters(r), 2),
           ...(opts.withPrices ? [order.pricePerM ? fmtMoney(rowMeters(r) * order.pricePerM) : "—"] : []),
           r.note,
@@ -1011,7 +1011,7 @@ export async function buildPreframeOrderPdf(order: PreframeOrder, ctx: ProjectDo
   kit.heading("הסברים", 10);
   for (const line of [
     "המידות הן מידות הפריקסט החיצוניות בס״מ: ארגז התריס (למעלה) רוחב × גובה, והחלון (מתחתיו, במרכז) רוחב × גובה.",
-    "3 צדדים = ללא פרופיל תחתון (דלתות / ספים) — מסומן בקו מקווקו. מטר רץ = היקף הצורה × כמות.",
+    "3 צדדים = דלת: ללא פרופיל תחתון — מסומן בשרטוט בקו מקווקו ובתווית כתומה. מטר רץ = היקף הצורה × כמות.",
   ])
     kit.text(line, { size: 8.5, color: MUTED });
   kit.gap(6);
@@ -1029,7 +1029,7 @@ function drawPreframeShapes(kit: DocKit, rows: PreframeRow[]) {
   const CELL_H = 190;
   const cellW = kit.contentW / PER_ROW;
   const BLUE = rgb(0.01, 0.52, 0.78);
-  const PAD_TOP = 40;
+  const PAD_TOP = 50;
   const PAD_BOTTOM = 26;
   const PAD_SIDE = 44;
   for (let i = 0; i < rows.length; i += PER_ROW) {
@@ -1069,7 +1069,16 @@ function drawPreframeShapes(kit: DocKit, rows: PreframeRow[]) {
         else seg(X(a.x), Y(a.y), X(b.x), Y(b.y), 1.4);
       }
       if (s) drawLine(page, kit.fonts, "תריס", X(s.x + s.width / 2), Y(s.height / 2) - 3, { size: 7.5, color: MUTED, align: "center", docRtl: true });
-      drawLine(page, kit.fonts, "חלון", X(w.x + w.width / 2), Y(w.y + w.height / 2) - 3, { size: 7.5, color: MUTED, align: "center", docRtl: true });
+      const door = r.sides === 3;
+      drawLine(page, kit.fonts, door ? "דלת" : "חלון", X(w.x + w.width / 2), Y(w.y + w.height / 2) - 3, { size: door ? 10 : 7.5, bold: door, color: door ? WARN : MUTED, align: "center", docRtl: true });
+      if (door) {
+        // what the open bottom means, on the edge itself and as a tag at the top of the drawing
+        drawLine(page, kit.fonts, "ללא תחתון", X(w.x + w.width / 2), Y(shape.height) + 4, { size: 7, bold: true, color: WARN, align: "center", docRtl: true });
+        const tag = "דלת · 3 צדדים · ללא תחתון";
+        const tagW = measure(tag, kit.fonts, 8, true) + 10;
+        page.drawRectangle({ x: left + 9, y: top - 31, width: tagW, height: 14, color: WARN_FILL, borderColor: WARN, borderWidth: 0.8 });
+        drawLine(page, kit.fonts, tag, left + 9 + tagW / 2, top - 27, { size: 8, bold: true, color: WARN, align: "center", docRtl: true });
+      }
 
       const tick = 3;
       const hDim = (x1: number, x2: number, y: number, label: string, below: boolean) => {

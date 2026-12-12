@@ -9,7 +9,6 @@ import QuotePage from "./QuotePage";
 import AppSidebar, { tabLabel } from "./shell/AppSidebar";
 import QuotesPage from "./pages/QuotesPage";
 import type { QuoteStatus } from "./quote/status";
-import CustomersPage from "./CustomersPage";
 import { CustomerFormDialog, type CustomerDraft } from "./pages/customerUi";
 import CustomerContextBar from "./shell/CustomerContextBar";
 import type { RfqSlice } from "./rfq/rfqState";
@@ -1950,21 +1949,10 @@ export default function App() {
         {/* Pages */}
         {state.ui.tab === "quotes" || state.ui.tab === "dashboard" || state.ui.tab === "customers" ? (
           <QuotesPage
-            key={state.ui.tab === "customers" ? "customers" : "quotes"}
-            initialView={state.ui.tab === "customers" ? "customers" : undefined}
-            customersList={
-              <CustomersPage
-                embedded
-                customers={state.customers}
-                quotes={state.quotes}
-                onOpenCustomer={openCustomer}
-                onNewCustomer={() => setCustomerForm({ mode: "new" })}
-                onOpenPdfFolder={isTauri() ? handleOpenPdfFolder : undefined}
-                onDeleteCustomer={deleteCustomer}
-                onDuplicateCustomer={duplicateCustomer}
-                onImportCustomers={importCustomers}
-              />
-            }
+            onOpenCustomer={openCustomer}
+            onNewCustomer={() => setCustomerForm({ mode: "new" })}
+            onImportCustomers={importCustomers}
+            onNewQuoteForCustomer={newQuoteForCustomer}
             quotes={state.quotes}
             customers={state.customers}
             profiles={state.profiles}

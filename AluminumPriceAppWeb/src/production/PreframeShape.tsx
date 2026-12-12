@@ -74,9 +74,22 @@ export function PreframeShape({
           תריס
         </text>
       )}
-      <text x={X(w.x + w.width / 2)} y={Y(w.y + w.height / 2) + 4} textAnchor="middle" fontSize={10} fill="#64748b">
-        חלון
+      <text x={X(w.x + w.width / 2)} y={Y(w.y + w.height / 2) + 4} textAnchor="middle" fontSize={open ? 12 : 10} fontWeight={open ? 700 : 400} fill={open ? "#b45309" : "#64748b"}>
+        {open ? "דלת" : "חלון"}
       </text>
+      {open && (
+        <text x={X(w.x + w.width / 2)} y={Y(shape.height) - 4} textAnchor="middle" fontSize={9} fontWeight={700} fill="#b45309">
+          ללא תחתון
+        </text>
+      )}
+      {open && (
+        <g>
+          <rect x={4} y={3} width={118} height={17} rx={8} fill="#fffbeb" stroke="#f59e0b" />
+          <text x={63} y={15} textAnchor="middle" fontSize={10} fontWeight={700} fill="#b45309">
+            דלת · 3 צדדים · ללא תחתון
+          </text>
+        </g>
+      )}
 
       {s ? hDim(X(s.x), X(s.x + s.width), Y(0) - 8, format(s.width), false) : null}
       {hDim(X(w.x), X(w.x + w.width), Y(shape.height) + 8, format(w.width), true)}

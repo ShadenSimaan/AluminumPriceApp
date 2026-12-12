@@ -40,7 +40,7 @@ export type PreframeOrder = {
   pricePerM: number;
 };
 
-export const SIDES_LABELS: Record<PreframeSides, string> = { 4: "4 צדדים", 3: "3 צדדים (ללא תחתון)" };
+export const SIDES_LABELS: Record<PreframeSides, string> = { 4: "4 צדדים", 3: "3 צדדים — דלת (ללא תחתון)" };
 
 export function emptyPreframeOrder(): PreframeOrder {
   return { rows: [], supplier: "", supplierPhone: "", material: "", notes: "", pricePerM: 0 };
