@@ -1,5 +1,6 @@
 // הזמנת מנועים — one job's motors for the shutter-motor factory: per opening the shutter size and weight, the
 // motor capacity (sized, or chosen by hand), cable side, control and notes; PDF / Excel for the factory.
+import { WhatsappButton } from "./WhatsappButton";
 import { FileDown, FileSpreadsheet, RotateCcw, Settings2, Trash2 } from "lucide-react";
 import type { Quote } from "../types";
 import type { ShutterMotorSettings } from "../quote/shutterMotors";
@@ -15,6 +16,7 @@ export function MotorOrderTab({
   updateProject,
   onExportPdf,
   onExportCsv,
+  onSendWhatsapp,
   onOpenSettings,
 }: {
   quote: Quote;
@@ -23,6 +25,7 @@ export function MotorOrderTab({
   updateProject: (fn: (p: ProjectRecord) => ProjectRecord) => void;
   onExportPdf: (withPrices: boolean) => void;
   onExportCsv: (withPrices: boolean) => void;
+  onSendWhatsapp: () => void;
   onOpenSettings: () => void;
 }) {
   const all = motorOrderRows(quote.items, motors, project.motorEdits, true);
@@ -61,6 +64,7 @@ export function MotorOrderTab({
             <FileDown className="w-4 h-4" aria-hidden />
             PDF למפעל
           </button>
+          <WhatsappButton onClick={onSendWhatsapp} phone={motors.supplierPhone} setupHint="מחירון מנועים (טלפון הספק)" disabled={!rows.length} label="וואטסאפ למפעל" />
         </>
       }
     >

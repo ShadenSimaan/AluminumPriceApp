@@ -334,6 +334,12 @@ export type GlassSupplierContact = {
   notes: string;
 };
 
+/** Supplier orders whose suppliers are kept in that order's settings (glass has its own list, motors one supplier). */
+export type SupplierKind = "profiles" | "hardware" | "preframes";
+
+/** A supplier of profiles / hardware / pre-frames: who the order goes to and where it is sent on WhatsApp. */
+export type OrderSupplier = GlassSupplierContact & { kind: SupplierKind };
+
 export type GlassOrderStatus = "draft" | "sent" | "confirmed" | "supplied" | "cancelled";
 
 /** One glass unit line sent to the factory (sizes are finished glass sizes, mm). */
@@ -382,5 +388,7 @@ export type ProductionState = {
   projects: Record<string, ProjectRecord>;
   glassOrders: GlassOrder[];
   glassSuppliers: GlassSupplierContact[];
+  /** Suppliers of the other orders, each listed in its order's settings. */
+  orderSuppliers: OrderSupplier[];
   nextGlassOrderNumber: number;
 };

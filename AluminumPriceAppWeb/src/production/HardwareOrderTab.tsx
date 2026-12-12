@@ -1,5 +1,6 @@
 // הזמנת פרזול ואביזרים — the hardware a job needs (from the hardware rules: series + opening type, per sash /
 // item / metre), grouped for the supplier, with photos; quantities and prices editable per job.
+import { WhatsappButton } from "./WhatsappButton";
 import { FileDown, FileSpreadsheet, RotateCcw, Settings2, Trash2 } from "lucide-react";
 import type { ProjectCosting } from "./compute";
 import type { ProjectRecord } from "./types";
@@ -13,6 +14,9 @@ export function HardwareOrderTab({
   updateProject,
   onExportPdf,
   onExportCsv,
+  onSendWhatsapp,
+  supplierNames,
+  supplierPhone,
   onOpenSettings,
 }: {
   costing: ProjectCosting;
@@ -20,6 +24,11 @@ export function HardwareOrderTab({
   updateProject: (fn: (p: ProjectRecord) => ProjectRecord) => void;
   onExportPdf: (withPrices: boolean) => void;
   onExportCsv: (withPrices: boolean) => void;
+  onSendWhatsapp: () => void;
+  /** Supplier names from הגדרות פרזול, offered while typing. */
+  supplierNames: string[];
+  /** The chosen supplier's phone (empty = not set). */
+  supplierPhone?: string;
   onOpenSettings: () => void;
 }) {
   const setEdit = (key: string, patch: { qty?: number; price?: number; removed?: boolean }) =>
@@ -43,14 +52,21 @@ export function HardwareOrderTab({
             <FileDown className="w-4 h-4" aria-hidden />
             הזמנה לספק PDF
           </button>
+          <WhatsappButton onClick={onSendWhatsapp} phone={supplierPhone} setupHint="הגדרות פרזול ← ספקים" disabled={!costing.hardware.length} />
         </>
       }
     >
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <label className="flex items-center gap-2">
           ספק פרזול
-          <TextField value={project.hardwareSupplier} onCommit={(v) => updateProject((p) => ({ ...p, hardwareSupplier: v }))} placeholder="קליל / גרציאני / …" />
+          <TextField value={project.hardwareSupplier} onCommit={(v) => updateProject((p) => ({ ...p, hardwareSupplier: v }))} placeholder="קליל / גרציאני / …" list="hardware-suppliers" />
+          <datalist id="hardware-suppliers">
+            {supplierNames.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
         </label>
+        <span className="text-xs text-slate-500" dir="auto">{supplierPhone?.trim() ? `וואטסאפ: ${supplierPhone}` : "אין טלפון לספק — בהגדרות פרזול ← ספקים"}</span>
         {removed > 0 && (
           <button type="button" className="btn btn-ghost py-1 text-xs" onClick={() => updateProject((p) => ({ ...p, hardwareEdits: Object.fromEntries(Object.entries(p.hardwareEdits).map(([k, v]) => [k, { ...v, removed: false }])) }))}>
             <RotateCcw className="w-3.5 h-3.5" aria-hidden />

@@ -20,16 +20,18 @@ import type { ShutterMotorSettings } from "../quote/shutterMotors";
 import { HardwareOrderTab } from "./HardwareOrderTab";
 import { ProfileOrderTab } from "./ProfileOrderTab";
 import { PreframeOrderTab } from "./PreframeOrderTab";
-import { preframeTotals, preframeWhatsappMessage } from "./preframeOrder";
+import { preframeTotals } from "./preframeOrder";
 import { DEFAULT_COMPANY_NAME, normalizeWhatsappPhone, sendPdfOnWhatsapp, whatsappSentMessage } from "../share/whatsapp";
 import { profileOrderRows, rowKg } from "./profileOrder";
 import { jobFolderName, productionFilename, saveCsv, saveProductionPdf } from "./exports";
 import { ils, num1 } from "./format";
-import type { CostingSettings, ProductionState, ProjectRecord } from "./types";
+import type { CostingSettings, ProductionState, ProjectRecord, SupplierKind } from "./types";
 import type { ProjectDocContext } from "./pdf/productionPdfs";
 import type { OrderKind } from "./ProductionPage";
 import { JOB_SWITCHES } from "./jobSwitches";
 import { Collapsible, VerifyBadge } from "./ui";
+import { SupplierContactsEditor } from "./SupplierContactsEditor";
+import { findSupplier, missingSupplierNames, newOrderSupplier, supplierOrderMessage, suppliersOf } from "./supplierContacts";
 
 export type JobOrderKind = "profiles" | "hardware" | "motors" | "preframes" | "cutting";
 
@@ -71,8 +73,8 @@ const TEXT: Record<JobOrderKind, { title: string; intro: string; settings: strin
   },
   preframes: {
     title: "הזמנת פריקסטים",
-    intro: "בוחרים לקוח ופותחים עבודה: מזינים רוחב × גובה לכל פריקסט (המסגרת שמותקנת בפתח לפני החלון), או מעתיקים את מידות הפריטים. מפיקים PDF לספק.",
-    settings: "",
+    intro: "בוחרים לקוח ופותחים עבודה: מזינים מידות תריס וחלון לכל פריקסט (המסגרת שמותקנת בפתח לפני החלון), או מייבאים מ-Excel. מפיקים PDF לספק ושולחים לו בוואטסאפ.",
+    settings: "ספקי פריקסטים",
     icon: SquareDashed,
   },
   cutting: {
@@ -301,24 +303,104 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
       fail(e);
     }
   }
-  async function sendPreframeWhatsapp() {
-    const order = project.preframes;
-    const phone = normalizeWhatsappPhone(order.supplierPhone);
+  const companyName = state.rfqSettings?.companyDefaults?.name || DEFAULT_COMPANY_NAME;
+
+  /** Builds the supplier PDF and opens WhatsApp to the supplier's phone with the order message. */
+  async function sendToSupplier(args: {
+    orderLabel: string;
+    supplierName: string;
+    phone: string | undefined;
+    contact?: string;
+    /** Where the phone is set, for the "no phone" message. */
+    whereToSet: string;
+    summary: string;
+    filename: string;
+    build: () => Promise<Uint8Array>;
+  }) {
+    const phone = normalizeWhatsappPhone(args.phone);
     if (!phone) {
-      showToast(order.supplierPhone.trim() ? "מספר הטלפון של הספק לא תקין" : "הזינו את טלפון הספק (בפרטי ההזמנה למטה) כדי לשלוח בוואטסאפ", "error");
+      const who = args.supplierName.trim() ? `לספק ״${args.supplierName.trim()}״` : "לספק";
+      showToast(args.phone?.trim() ? `מספר הטלפון ${who} לא תקין — תקנו ב${args.whereToSet}` : `אין טלפון ${who} — הוסיפו אותו ב${args.whereToSet}`, "error");
       return;
     }
     try {
-      const m = await import("./pdf/productionPdfs");
-      const bytes = await m.buildPreframeOrderPdf(order, docCtx(order.supplier), { withPrices: false });
-      const filename = productionFilename("preframe_order", customer, quoteDisplayNumber(quote), "pdf");
-      const message = preframeWhatsappMessage(order, { customerName: customer, quoteLabel, companyName: state.rfqSettings?.companyDefaults?.name || DEFAULT_COMPANY_NAME });
-      const res = await sendPdfOnWhatsapp({ bytes, filename, phone, message });
+      const bytes = await args.build();
+      const message = supplierOrderMessage({ greet: args.contact || args.supplierName, orderLabel: args.orderLabel, customerName: customer, quoteLabel, summary: args.summary, companyName });
+      const res = await sendPdfOnWhatsapp({ bytes, filename: args.filename, phone, message });
       if (res.success) showToast(whatsappSentMessage(res), "success");
       else showToast(res.error, "error");
     } catch (e) {
       fail(e);
     }
+  }
+
+  async function sendProfilesWhatsapp(supplier: string) {
+    const rows = profileOrderRows(costing, project, settings.kgPriceBySeries).filter((r) => r.supplier === supplier);
+    const contact = findSupplier(state.production.orderSuppliers, "profiles", supplier);
+    const bars = rows.reduce((s, r) => s + r.bars, 0);
+    const kg = rows.reduce((s, r) => s + rowKg(r), 0);
+    await sendToSupplier({
+      orderLabel: "הזמנת פרופילים",
+      supplierName: supplier,
+      phone: contact?.phone,
+      contact: contact?.contact,
+      whereToSet: "הגדרות פרופילים ← ספקים",
+      summary: `${rows.length} מק״טים, ${bars} מוטות, ${num1.format(kg)} ק״ג${project.profileColor.trim() ? `, צבע ${project.profileColor.trim()}` : ""}`,
+      filename: productionFilename("profile_order", `${supplier} ${customer}`, quoteDisplayNumber(quote), "pdf"),
+      build: async () => (await import("./pdf/productionPdfs")).buildProfileOrderPdf(rows, { ...docCtx(supplier), notes: project.profileNotes, color: project.profileColor }, { withPrices: false }),
+    });
+  }
+
+  async function sendHardwareWhatsapp() {
+    const contact = findSupplier(state.production.orderSuppliers, "hardware", project.hardwareSupplier);
+    const name = project.hardwareSupplier.trim() || contact?.name || "";
+    await sendToSupplier({
+      orderLabel: "הזמנת פרזול ואביזרים",
+      supplierName: name,
+      phone: contact?.phone,
+      contact: contact?.contact,
+      whereToSet: "הגדרות פרזול ← ספקים",
+      summary: `${costing.hardware.length} פריטים`,
+      filename: productionFilename("hardware_order", customer, quoteDisplayNumber(quote), "pdf"),
+      build: async () => (await import("./pdf/productionPdfs")).buildHardwareOrderPdf(costing.hardware, docCtx(name), { withPrices: false }),
+    });
+  }
+
+  async function sendMotorsWhatsapp() {
+    const motors = state.shutterMotors;
+    const rows = motorOrderRows(quote.items, motors, project.motorEdits);
+    await sendToSupplier({
+      orderLabel: "הזמנת מנועים",
+      supplierName: motors.supplier,
+      phone: motors.supplierPhone,
+      whereToSet: "מחירון מנועים (טלפון הספק)",
+      summary: `${rows.reduce((s, r) => s + r.qty, 0)} מנועים`,
+      filename: productionFilename("motor_order", customer, quoteDisplayNumber(quote), "pdf"),
+      build: async () =>
+        (await import("./pdf/productionPdfs")).buildMotorOrderPdf(rows, { ...docCtx(motors.supplier), notes: project.motorNotes }, {
+          withPrices: false,
+          kgPerM2: motors.kgPerM2,
+          supplierPhone: motors.supplierPhone,
+          supplierEmail: motors.supplierEmail,
+        }),
+    });
+  }
+
+  async function sendPreframeWhatsapp() {
+    const order = project.preframes;
+    const contact = findSupplier(state.production.orderSuppliers, "preframes", order.supplier);
+    const t = preframeTotals(order);
+    await sendToSupplier({
+      orderLabel: "הזמנת פריקסטים",
+      supplierName: order.supplier.trim() || contact?.name || "",
+      // orders made before the supplier list kept the phone on the order
+      phone: contact?.phone || order.supplierPhone,
+      contact: contact?.contact,
+      whereToSet: "ספקי פריקסטים",
+      summary: `${t.pieces} פריקסטים, ${num1.format(t.meters)} מטר רץ${order.material.trim() ? `, ${order.material.trim()}` : ""}`,
+      filename: productionFilename("preframe_order", customer, quoteDisplayNumber(quote), "pdf"),
+      build: async () => (await import("./pdf/productionPdfs")).buildPreframeOrderPdf(order, docCtx(order.supplier || contact?.name), { withPrices: false }),
+    });
   }
   async function exportPreframeCsv(withPrices: boolean) {
     const m = await import("./pdf/productionPdfs");
@@ -374,7 +456,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
       </div>
 
       {kind === "profiles" ? (
-        <ProfileOrderTab costing={costing} project={project} settings={settings} updateProject={updateProject} onExportPdf={exportProfileOrder} onExportCsv={exportProfileCsv} />
+        <ProfileOrderTab costing={costing} project={project} settings={settings} updateProject={updateProject} onExportPdf={exportProfileOrder} onExportCsv={exportProfileCsv} onSendWhatsapp={sendProfilesWhatsapp} phoneFor={(name) => findSupplier(state.production.orderSuppliers, "profiles", name)?.phone} />
       ) : kind === "motors" ? (
         <MotorOrderTab
           quote={quote}
@@ -383,6 +465,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
           updateProject={updateProject}
           onExportPdf={exportMotorPdf}
           onExportCsv={exportMotorCsv}
+          onSendWhatsapp={sendMotorsWhatsapp}
           onOpenSettings={() => onSettingsOpen(true)}
         />
       ) : kind === "preframes" ? (
@@ -394,6 +477,8 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
           onExportPdf={exportPreframePdf}
           onExportCsv={exportPreframeCsv}
           onSendWhatsapp={sendPreframeWhatsapp}
+          suppliers={suppliersOf(state.production.orderSuppliers, "preframes")}
+          onOpenSettings={() => onSettingsOpen(true)}
         />
       ) : kind === "cutting" ? (
         <CuttingView costing={costing} settings={settings} onExport={exportCuttingPdf} onOpenSettings={() => onSettingsOpen(true)} />
@@ -404,6 +489,9 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
           updateProject={updateProject}
           onExportPdf={exportHardwarePdf}
           onExportCsv={exportHardwareCsv}
+          onSendWhatsapp={sendHardwareWhatsapp}
+          supplierNames={suppliersOf(state.production.orderSuppliers, "hardware").map((x) => x.name).filter((n) => n.trim())}
+          supplierPhone={findSupplier(state.production.orderSuppliers, "hardware", project.hardwareSupplier)?.phone}
           onOpenSettings={() => onSettingsOpen(true)}
         />
       )}
@@ -431,6 +519,34 @@ function OrderSettings({
   const catalog = useMemo(() => effectiveCatalog(s), [s]);
   const t = TEXT[kind];
   const missingKg = catalog.series.filter((x) => s.kgPriceBySeries[x] == null);
+  const prod = state.production;
+  const supplierKind: SupplierKind | null = kind === "profiles" || kind === "hardware" || kind === "preframes" ? kind : null;
+  const projects = Object.values(prod.projects);
+  const usedNames =
+    kind === "profiles"
+      ? [...catalog.profiles.values()].map((p) => p.supplier)
+      : kind === "hardware"
+      ? [...projects.map((p) => p.hardwareSupplier), ...catalog.accessories.map((a) => a.supplier)]
+      : projects.map((p) => p.preframes.supplier);
+  const suppliersSection = supplierKind && (
+    <Collapsible
+      title="ספקים ואנשי קשר"
+      subtitle="לאן נשלחת ההזמנה: שם הספק, טלפון לוואטסאפ, איש קשר ודוא״ל. ההזמנה מוצאת את הספק לפי השם."
+      defaultOpen
+    >
+      <SupplierContactsEditor
+        suppliers={suppliersOf(prod.orderSuppliers, supplierKind)}
+        onChange={(list) => onUpdateProduction((p) => ({ ...p, orderSuppliers: [...p.orderSuppliers.filter((x) => x.kind !== supplierKind), ...list] }))}
+        makeNew={(name) => ({
+          ...newOrderSupplier(supplierKind, name),
+          // a phone typed on a pre-frame order before suppliers moved here
+          phone: (supplierKind === "preframes" && name && projects.find((p) => p.preframes.supplier.trim() === name && p.preframes.supplierPhone.trim())?.preframes.supplierPhone) || "",
+        })}
+        addLabel="ספק חדש"
+        suggestions={missingSupplierNames(prod.orderSuppliers, supplierKind, usedNames)}
+      />
+    </Collapsible>
+  );
   return (
     <div className="grid gap-3 w-full min-w-0">
       <div className="quote-toolbar lg:sticky lg:top-0 z-30 px-3 sm:px-4 py-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-sm flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -450,18 +566,23 @@ function OrderSettings({
           ? "מחירי הקנייה של האלומיניום (לק״ג, לפני מע״מ) ונתוני כל מק״ט — משקל למטר, אורך מוט ושרטוט. ההזמנה והעלויות מחושבות מכאן. פנימי בלבד."
           : kind === "motors"
           ? "מחירון המנועים של הספק לפי כושר הרמה (לפני מע״מ), משקל התריס לכל מ״ר, התוספת למנוע במחיר ללקוח, והוספת מנוע אוטומטית לפריט עם תריס. תוספות המנוע בהצעה, העלויות וההזמנה מחושבות מכאן."
+          : kind === "preframes"
+          ? "ספקי הפריקסטים: שם, טלפון לוואטסאפ ואיש קשר. בהזמנה בוחרים ספק, וה-PDF נשלח אליו בלחיצה."
           : kind === "cutting"
           ? "הגדרות מיטוב החיתוך: אורך המוט, עובי המסור, חיתוך הקצוות והשארית הקצרה ביותר שנשמרת לשימוש."
           : "איזה פרזול ואביזרים נדרשים לכל סדרה וסוג פתיחה ובאיזו כמות, ומחיר הקנייה של כל מק״ט (לפני מע״מ). ההזמנה והעלויות מחושבות מכאן. פנימי בלבד."}
       </p>
       {kind === "motors" ? (
         <ShutterMotorPanel value={state.shutterMotors} onChange={onUpdateMotors} />
+      ) : kind === "preframes" ? (
+        suppliersSection
       ) : kind === "cutting" ? (
         <Collapsible title="הגדרות חיתוך" subtitle="אורך מוט, עובי מסור, חיתוך קצוות ושאריות" defaultOpen>
           <CuttingSettingsFields s={s} set={set} />
         </Collapsible>
       ) : kind === "profiles" ? (
         <>
+          {suppliersSection}
           <Collapsible title="אלומיניום — מחיר לק״ג לפי סדרה" subtitle="מחיר רכישה לק״ג לפני מע״מ" defaultOpen badge={missingKg.length ? <VerifyBadge>{missingKg.length} סדרות ללא מחיר</VerifyBadge> : undefined}>
             <KgPrices s={s} set={set} series={catalog.series} />
           </Collapsible>
@@ -471,6 +592,7 @@ function OrderSettings({
         </>
       ) : (
         <>
+          {suppliersSection}
           <Collapsible
             title="כללי פרזול ואביזרים לפי סדרה"
             subtitle="לכל סדרה וסוג פתיחה: איזה מק״ט, כמה לכנף / לפריט / למטר"

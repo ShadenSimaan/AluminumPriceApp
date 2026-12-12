@@ -31,7 +31,7 @@ export type PreframeRow = {
 export type PreframeOrder = {
   rows: PreframeRow[];
   supplier: string;
-  /** Supplier's phone — the order PDF is sent to it on WhatsApp. */
+  /** Phone typed on the order before suppliers moved to ספקי פריקסטים; still used when the supplier has none there. */
   supplierPhone: string;
   /** Material / profile of the pre-frame (e.g. פח מגולוון 1.5 מ״מ). */
   material: string;
@@ -46,18 +46,6 @@ export function emptyPreframeOrder(): PreframeOrder {
   return { rows: [], supplier: "", supplierPhone: "", material: "", notes: "", pricePerM: 0 };
 }
 
-/** The WhatsApp message that goes with the order PDF. */
-export function preframeWhatsappMessage(order: PreframeOrder, ctx: { customerName: string; quoteLabel: string; companyName: string }): string {
-  const t = preframeTotals(order);
-  const meters = (Math.round(t.meters * 10) / 10).toLocaleString("he-IL");
-  return [
-    order.supplier.trim() ? `שלום ${order.supplier.trim()},` : "שלום,",
-    `מצורפת הזמנת פריקסטים — ${ctx.customerName} (${ctx.quoteLabel}).`,
-    `${t.pieces} פריקסטים, ${meters} מטר רץ${order.material.trim() ? `, ${order.material.trim()}` : ""}.`,
-    "נא לאשר זמינות, מחיר ומועד אספקה. תודה,",
-    ctx.companyName,
-  ].join("\n");
-}
 
 export function newPreframeRow(patch: Partial<PreframeRow> = {}): PreframeRow {
   return { id: crypto.randomUUID(), reference: "", location: "", widthCm: 0, heightCm: 0, shutterWidthCm: 0, shutterHeightCm: 0, wallThicknessCm: 0, qty: 1, sides: 4, note: "", ...patch };

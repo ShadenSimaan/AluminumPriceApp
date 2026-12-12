@@ -1,5 +1,6 @@
 // הזמנת פרופילים (order page) — whole bars per makat for the job, split by supplier (קליל / אלומיל),
 // editable before export; PDF per supplier (with or without prices) and Excel.
+import { WhatsappButton } from "./WhatsappButton";
 import { useMemo, useState } from "react";
 import { FileDown, FileSpreadsheet, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import type { ProjectCosting } from "./compute";
@@ -17,6 +18,8 @@ export function ProfileOrderTab({
   updateProject,
   onExportPdf,
   onExportCsv,
+  onSendWhatsapp,
+  phoneFor,
 }: {
   costing: ProjectCosting;
   project: ProjectRecord;
@@ -24,6 +27,10 @@ export function ProfileOrderTab({
   updateProject: (fn: (p: ProjectRecord) => ProjectRecord) => void;
   onExportPdf: (supplier: string, withPrices: boolean) => void;
   onExportCsv: (supplier: string | null) => void;
+  /** Sends one supplier's PDF to them on WhatsApp. */
+  onSendWhatsapp: (supplier: string) => void;
+  /** The supplier's phone from הגדרות פרופילים (empty = not set). */
+  phoneFor: (supplier: string) => string | undefined;
 }) {
   const rows = useMemo(() => profileOrderRows(costing, project, settings.kgPriceBySeries), [costing, project, settings.kgPriceBySeries]);
   const [dialog, setDialog] = useState<{ edit?: ExtraProfileRow } | null>(null);
@@ -120,6 +127,7 @@ export function ProfileOrderTab({
                     <FileDown className="w-3.5 h-3.5" aria-hidden />
                     הזמנה ל{supplier} PDF
                   </button>
+                  <WhatsappButton small onClick={() => onSendWhatsapp(supplier)} phone={phoneFor(supplier)} setupHint="הגדרות פרופילים ← ספקים" label={`וואטסאפ ל${supplier}`} />
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm min-w-[820px]">

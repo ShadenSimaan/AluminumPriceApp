@@ -11,6 +11,8 @@ import type {
   GlassOrderLine,
   GlassPriceList,
   GlassSupplierContact,
+  OrderSupplier,
+  SupplierKind,
   GlassType,
   HardwareRule,
   KlilCatalog,
@@ -202,7 +204,7 @@ export const DEFAULT_COSTING_SETTINGS: CostingSettings = {
 };
 
 export function defaultProductionState(): ProductionState {
-  return { settings: structuredClone(DEFAULT_COSTING_SETTINGS), projects: {}, glassOrders: [], glassSuppliers: [], nextGlassOrderNumber: 1 };
+  return { settings: structuredClone(DEFAULT_COSTING_SETTINGS), projects: {}, glassOrders: [], glassSuppliers: [], orderSuppliers: [], nextGlassOrderNumber: 1 };
 }
 
 const num = (v: unknown, fallback = 0): number => {
@@ -517,6 +519,12 @@ function normalizeGlassSupplier(s: any): GlassSupplierContact | null {
   return { id: str(s.id), name: str(s.name), contact: str(s.contact), phone: str(s.phone), email: str(s.email), address: str(s.address), notes: str(s.notes) };
 }
 
+function normalizeOrderSupplier(s: any): OrderSupplier | null {
+  const base = normalizeGlassSupplier(s);
+  if (!base || !["profiles", "hardware", "preframes"].includes(s.kind)) return null;
+  return { ...base, kind: s.kind as SupplierKind };
+}
+
 export function normalizeProductionState(raw: unknown): ProductionState {
   const r = rec(raw);
   const projects: Record<string, ProjectRecord> = {};
@@ -528,6 +536,7 @@ export function normalizeProductionState(raw: unknown): ProductionState {
     projects,
     glassOrders,
     glassSuppliers: arr(r.glassSuppliers, normalizeGlassSupplier),
+    orderSuppliers: arr(r.orderSuppliers, normalizeOrderSupplier),
     nextGlassOrderNumber: Math.max(num(r.nextGlassOrderNumber, 1), maxNo + 1, 1),
   };
 }

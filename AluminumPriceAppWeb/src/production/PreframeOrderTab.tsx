@@ -4,12 +4,14 @@
 // items and adjusts them; PDF / Excel for the supplier. Rows are cards, so the page works the same on a phone and on
 // the desktop.
 import { useState } from "react";
-import { ClipboardCopy, FileDown, FileSpreadsheet, FileUp, MessageCircle, Plus, Trash2 } from "lucide-react";
+import { ClipboardCopy, FileDown, FileSpreadsheet, FileUp, Plus, Settings2, Trash2 } from "lucide-react";
 import type { LineItem } from "../types";
 import type { ProjectRecord } from "./types";
 import { newPreframeRow, preframeTotals, rowMeters, rowsFromItems, SIDES_LABELS, type PreframeOrder, type PreframeRow, type PreframeSides } from "./preframeOrder";
 import { PreframeShape } from "./PreframeShape";
 import { PreframeImportDialog } from "./PreframeImportDialog";
+import { WhatsappButton } from "./WhatsappButton";
+import type { OrderSupplier } from "./types";
 import { ils, num1 } from "./format";
 import { Kpi, NumberField, Section, TextField } from "./ui";
 
@@ -25,6 +27,8 @@ export function PreframeOrderTab({
   onExportPdf,
   onExportCsv,
   onSendWhatsapp,
+  suppliers,
+  onOpenSettings,
 }: {
   items: LineItem[];
   project: ProjectRecord;
@@ -34,9 +38,20 @@ export function PreframeOrderTab({
   onExportCsv: (withPrices: boolean) => void;
   /** Sends the supplier PDF to the supplier's phone on WhatsApp. */
   onSendWhatsapp: () => void;
+  /** Pre-frame suppliers from the settings (ספקי פריקסטים). */
+  suppliers: OrderSupplier[];
+  onOpenSettings: () => void;
 }) {
   const order = project.preframes;
   const totals = preframeTotals(order);
+  const named = suppliers.filter((x) => x.name.trim());
+  const contact = order.supplier.trim()
+    ? named.find((x) => x.name.trim().toLocaleLowerCase("he") === order.supplier.trim().toLocaleLowerCase("he"))
+    : named.length === 1
+    ? named[0]
+    : undefined;
+  // orders made before the supplier list kept the phone on the order
+  const phone = contact?.phone || order.supplierPhone;
   const unitLabel = unit === "mm" ? "מ״מ" : "ס״מ";
   const set = (fn: (o: PreframeOrder) => PreframeOrder) => updateProject((p) => ({ ...p, preframes: fn(p.preframes) }));
   const patchRow = (id: string, patch: Partial<PreframeRow>) => set((o) => ({ ...o, rows: o.rows.map((r) => (r.id === id ? { ...r, ...patch } : r)) }));
@@ -103,16 +118,7 @@ export function PreframeOrderTab({
             <FileDown className="w-4 h-4" aria-hidden />
             PDF לספק
           </button>
-          <button
-            type="button"
-            className="btn bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
-            onClick={onSendWhatsapp}
-            disabled={!totals.pieces}
-            title={order.supplierPhone.trim() ? `שליחת ה-PDF לספק בוואטסאפ — ${order.supplierPhone}` : "מזינים את טלפון הספק למטה, ואז שולחים לו את ה-PDF בוואטסאפ"}
-          >
-            <MessageCircle className="w-4 h-4" aria-hidden />
-            וואטסאפ לספק
-          </button>
+          <WhatsappButton onClick={onSendWhatsapp} phone={phone} setupHint="ספקי פריקסטים (הכפתור למטה)" disabled={!totals.pieces} />
         </>
       }
     >
@@ -279,12 +285,31 @@ export function PreframeOrderTab({
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3 border-t border-slate-100 pt-3">
         <label className="grid gap-1 text-sm">
           <span className="text-slate-600">ספק</span>
-          <TextField value={order.supplier} onCommit={(v) => set((o) => ({ ...o, supplier: v }))} placeholder="שם הספק" className={input} />
+          {named.length > 0 ? (
+            <select className={input} value={contact?.name ?? order.supplier} onChange={(e) => set((o) => ({ ...o, supplier: e.target.value }))}>
+              {!contact && <option value={order.supplier}>{order.supplier || "בחירת ספק…"}</option>}
+              {named.map((x) => (
+                <option key={x.id} value={x.name}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <TextField value={order.supplier} onCommit={(v) => set((o) => ({ ...o, supplier: v }))} placeholder="שם הספק" className={input} />
+          )}
         </label>
-        <label className="grid gap-1 text-sm">
-          <span className="text-slate-600">טלפון הספק (וואטסאפ)</span>
-          <TextField value={order.supplierPhone} onCommit={(v) => set((o) => ({ ...o, supplierPhone: v.trim() }))} placeholder="050-0000000" className={`${input} text-end`} ariaLabel="טלפון הספק" />
-        </label>
+        <div className="grid gap-1 text-sm content-start">
+          <span className="text-slate-600">טלפון / וואטסאפ</span>
+          <div className="flex items-center gap-2 min-h-[2.5rem]">
+            <span className={`flex-1 min-w-0 truncate ${phone?.trim() ? "text-slate-900" : "text-slate-400"}`} dir="ltr">
+              {phone?.trim() || "לא הוגדר"}
+            </span>
+            <button type="button" className="btn btn-ghost px-2 text-sky-800 shrink-0" onClick={onOpenSettings} title="ספקי פריקסטים — שם, טלפון, איש קשר">
+              <Settings2 className="w-4 h-4" aria-hidden />
+              ספקים
+            </button>
+          </div>
+        </div>
         <label className="grid gap-1 text-sm">
           <span className="text-slate-600">חומר / פרופיל</span>
           <TextField value={order.material} onCommit={(v) => set((o) => ({ ...o, material: v }))} placeholder="למשל פח מגולוון 1.5 מ״מ" className={input} />

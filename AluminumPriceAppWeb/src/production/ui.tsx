@@ -61,6 +61,7 @@ export function TextField({
   className = "",
   ariaLabel,
   dir,
+  list,
 }: {
   value: string;
   onCommit: (v: string) => void;
@@ -68,6 +69,8 @@ export function TextField({
   className?: string;
   ariaLabel?: string;
   dir?: "ltr" | "rtl" | "auto";
+  /** id of a <datalist> with suggestions. */
+  list?: string;
 }) {
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
@@ -75,6 +78,7 @@ export function TextField({
     <input
       type="text"
       dir={dir}
+      list={list}
       aria-label={ariaLabel}
       value={text}
       placeholder={placeholder}

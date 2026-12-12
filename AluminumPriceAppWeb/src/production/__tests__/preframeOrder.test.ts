@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newPreframeRow, normalizePreframeOrder, preframeShape, preframeWhatsappMessage, preframeTotals, rowMeters, rowsFromItems, totalHeightCm } from "../preframeOrder";
+import { newPreframeRow, normalizePreframeOrder, preframeShape, preframeTotals, rowMeters, rowsFromItems, totalHeightCm } from "../preframeOrder";
 import { buildPreframeOrderPdf, preframeOrderCsv } from "../pdf/productionPdfs";
 import type { LineItem } from "../../types";
 
@@ -31,15 +31,9 @@ describe("הזמנת פריקסטים", () => {
     expect(plain.outline).toHaveLength(4);
   });
 
-  it("keeps the supplier phone and writes the WhatsApp message", () => {
-    const order = { ...normalizePreframeOrder({ supplierPhone: "050-1234567" }), supplier: "פח בע״מ", material: "פח 1.5", rows: [newPreframeRow({ widthCm: 180, heightCm: 220, qty: 2 })] };
-    expect(order.supplierPhone).toBe("050-1234567");
+  it("keeps a phone typed on older orders", () => {
+    expect(normalizePreframeOrder({ supplierPhone: "050-1234567" }).supplierPhone).toBe("050-1234567");
     expect(normalizePreframeOrder({}).supplierPhone).toBe("");
-    const msg = preframeWhatsappMessage(order, { customerName: "משפחת כהן", quoteLabel: "הצעה מס׳ 0001", companyName: "אלום" });
-    expect(msg).toContain("שלום פח בע״מ,");
-    expect(msg).toContain("משפחת כהן (הצעה מס׳ 0001)");
-    expect(msg).toContain("2 פריקסטים, 16 מטר רץ, פח 1.5.");
-    expect(msg.split("\n").at(-1)).toBe("אלום");
   });
 
   it("totals only complete rows and prices per metre", () => {
