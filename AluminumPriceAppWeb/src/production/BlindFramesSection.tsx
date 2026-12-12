@@ -16,7 +16,7 @@ const fromCm = (v: number, unit: Unit) => (unit === "mm" ? Math.round(v * 10) : 
 type Choice = Pick<BlindFrameRow, "connected" | "sill" | "box" | "anchor">;
 
 /** Two-way switch (מחובר / לא מחובר …). */
-function Pair<T extends string | boolean>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
+function Pair<T extends string | boolean>({ value, options, onChange, label }: { value: T | undefined; options: [T, string][]; onChange: (v: T) => void; label: string }) {
   return (
     <div className="grid gap-1 text-xs text-slate-500" role="group" aria-label={label}>
       <span>{label}</span>
@@ -37,7 +37,8 @@ function Pair<T extends string | boolean>({ value, options, onChange, label }: {
   );
 }
 
-function Choices({ value, onChange }: { value: Choice; onChange: (patch: Partial<Choice>) => void }) {
+/** The four choices; a choice left undefined shows neither side pressed (the frames differ). */
+function Choices({ value, onChange }: { value: Partial<Choice>; onChange: (patch: Partial<Choice>) => void }) {
   return (
     <div className="grid grid-cols-2 xl:grid-cols-4 gap-2">
       <Pair label="חיבור" value={value.connected} options={[[true, "מחובר"], [false, "לא מחובר"]]} onChange={(v) => onChange({ connected: v })} />
@@ -56,11 +57,16 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
   const setSpec = (patch: Partial<BlindFrameSpec>) => set((o) => ({ ...o, blindSpec: { ...o.blindSpec, ...patch } }));
   const patchRow = (id: string, patch: Partial<BlindFrameRow>) => set((o) => ({ ...o, blindRows: o.blindRows.map((r) => (r.id === id ? { ...r, ...patch } : r)) }));
   const removeRow = (id: string) => set((o) => ({ ...o, blindRows: o.blindRows.filter((r) => r.id !== id) }));
+  const patchAll = (patch: Partial<BlindFrameRow>) => set((o) => ({ ...o, blindRows: o.blindRows.map((r) => ({ ...r, ...patch })) }));
+  // what all the frames share (undefined where they differ), for the apply-to-all bar
+  const same = <K extends keyof BlindFrameRow>(k: K): BlindFrameRow[K] | undefined => (rows.length && rows.every((r) => r[k] === rows[0][k]) ? rows[0][k] : undefined);
+  const common: Partial<Choice> = { connected: same("connected"), sill: same("sill"), box: same("box"), anchor: same("anchor") };
+  const commonWall = same("wallThicknessCm");
   const specEmpty = !spec.frameWidthMm && !spec.uWidthMm && !spec.uGapMm && !spec.sillHeightMm;
   const [specOpen, setSpecOpen] = useState(specEmpty);
 
   // Quick add: the choices stay for the next one (an order is usually all the same kind)
-  const [draft, setDraft] = useState({ w: "", h: "", qty: "1", location: "", bw: "", box: "" });
+  const [draft, setDraft] = useState({ w: "", h: "", qty: "1", location: "", bw: "", box: "", wall: "" });
   const [choice, setChoice] = useState<Choice>(() => {
     const last = rows[rows.length - 1];
     return last ? { connected: last.connected, sill: last.sill, box: last.box, anchor: last.anchor } : { connected: true, sill: true, box: false, anchor: "regular" };
@@ -72,6 +78,7 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
     heightCm: toCm(numOf(draft.h), unit),
     boxWidthCm: toCm(numOf(draft.bw), unit),
     boxHeightCm: draft.box ? toCm(numOf(draft.box), unit) : 0,
+    wallThicknessCm: toCm(numOf(draft.wall), unit),
   });
   const canAdd = draftRow.widthCm > 0 && draftRow.heightCm > 0;
   const add = () => {
@@ -180,12 +187,16 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
                 </label>
               </fieldset>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-[6rem_1fr_auto] gap-2 items-end">
+            <div className="grid grid-cols-2 sm:grid-cols-[6rem_7rem_1fr_auto] gap-2 items-end">
               <label className="grid gap-1 text-sm">
                 <span className="text-slate-600">כמות</span>
                 <input className={`${input} text-end tabular-nums`} dir="ltr" inputMode="numeric" value={draft.qty} onChange={(e) => setDraft({ ...draft, qty: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} />
               </label>
               <label className="grid gap-1 text-sm">
+                <span className="text-slate-600">עובי קיר ({unitLabel})</span>
+                <input className={`${input} text-end tabular-nums`} dir="ltr" inputMode="decimal" value={draft.wall} onChange={(e) => setDraft({ ...draft, wall: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} autoComplete="off" placeholder="לא חובה" />
+              </label>
+              <label className="grid gap-1 text-sm col-span-2 sm:col-span-1">
                 <span className="text-slate-600">מיקום</span>
                 <input className={input} value={draft.location} onChange={(e) => setDraft({ ...draft, location: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="סלון, חדר שינה…" />
               </label>
@@ -213,6 +224,31 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
       {rows.length === 0 ? (
         <div className="text-sm text-slate-500 text-center py-6">עדיין אין משקופי עיוור. בוחרים את האפשרויות, מזינים מידות חלון (ועם ארגז — גם את מידות הארגז) ולוחצים ״הוסף משקוף״.</div>
       ) : (
+        <>
+        {rows.length > 1 && (
+          <div className="rounded-xl border border-violet-200 bg-violet-50/60 p-3 grid gap-2">
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <span className="font-semibold text-violet-900">שינוי לכל המשקופים ({rows.length})</span>
+              <span className="text-xs text-violet-700">לחיצה משנה מיד את כולם. כשהמשקופים שונים — אף צד לא מסומן.</span>
+            </div>
+            <div className="flex flex-col xl:flex-row gap-2 xl:items-end">
+              <div className="flex-1 min-w-0">
+                <Choices value={common} onChange={(p) => patchAll(p)} />
+              </div>
+              <label className="grid gap-1 text-xs text-slate-500 xl:w-36">
+                עובי קיר לכולם ({unitLabel})
+                <NumberField
+                  key={commonWall ?? "mixed"}
+                  value={commonWall ? fromCm(commonWall, unit) : null}
+                  onCommit={(v) => patchAll({ wallThicknessCm: Math.max(0, toCm(v ?? 0, unit)) })}
+                  placeholder={commonWall === undefined ? "שונה" : "—"}
+                  className="text-base sm:text-sm py-1.5"
+                  ariaLabel="עובי קיר לכל המשקופים"
+                />
+              </label>
+            </div>
+          </div>
+        )}
         <ul className="grid gap-2">
           {rows.map((r, i) => (
             <li key={r.id} className={`rounded-xl border bg-white p-3 grid gap-2 ${isBlindRowComplete(r) ? "border-slate-200" : "border-amber-300 bg-amber-50/40"}`}>
@@ -249,10 +285,14 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
                       <NumberField value={fromCm(r.heightCm, unit)} allowEmpty={false} onCommit={(v) => patchRow(r.id, { heightCm: Math.max(0, toCm(v ?? 0, unit)) })} className="text-base sm:text-sm py-1.5" ariaLabel="גובה החלון" />
                     </label>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-[5rem_1fr_1.5fr] gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-[5rem_6rem_1fr_1.5fr] gap-2">
                     <label className="grid gap-0.5 text-xs text-slate-500">
                       כמות
                       <NumberField value={r.qty} allowEmpty={false} onCommit={(v) => patchRow(r.id, { qty: Math.max(0, Math.round(v ?? 0)) })} className="text-base sm:text-sm py-1.5" ariaLabel="כמות" />
+                    </label>
+                    <label className="grid gap-0.5 text-xs text-slate-500">
+                      עובי קיר ({unitLabel})
+                      <NumberField value={r.wallThicknessCm ? fromCm(r.wallThicknessCm, unit) : null} onCommit={(v) => patchRow(r.id, { wallThicknessCm: Math.max(0, toCm(v ?? 0, unit)) })} placeholder="—" className="text-base sm:text-sm py-1.5" ariaLabel="עובי קיר" />
                     </label>
                     <label className="grid gap-0.5 text-xs text-slate-500">
                       מיקום
@@ -271,6 +311,7 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
             </li>
           ))}
         </ul>
+        </>
       )}
 
       <label className="grid gap-1 text-sm sm:max-w-xs">

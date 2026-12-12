@@ -979,45 +979,26 @@ export async function buildPreframeOrderPdf(order: PreframeOrder, ctx: ProjectDo
   kit.gap(4);
   if (rows.length) {
   if (blindRows.length) kit.heading("פריקסטים", 12);
-  // width × height and the bottom sill; a shutter box or wall thickness typed on older orders still prints
-  const anyShutter = rows.some(hasShutter);
-  const anyWall = rows.some((r) => r.wallThicknessCm > 0);
-  kit.table(
+  // width × height and the bottom sill; columns nobody filled in (location, notes, an older shutter box or wall
+  // thickness) are left out, so the others get the room
+  listTable(
+    kit,
     [
-      { header: "#", width: 0.6, align: "center", ltr: true },
-      { header: "פריט", width: 1.6 },
-      { header: "מיקום", width: 2 },
-      { header: "רוחב × גובה (ס״מ)", width: 1.6, align: "center", ltr: true },
-      ...(anyShutter ? [{ header: "ארגז ר×ג (ס״מ)", width: 1.4, align: "center" as const, ltr: true }] : []),
-      ...(anyWall ? [{ header: "עובי קיר", width: 0.9, align: "center" as const, ltr: true }] : []),
-      { header: "כמות", width: 0.7, align: "center", ltr: true },
-      { header: "סף תחתון", width: 1.5, align: "center" },
-      { header: "מטר רץ", width: 1, align: "center", ltr: true },
-      ...(opts.withPrices ? [{ header: "מחיר", width: 1.2, align: "center" as const, ltr: true }] : []),
-      { header: "הערות", width: 1.8 },
+      { col: { header: "#", width: 0.6, align: "center", ltr: true }, cell: (_r, i) => String(i + 1), total: "סה״כ" },
+      { col: { header: "פריט", width: 1.6 }, cell: (r) => r.reference || "—" },
+      { col: { header: "מיקום", width: 2 }, cell: (r) => r.location, optional: true },
+      { col: { header: "רוחב × גובה (ס״מ)", width: 1.6, align: "center", ltr: true }, cell: (r) => `${cmText(r.widthCm)} × ${cmText(r.heightCm)}` },
+      { col: { header: "ארגז ר×ג (ס״מ)", width: 1.4, align: "center", ltr: true }, cell: (r) => (hasShutter(r) ? `${cmText(r.shutterWidthCm)} × ${cmText(r.shutterHeightCm)}` : ""), optional: true },
+      { col: { header: "עובי קיר", width: 0.9, align: "center", ltr: true }, cell: (r) => (r.wallThicknessCm > 0 ? cmText(r.wallThicknessCm) : ""), optional: true },
+      { col: { header: "כמות", width: 0.7, align: "center", ltr: true }, cell: (r) => String(r.qty), total: String(t.pieces) },
+      { col: { header: "סף תחתון", width: 1.5, align: "center" }, cell: (r) => (r.sides === 3 ? "בלי סף — דלת" : "עם סף") },
+      { col: { header: "מטר רץ", width: 1, align: "center", ltr: true }, cell: (r) => fmtNum(rowMeters(r), 2), total: fmtNum(t.meters, 2) },
+      ...(opts.withPrices
+        ? [{ col: { header: "מחיר", width: 1.2, align: "center" as const, ltr: true }, cell: (r: PreframeRow) => (order.pricePerM ? fmtMoney(rowMeters(r) * order.pricePerM) : "—"), total: order.pricePerM ? fmtMoney(t.cost) : "—" }]
+        : []),
+      { col: { header: "הערות", width: 1.8 }, cell: (r) => r.note, optional: true },
     ],
-    [
-      ...rows.map((r, i) => ({
-        cells: [
-          String(i + 1),
-          r.reference || "—",
-          r.location || "—",
-          `${cmText(r.widthCm)} × ${cmText(r.heightCm)}`,
-          ...(anyShutter ? [hasShutter(r) ? `${cmText(r.shutterWidthCm)} × ${cmText(r.shutterHeightCm)}` : "—"] : []),
-          ...(anyWall ? [r.wallThicknessCm > 0 ? cmText(r.wallThicknessCm) : "—"] : []),
-          String(r.qty),
-          r.sides === 3 ? "בלי סף — דלת" : "עם סף",
-          fmtNum(rowMeters(r), 2),
-          ...(opts.withPrices ? [order.pricePerM ? fmtMoney(rowMeters(r) * order.pricePerM) : "—"] : []),
-          r.note,
-        ],
-      })),
-      {
-        cells: ["סה״כ", "", "", "", ...(anyShutter ? [""] : []), ...(anyWall ? [""] : []), String(t.pieces), "", fmtNum(t.meters, 2), ...(opts.withPrices ? [order.pricePerM ? fmtMoney(t.cost) : "—"] : []), ""],
-        bold: true,
-      },
-    ],
-    { size: 9 }
+    rows
   );
   drawPreframeShapes(kit, rows);
   if (opts.withPrices && order.pricePerM) kit.text(`מחיר למטר רץ: ${fmtMoney(order.pricePerM)} · סה״כ (לפני מע״מ): ${fmtMoney(t.cost)}`, { size: 11, bold: true });
@@ -1076,6 +1057,20 @@ function drawScene(kit: DocKit, scene: BlindScene, left: number, top: number, bo
 
 const hex = (h: string) => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
 
+/** One column of a list: its header, its cell per row, its total; `optional` = left out when no row has anything in it. */
+type ListCol<R> = { col: Column; cell: (r: R, i: number) => string; total?: string; optional?: boolean };
+
+/** A list with a total row, without the optional columns that are empty on every row (their room goes to the rest). */
+function listTable<R>(kit: DocKit, cols: ListCol<R>[], rows: R[]) {
+  const filled = (v: string) => v.trim() !== "" && v.trim() !== "—";
+  const used = cols.filter((c) => !c.optional || rows.some((r, i) => filled(c.cell(r, i))));
+  kit.table(
+    used.map((c) => c.col),
+    [...rows.map((r, i) => ({ cells: used.map((c) => c.cell(r, i) || "—") })), { cells: used.map((c) => c.total ?? ""), bold: true }],
+    { size: 9 }
+  );
+}
+
 /** "200 × 30", or "בלי ארגז". */
 function boxText(r: BlindFrameRow, spec: BlindFrameSpec): string {
   const b = blindBox(r, spec);
@@ -1087,41 +1082,27 @@ function drawBlindFrames(kit: DocKit, rows: BlindFrameRow[], order: PreframeOrde
   const spec: BlindFrameSpec = order.blindSpec;
   const bt = blindTotals(rows, order.blindPricePerM, spec);
   kit.heading("משקופי עיוור", 12);
-  kit.table(
+  // columns nobody filled in (location, notes, box, wall thickness) are left out, so the others get the room
+  listTable(
+    kit,
     [
-      { header: "#", width: 0.6, align: "center", ltr: true },
-      { header: "פריט", width: 1.6 },
-      { header: "מיקום", width: 1.8 },
-      { header: "חלון ר×ג (ס״מ)", width: 1.5, align: "center", ltr: true },
-      { header: "ארגז ר×ג (ס״מ)", width: 1.4, align: "center", ltr: true },
-      { header: "כמות", width: 0.7, align: "center", ltr: true },
-      { header: "חיבור", width: 1, align: "center" },
-      { header: "סף תחתון", width: 1, align: "center" },
-      { header: "עוגן", width: 1.1, align: "center" },
-      { header: "מטר רץ", width: 0.9, align: "center", ltr: true },
-      ...(withPrices ? [{ header: "מחיר", width: 1.1, align: "center" as const, ltr: true }] : []),
-      { header: "הערות", width: 1.6 },
+      { col: { header: "#", width: 0.6, align: "center", ltr: true }, cell: (_r, i) => String(i + 1), total: "סה״כ" },
+      { col: { header: "פריט", width: 1.5 }, cell: (r) => r.reference || "—" },
+      { col: { header: "מיקום", width: 1.7 }, cell: (r) => r.location, optional: true },
+      { col: { header: "חלון ר×ג (ס״מ)", width: 1.5, align: "center", ltr: true }, cell: (r) => `${cmText(r.widthCm)} × ${cmText(r.heightCm)}` },
+      { col: { header: "ארגז ר×ג (ס״מ)", width: 1.4, align: "center", ltr: true }, cell: (r) => (r.box ? boxText(r, spec) : ""), optional: true },
+      { col: { header: "עובי קיר", width: 0.9, align: "center", ltr: true }, cell: (r) => (r.wallThicknessCm > 0 ? cmText(r.wallThicknessCm) : ""), optional: true },
+      { col: { header: "כמות", width: 0.7, align: "center", ltr: true }, cell: (r) => String(r.qty), total: String(bt.pieces) },
+      { col: { header: "חיבור", width: 1, align: "center" }, cell: (r) => (r.connected ? "מחובר" : "לא מחובר") },
+      { col: { header: "סף תחתון", width: 1, align: "center" }, cell: (r) => (r.sill ? "עם סף" : "בלי סף") },
+      { col: { header: "עוגן", width: 1.1, align: "center" }, cell: (r) => ANCHOR_LABELS[r.anchor] },
+      { col: { header: "מטר רץ", width: 0.9, align: "center", ltr: true }, cell: (r) => fmtNum(blindFrameMeters(r, spec), 2), total: fmtNum(bt.meters, 2) },
+      ...(withPrices
+        ? [{ col: { header: "מחיר", width: 1.1, align: "center" as const, ltr: true }, cell: (r: BlindFrameRow) => (order.blindPricePerM ? fmtMoney(blindFrameMeters(r, spec) * order.blindPricePerM) : "—"), total: order.blindPricePerM ? fmtMoney(bt.cost) : "—" }]
+        : []),
+      { col: { header: "הערות", width: 1.6 }, cell: (r) => r.note, optional: true },
     ],
-    [
-      ...rows.map((r, i) => ({
-        cells: [
-          String(i + 1),
-          r.reference || "—",
-          r.location || "—",
-          `${cmText(r.widthCm)} × ${cmText(r.heightCm)}`,
-          boxText(r, spec),
-          String(r.qty),
-          r.connected ? "מחובר" : "לא מחובר",
-          r.sill ? "עם סף" : "בלי סף",
-          ANCHOR_LABELS[r.anchor],
-          fmtNum(blindFrameMeters(r, spec), 2),
-          ...(withPrices ? [order.blindPricePerM ? fmtMoney(blindFrameMeters(r, spec) * order.blindPricePerM) : "—"] : []),
-          r.note,
-        ],
-      })),
-      { cells: ["סה״כ", "", "", "", "", String(bt.pieces), "", "", "", fmtNum(bt.meters, 2), ...(withPrices ? [order.blindPricePerM ? fmtMoney(bt.cost) : "—"] : []), ""], bold: true },
-    ],
-    { size: 9 }
+    rows
   );
   if (withPrices && order.blindPricePerM) kit.text(`מחיר למטר רץ משקוף: ${fmtMoney(order.blindPricePerM)} · סה״כ (לפני מע״מ): ${fmtMoney(bt.cost)}`, { size: 11, bold: true });
   // the profile sizes of the whole order, with the two side views that explain them — under the list, before the drawings
@@ -1302,8 +1283,8 @@ export function preframeOrderCsv(order: PreframeOrder, withPrices: boolean): str
   const blind = order.blindRows.filter(isBlindRowComplete);
   if (!blind.length) return toCsv([head, ...body]);
   const sp = order.blindSpec;
-  const bHead = ["#", "משקוף עיוור", "מיקום", "רוחב ס״מ", "גובה ס״מ", "כמות", "חיבור", "סף תחתון", "ארגז", "רוחב ארגז ס״מ", "גובה ארגז ס״מ", "עוגן", "מטר רץ", ...(withPrices ? ["מחיר"] : []), "הערות"];
-  const bBody = blind.map((r, i) => [i + 1, r.reference, r.location, r.widthCm, r.heightCm, r.qty, r.connected ? "מחובר" : "לא מחובר", r.sill ? "עם סף" : "בלי סף", r.box ? "עם ארגז" : "בלי ארגז", blindBox(r, sp)?.widthCm || "", blindBox(r, sp)?.heightCm || "", ANCHOR_LABELS[r.anchor], Math.round(blindFrameMeters(r, sp) * 100) / 100, ...(withPrices ? [order.blindPricePerM ? Math.round(blindFrameMeters(r, sp) * order.blindPricePerM * 100) / 100 : ""] : []), r.note]);
+  const bHead = ["#", "משקוף עיוור", "מיקום", "רוחב ס״מ", "גובה ס״מ", "כמות", "חיבור", "סף תחתון", "ארגז", "רוחב ארגז ס״מ", "גובה ארגז ס״מ", "עוגן", "עובי קיר ס״מ", "מטר רץ", ...(withPrices ? ["מחיר"] : []), "הערות"];
+  const bBody = blind.map((r, i) => [i + 1, r.reference, r.location, r.widthCm, r.heightCm, r.qty, r.connected ? "מחובר" : "לא מחובר", r.sill ? "עם סף" : "בלי סף", r.box ? "עם ארגז" : "בלי ארגז", blindBox(r, sp)?.widthCm || "", blindBox(r, sp)?.heightCm || "", ANCHOR_LABELS[r.anchor], r.wallThicknessCm || "", Math.round(blindFrameMeters(r, sp) * 100) / 100, ...(withPrices ? [order.blindPricePerM ? Math.round(blindFrameMeters(r, sp) * order.blindPricePerM * 100) / 100 : ""] : []), r.note]);
   const specRows = [["מידות קבועות (מ״מ)", "שפה", sp.frameWidthMm || "", "U", mmPair(sp.uWidthMm, sp.uDepthMm), "מרחק", sp.uGapMm || "", "סף תחתון רוחב × גובה", mmPair(sp.sillDepthMm, sp.sillHeightMm), "גובה ארגז רגיל ס״מ", sp.boxHeightCm || ""]];
   return toCsv([...(rows.length ? [head, ...body, []] : []), ...specRows, bHead, ...bBody]);
 }

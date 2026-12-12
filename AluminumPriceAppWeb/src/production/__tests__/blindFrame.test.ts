@@ -50,6 +50,12 @@ describe("משקופי עיוור", () => {
     expect(open).toEqual(expect.arrayContaining(["90", "210", "ללא סף"]));
     expect(open).not.toContain("ארגז");
     expect(open).not.toContain("סף תחתון");
+    // the wall thickness, out of the top-right corner, only when given
+    const wall = words(blindFrontScene(newBlindFrameRow({ widthCm: 160, heightCm: 150, box: true, boxWidthCm: 200, boxHeightCm: 30, wallThicknessCm: 35 }), spec));
+    expect(wall).toContain("35 עובי קיר");
+    expect(words(t).some((w) => w.includes("עובי קיר"))).toBe(false);
+    expect(normalizeBlindRows([{ id: "w", wallThicknessCm: "35" }])[0].wallThicknessCm).toBe(35);
+    expect(normalizeBlindRows([{ id: "w" }])[0].wallThicknessCm).toBe(0);
     // a size not typed yet shows "?"
     expect(words(blindFrontScene(newBlindFrameRow({}), emptyBlindSpec()))).toContain("?");
   });

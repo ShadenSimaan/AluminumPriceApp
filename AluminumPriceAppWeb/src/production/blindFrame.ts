@@ -29,6 +29,8 @@ export type BlindFrameRow = {
   /** Shutter box height in cm (when `box`); 0 = the order's box height. */
   boxHeightCm: number;
   anchor: BlindAnchor;
+  /** Wall thickness at the opening (the frame's depth into the wall), in cm; 0 = not given. */
+  wallThicknessCm: number;
   note: string;
 };
 
@@ -68,6 +70,7 @@ export function newBlindFrameRow(patch: Partial<BlindFrameRow> = {}): BlindFrame
     boxWidthCm: 0,
     boxHeightCm: 0,
     anchor: "regular",
+    wallThicknessCm: 0,
     note: "",
     ...patch,
   };
@@ -152,6 +155,7 @@ export function normalizeBlindRows(raw: unknown): BlindFrameRow[] {
             boxWidthCm: n(x.boxWidthCm),
             boxHeightCm: n(x.boxHeightCm),
             anchor: (x.anchor === "through" ? "through" : "regular") as BlindAnchor,
+            wallThicknessCm: n(x.wallThicknessCm),
             note: s(x.note),
           },
         ]
@@ -312,6 +316,12 @@ export function blindFrontScene(row: BlindFrameRow, spec: BlindFrameSpec, format
     hDim(BL, BR, -9, show(bW, b.widthCm > 0), true);
     vDim(0, T, dimR, show(bH, b.heightCm > 0), true);
     vDim(0, B, dimL, row.heightCm > 0 && b.heightCm > 0 ? format(shapeH) : "?", false, C.muted);
+  }
+  // wall thickness: the depth into the wall, as a slanted line out of the top-right corner
+  if (row.wallThicknessCm > 0) {
+    const x0 = b ? BR : R;
+    seg(x0, 0, x0 + 13, -10, C.ink, 1.1);
+    labels.push({ x: x0 + 15, y: -11, num: format(row.wallThicknessCm), he: "עובי קיר", align: "left", color: C.ink, size: 11, bold: true });
   }
   return finishScene(polys, lines, labels, 6);
 }
