@@ -3,7 +3,7 @@
 // a live front drawing, and one card per blind frame.
 import { useState } from "react";
 import { Plus, Ruler, Trash2 } from "lucide-react";
-import { ANCHOR_LABELS, blindFrameMeters, blindSectionScene, blindTotals, isBlindRowComplete, newBlindFrameRow, sillSectionScene, type BlindAnchor, type BlindFrameRow, type BlindFrameSpec } from "./blindFrame";
+import { ANCHOR_LABELS, effectiveSpec, PROFILE_KEYS, PROFILE_LABELS, profileOverrideText, type ProfileKey, blindFrameMeters, blindSectionScene, blindTotals, isBlindRowComplete, newBlindFrameRow, sillSectionScene, type BlindAnchor, type BlindFrameRow, type BlindFrameSpec } from "./blindFrame";
 import type { PreframeOrder } from "./preframeOrder";
 import { BlindFrameDrawing, SceneSvg } from "./BlindFrameDrawing";
 import { ils, num1 } from "./format";
@@ -42,7 +42,7 @@ function Choices({ value, onChange }: { value: Partial<Choice>; onChange: (patch
   return (
     <div className="grid grid-cols-2 xl:grid-cols-4 gap-2">
       <Pair label="חיבור" value={value.connected} options={[[true, "מחובר"], [false, "לא מחובר"]]} onChange={(v) => onChange({ connected: v })} />
-      <Pair label="סף תחתון" value={value.sill} options={[[true, "עם סף"], [false, "בלי סף"]]} onChange={(v) => onChange({ sill: v })} />
+      <Pair label="סף תחתון" value={value.sill} options={[[true, "עם סף"], [false, "בלי סף — דלת"]]} onChange={(v) => onChange({ sill: v })} />
       <Pair label="ארגז" value={value.box} options={[[true, "עם ארגז"], [false, "בלי ארגז"]]} onChange={(v) => onChange({ box: v })} />
       <Pair<BlindAnchor> label="עוגן" value={value.anchor} options={[["through", ANCHOR_LABELS.through], ["regular", ANCHOR_LABELS.regular]]} onChange={(v) => onChange({ anchor: v })} />
     </div>
@@ -62,6 +62,26 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
   const same = <K extends keyof BlindFrameRow>(k: K): BlindFrameRow[K] | undefined => (rows.length && rows.every((r) => r[k] === rows[0][k]) ? rows[0][k] : undefined);
   const common: Partial<Choice> = { connected: same("connected"), sill: same("sill"), box: same("box"), anchor: same("anchor") };
   const commonWall = same("wallThicknessCm");
+  // a profile size the frames share (their own or the order's), undefined where they differ
+  const commonProfile = (k: ProfileKey) => {
+    const vals = rows.map((r) => effectiveSpec(r, spec)[k]);
+    return vals.every((v) => v === vals[0]) ? vals[0] : undefined;
+  };
+  /** A profile size for every frame: it becomes the order's size, and no frame keeps its own. */
+  const profileForAll = (k: ProfileKey, v: number) =>
+    set((o) => ({
+      ...o,
+      blindSpec: { ...o.blindSpec, [k]: v },
+      blindRows: o.blindRows.map((r) => {
+        const { [k]: _drop, ...rest } = r.profile ?? {};
+        return { ...r, profile: rest };
+      }),
+    }));
+  /** One frame's own profile size; empty (or the order's) = back to the order's. */
+  const patchProfile = (r: BlindFrameRow, k: ProfileKey, v: number | null) => {
+    const { [k]: _drop, ...rest } = r.profile ?? {};
+    patchRow(r.id, { profile: v && v > 0 && v !== spec[k] ? { ...rest, [k]: v } : rest });
+  };
   const specEmpty = !spec.frameWidthMm && !spec.uWidthMm && !spec.uGapMm && !spec.sillHeightMm;
   const [specOpen, setSpecOpen] = useState(specEmpty);
 
@@ -207,7 +227,7 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
             </div>
           </div>
           <div className="shrink-0 self-center rounded-lg bg-white border border-slate-200 p-2">
-            <BlindFrameDrawing row={draftRow} spec={spec} width={280} format={fmt} />
+            <BlindFrameDrawing row={draftRow} spec={spec} width={360} format={fmt} />
           </div>
         </div>
       </div>
@@ -246,6 +266,20 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
                   ariaLabel="עובי קיר לכל המשקופים"
                 />
               </label>
+            </div>
+            <div className="grid gap-1">
+              <span className="text-xs font-medium text-violet-900">חתכים לכולם (מ״מ) — משנה את מידות ההזמנה ומבטל מידות משקוף פרטיות</span>
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                {PROFILE_KEYS.map((k) => {
+                  const v = commonProfile(k);
+                  return (
+                    <label key={k} className="grid gap-0.5 text-xs text-slate-500">
+                      {PROFILE_LABELS[k]}
+                      <NumberField key={`${k}-${v ?? "mixed"}`} value={v || null} onCommit={(n) => profileForAll(k, Math.max(0, n ?? 0))} placeholder={v === undefined ? "שונה" : "—"} className="text-base sm:text-sm py-1.5" ariaLabel={`${PROFILE_LABELS[k]} לכל המשקופים`} />
+                    </label>
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}
@@ -303,9 +337,10 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
                       <TextField value={r.note} onCommit={(v) => patchRow(r.id, { note: v })} className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-base sm:text-sm" ariaLabel="הערה" />
                     </label>
                   </div>
+                  <ProfileFields row={r} spec={spec} onChange={(k, v) => patchProfile(r, k, v)} />
                 </div>
                 <div className="shrink-0 self-center">
-                  <BlindFrameDrawing row={r} spec={spec} width={270} format={fmt} />
+                  <BlindFrameDrawing row={r} spec={spec} width={360} format={fmt} />
                 </div>
               </div>
             </li>
@@ -318,6 +353,35 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
         <span className="text-slate-600">מחיר למטר רץ משקוף (לפני מע״מ, פנימי)</span>
         <NumberField value={order.blindPricePerM || null} onCommit={(v) => set((o) => ({ ...o, blindPricePerM: Math.max(0, v ?? 0) }))} placeholder="לא חובה" className={`${input} text-end`} />
       </label>
+    </div>
+  );
+}
+
+/** One frame's own profile sizes (the two side views), over the order's; folded while it has none. */
+function ProfileFields({ row, spec, onChange }: { row: BlindFrameRow; spec: BlindFrameSpec; onChange: (k: ProfileKey, v: number | null) => void }) {
+  const own = profileOverrideText(row, spec);
+  const [open, setOpen] = useState(own !== "");
+  const keys = PROFILE_KEYS.filter((k) => row.sill || (k !== "sillDepthMm" && k !== "sillHeightMm"));
+  return (
+    <div className={`rounded-lg border px-2 py-1.5 ${own ? "border-violet-300 bg-violet-50/60" : "border-slate-200 bg-slate-50"}`}>
+      <button type="button" className="flex w-full items-center gap-2 text-start text-xs" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <span className="font-medium text-slate-700">חתכים למשקוף זה (מ״מ)</span>
+        <span className={`flex-1 min-w-0 truncate ${own ? "text-violet-700 font-semibold" : "text-slate-500"}`}>{own || "כמו ההזמנה"}</span>
+        <span className="text-sky-700">{open ? "סגירה" : "שינוי"}</span>
+      </button>
+      {open && (
+        <div className="mt-1.5 grid grid-cols-3 sm:grid-cols-6 gap-2">
+          {keys.map((k) => {
+            const mine = row.profile?.[k];
+            return (
+              <label key={k} className={`grid gap-0.5 text-xs ${mine ? "text-violet-800 font-semibold" : "text-slate-500"}`}>
+                {PROFILE_LABELS[k]}
+                <NumberField value={mine || null} onCommit={(v) => onChange(k, v)} placeholder={spec[k] ? String(spec[k]) : "—"} className="text-base sm:text-sm py-1.5" ariaLabel={`${PROFILE_LABELS[k]} למשקוף זה`} />
+              </label>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

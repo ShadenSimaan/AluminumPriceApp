@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blindBox, blindFrameMeters, blindFrontScene, blindSectionScene, sillSectionScene, blindOptionLabels, blindTotals, blindUMeters, emptyBlindSpec, newBlindFrameRow, normalizeBlindRows, normalizeBlindSpec } from "../blindFrame";
+import { blindProductScene, effectiveSpec, profileOverrideText, blindBox, blindFrameMeters, blindFrontScene, blindSectionScene, sillSectionScene, blindOptionLabels, blindTotals, blindUMeters, emptyBlindSpec, newBlindFrameRow, normalizeBlindRows, normalizeBlindSpec } from "../blindFrame";
 import { emptyPreframeOrder, newPreframeRow, normalizePreframeOrder, preframeOrderSummary } from "../preframeOrder";
 import { preframeOrderTitle } from "../pdf/productionPdfs";
 
@@ -25,7 +25,7 @@ describe("משקופי עיוור", () => {
   });
 
   it("names the four choices", () => {
-    expect(blindOptionLabels(newBlindFrameRow({ connected: false, sill: false, box: true, boxHeightCm: 25, anchor: "through" }))).toEqual(["לא מחובר", "בלי סף תחתון", "עם ארגז", "עוגן עובר"]);
+    expect(blindOptionLabels(newBlindFrameRow({ connected: false, sill: false, box: true, boxHeightCm: 25, anchor: "through" }))).toEqual(["לא מחובר", "דלת — בלי סף", "עם ארגז", "עוגן עובר"]);
   });
 
   it("keeps blind frames and the order's sizes through save and load, and reads old orders", () => {
@@ -47,7 +47,8 @@ describe("משקופי עיוור", () => {
     expect(words(t)).toEqual(expect.arrayContaining(["200", "30", "180", "150", "160", "ארגז", "חלון", "U", "סף תחתון", "לא מחובר"]));
     for (const l of t.labels) expect(l.x).toBeGreaterThanOrEqual(0);
     const open = words(blindFrontScene(newBlindFrameRow({ widthCm: 90, heightCm: 210, sill: false }), emptyBlindSpec()));
-    expect(open).toEqual(expect.arrayContaining(["90", "210", "ללא סף"]));
+    expect(open).toEqual(expect.arrayContaining(["90", "210", "ללא סף", "דלת"]));
+    expect(open).not.toContain("חלון");
     expect(open).not.toContain("ארגז");
     expect(open).not.toContain("סף תחתון");
     // the wall thickness, out of the top-right corner, only when given
@@ -58,6 +59,20 @@ describe("משקופי עיוור", () => {
     expect(normalizeBlindRows([{ id: "w" }])[0].wallThicknessCm).toBe(0);
     // a size not typed yet shows "?"
     expect(words(blindFrontScene(newBlindFrameRow({}), emptyBlindSpec()))).toContain("?");
+  });
+
+  it("lets one frame have its own profile sizes, drawn beside it (frame + U) and under it (sill)", () => {
+    const own = newBlindFrameRow({ widthCm: 160, heightCm: 150, profile: { uWidthMm: 40, sillHeightMm: 100 } });
+    expect(effectiveSpec(own, spec)).toMatchObject({ uWidthMm: 40, uDepthMm: 25, sillHeightMm: 100, sillDepthMm: 80, uGapMm: 15 });
+    expect(profileOverrideText(own, spec)).toBe("רוחב U 40 · גובה סף 100");
+    expect(profileOverrideText({ ...own, sill: false }, spec)).toBe("רוחב U 40");
+    expect(profileOverrideText(newBlindFrameRow({}), spec)).toBe("");
+    const words = (sc: ReturnType<typeof blindProductScene>) => sc.labels.map((l) => [l.num, l.he].filter(Boolean).join(" "));
+    const w = words(blindProductScene(own, spec));
+    expect(w).toEqual(expect.arrayContaining(["חתך צד — משקוף ו-U", "חתך סף תחתון", "40 רוחב U", "100 גובה", "160", "150"]));
+    // a door has no sill view
+    expect(words(blindProductScene({ ...own, sill: false }, spec))).not.toContain("חתך סף תחתון");
+    expect(normalizeBlindRows([{ id: "p", profile: { uGapMm: "90", uWidthMm: -1, x: 3 } }])[0].profile).toEqual({ uGapMm: 90 });
   });
 
   it("explains the profile sizes in two cross-sections, numbers only where given", () => {

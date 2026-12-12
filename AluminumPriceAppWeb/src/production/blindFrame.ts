@@ -31,8 +31,43 @@ export type BlindFrameRow = {
   anchor: BlindAnchor;
   /** Wall thickness at the opening (the frame's depth into the wall), in cm; 0 = not given. */
   wallThicknessCm: number;
+  /** This frame's own profile sizes (mm), where they differ from the order's; a missing size = the order's. */
+  profile: BlindProfile;
   note: string;
 };
+
+/** The profile sizes (the two cross-sections), in mm: the order's, or one frame's own. */
+export const PROFILE_KEYS = ["uGapMm", "uWidthMm", "uDepthMm", "frameWidthMm", "sillDepthMm", "sillHeightMm"] as const;
+export type ProfileKey = (typeof PROFILE_KEYS)[number];
+export type BlindProfile = Partial<Record<ProfileKey, number>>;
+export const PROFILE_LABELS: Record<ProfileKey, string> = {
+  uGapMm: "מרחק",
+  uWidthMm: "רוחב U",
+  uDepthMm: "עומק U",
+  frameWidthMm: "שפה",
+  sillDepthMm: "רוחב סף",
+  sillHeightMm: "גובה סף",
+};
+
+/** The sizes one frame is made with: the order's, with the frame's own sizes over them. */
+export function effectiveSpec(r: Pick<BlindFrameRow, "profile">, spec: BlindFrameSpec): BlindFrameSpec {
+  const out = { ...spec };
+  for (const k of PROFILE_KEYS) {
+    const v = r.profile?.[k];
+    if (v && v > 0) out[k] = v;
+  }
+  return out;
+}
+
+/** "מרחק 90 · רוחב U 30" — the sizes a frame has of its own (only those that differ from the order's), or "". */
+export function profileOverrideText(r: Pick<BlindFrameRow, "profile" | "sill">, spec: BlindFrameSpec): string {
+  return PROFILE_KEYS.filter((k) => r.sill || (k !== "sillDepthMm" && k !== "sillHeightMm"))
+    .flatMap((k) => {
+      const v = r.profile?.[k];
+      return v && v > 0 && v !== spec[k] ? [`${PROFILE_LABELS[k]} ${fmt(v)}`] : [];
+    })
+    .join(" · ");
+}
 
 /** Sizes that are the same for the whole order (typed once). Profile sizes in mm; 0 = not given. */
 export type BlindFrameSpec = {
@@ -71,6 +106,7 @@ export function newBlindFrameRow(patch: Partial<BlindFrameRow> = {}): BlindFrame
     boxHeightCm: 0,
     anchor: "regular",
     wallThicknessCm: 0,
+    profile: {},
     note: "",
     ...patch,
   };
@@ -78,7 +114,7 @@ export function newBlindFrameRow(patch: Partial<BlindFrameRow> = {}): BlindFrame
 
 /** The four choices in words, for chips, tables and the message. */
 export function blindOptionLabels(r: Pick<BlindFrameRow, "connected" | "sill" | "box" | "anchor">): string[] {
-  return [r.connected ? "מחובר" : "לא מחובר", r.sill ? "עם סף תחתון" : "בלי סף תחתון", r.box ? "עם ארגז" : "בלי ארגז", ANCHOR_LABELS[r.anchor]];
+  return [r.connected ? "מחובר" : "לא מחובר", r.sill ? "עם סף תחתון" : "דלת — בלי סף", r.box ? "עם ארגז" : "בלי ארגז", ANCHOR_LABELS[r.anchor]];
 }
 
 /** The shutter box of a row in cm, or null without one: its own size, else the opening's width / the order's height. */
@@ -135,6 +171,16 @@ export function normalizeBlindSpec(raw: unknown): BlindFrameSpec {
   };
 }
 
+function normalizeProfile(raw: unknown): BlindProfile {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const out: BlindProfile = {};
+  for (const k of PROFILE_KEYS) {
+    const v = Number(r[k]);
+    if (isFinite(v) && v > 0) out[k] = v;
+  }
+  return out;
+}
+
 export function normalizeBlindRows(raw: unknown): BlindFrameRow[] {
   if (!Array.isArray(raw)) return [];
   const n = (v: unknown, d = 0) => (isFinite(Number(v)) && v !== "" && v != null ? Number(v) : d);
@@ -156,6 +202,7 @@ export function normalizeBlindRows(raw: unknown): BlindFrameRow[] {
             boxHeightCm: n(x.boxHeightCm),
             anchor: (x.anchor === "through" ? "through" : "regular") as BlindAnchor,
             wallThicknessCm: n(x.wallThicknessCm),
+            profile: normalizeProfile(x.profile),
             note: s(x.note),
           },
         ]
@@ -288,7 +335,8 @@ export function blindFrontScene(row: BlindFrameRow, spec: BlindFrameSpec, format
   // names
   const name = (x: number, y: number, he: string, color: string, size: number, bold = false) => labels.push({ x, y, he, align: "center", color, size, bold });
   if (b && T > 14) name((BL + BR) / 2, T / 2 + 4, "ארגז", C.muted, 10);
-  name(cx, (T + B) / 2 + 4, "חלון", C.muted, 10);
+  if (row.sill) name(cx, (T + B) / 2 + 4, "חלון", C.muted, 10);
+  else name(cx, (T + B) / 2 + 4, "דלת", C.warn, 13, true);
   if (!row.connected) name(cx, (T + B) / 2 + 18, "לא מחובר", C.warn, 9.5, true);
   name(cx, B - 6, row.sill ? "סף תחתון" : "ללא סף", C.warn, 9.5, true);
   labels.push({ x: L + uT + 3, y: T + (B - T) * 0.35 + 3, he: "U", align: "left", color: "#0369a1", size: 10, bold: true });
@@ -328,13 +376,16 @@ export function blindFrontScene(row: BlindFrameRow, spec: BlindFrameSpec, format
 
 // ------------------------------------------------------------------------------------------------ cross-sections
 
-/** Lines, arrows and labels of a 2D cross-section (mm, y down) at scale k. */
-function sectionKit(k: number) {
+/** How big a cross-section is drawn: the box it fits in, and the text size (the full views use 12). */
+export type SectionFit = { w: number; h: number; font: number };
+
+/** Lines, arrows and labels of a 2D cross-section (mm, y down) at scale k; `fs` scales the text, arrows and offsets. */
+function sectionKit(k: number, fs = 1) {
   const polys: ScenePoly[] = [];
   const lines: SceneLine[] = [];
   const labels: SceneLabel[] = [];
   const P = (x: number, y: number): [number, number] => [x * k, y * k];
-  const stroke = (pts: [number, number][], color: string, width = 3.2) => {
+  const stroke = (pts: [number, number][], color: string, width = 3.2 * Math.max(fs, 0.65)) => {
     for (let i = 0; i < pts.length - 1; i++) {
       const [x1, y1] = P(...pts[i]);
       const [x2, y2] = P(...pts[i + 1]);
@@ -347,15 +398,16 @@ function sectionKit(k: number) {
     lines.push({ x1, y1, x2, y2, color, width: 0.7, dash });
   };
   const arrowHead = (x: number, y: number, dx: number, dy: number, color: string) => {
-    const L = 5;
-    const Wd = 2.6;
+    const L = 5 * fs;
+    const Wd = 2.6 * fs;
     const n = Math.hypot(dx, dy) || 1;
     const ux = dx / n;
     const uy = dy / n;
     polys.push({ pts: [[x, y], [x - ux * L - uy * Wd, y - uy * L + ux * Wd], [x - ux * L + uy * Wd, y - uy * L - ux * Wd]], fill: color, stroke: color, width: 0.4 });
   };
   /** A dimension between two points, offset sideways in display units, with its label. */
-  const dim = (a: [number, number], b: [number, number], off: number, label: Omit<SceneLabel, "x" | "y" | "align" | "size"> & { size?: number }, color: string) => {
+  const dim = (a: [number, number], b: [number, number], off0: number, label: Omit<SceneLabel, "x" | "y" | "align" | "size"> & { size?: number }, color: string) => {
+    const off = off0 * fs;
     const [ax, ay] = P(...a);
     const [bx, by] = P(...b);
     const horiz = Math.abs(by - ay) < Math.abs(bx - ax);
@@ -365,11 +417,11 @@ function sectionKit(k: number) {
     lines.push({ x1: oxa, y1: oya, x2: oxb, y2: oyb, color, width: 0.8 });
     arrowHead(oxa, oya, oxa - oxb, oya - oyb, color);
     arrowHead(oxb, oyb, oxb - oxa, oyb - oya, color);
-    const size = label.size ?? 12;
+    const size = (label.size ?? 12) * fs;
     if (horiz) labels.push({ ...label, size, x: (oxa + oxb) / 2, y: off < 0 ? oya - 5 : oya + size + 3, align: "center", color: label.color });
     else labels.push({ ...label, size, x: off > 0 ? oxa + 6 : oxa - 6, y: (oya + oyb) / 2 + size / 3, align: off > 0 ? "left" : "right", color: label.color });
   };
-  return { polys, lines, labels, P, stroke, thin, dim };
+  return { polys, lines, labels, P, stroke, thin, dim, fs };
 }
 
 const NAVY = "#12304b";
@@ -381,15 +433,15 @@ const RUST = "#b45309";
  * like the section guide: the distance from the frame's outer edge to the U, the U's width and depth (the frame is as
  * high as the U), and the lip when given. Sizes in mm; a size that is not given is drawn at a typical size without a number.
  */
-export function blindSectionScene(spec: BlindFrameSpec): BlindScene {
+export function blindSectionScene(spec: BlindFrameSpec, fit: SectionFit = { w: 230, h: 95, font: 12 }): BlindScene {
   const D = spec.uGapMm || 80; // frame edge → U
   const uw = spec.uWidthMm || 25;
   const ud = spec.uDepthMm || 30;
   const legH = ud; // the frame is as high as the U: its top plate is level with the U's top
   const lip = Math.min(spec.frameWidthMm || 15, D * 0.35); // drawn size (the label keeps the real number)
   const total = D + uw;
-  const k = clamp(Math.min(230 / total, 95 / legH), 0.8, 4);
-  const g = sectionKit(k);
+  const k = clamp(Math.min(fit.w / total, fit.h / legH), 0.3, 4);
+  const g = sectionKit(k, fit.font / 12);
   const base = legH;
   const lipDrop = Math.min(lip, legH * 0.35);
   // wall line
@@ -406,20 +458,20 @@ export function blindSectionScene(spec: BlindFrameSpec): BlindScene {
   g.dim([D + uw, uTop], [D + uw, base], 16, { he: "עומק U", num: spec.uDepthMm ? fmt(spec.uDepthMm) : undefined, color: TEAL, bold: true, size: 11 }, TEAL);
   if (spec.frameWidthMm) {
     const [x, y] = g.P(lip / 2, lipDrop);
-    g.labels.push({ x, y: y + 13, he: "שפה", num: fmt(spec.frameWidthMm), align: "center", color: NAVY, bold: true, size: 9.5 });
+    g.labels.push({ x, y: y + 13 * g.fs, he: "שפה", num: fmt(spec.frameWidthMm), align: "center", color: NAVY, bold: true, size: 9.5 * g.fs });
   }
-  return finishScene(g.polys, g.lines, g.labels, 8);
+  return finishScene(g.polys, g.lines, g.labels, 8 * g.fs);
 }
 
 /**
  * Side cross-section of the bottom sill (סף תחתון): the top plate (width) with the lip, the inner leg, and the outer
  * leg with its bent foot (height) — as in the sketch. Sizes in mm.
  */
-export function sillSectionScene(spec: BlindFrameSpec): BlindScene {
+export function sillSectionScene(spec: BlindFrameSpec, fit: SectionFit = { w: 120, h: 120, font: 12 }): BlindScene {
   const w = spec.sillDepthMm || 55;
   const h = spec.sillHeightMm || 85;
-  const k = clamp(Math.min(120 / (w + 18), 120 / h), 0.6, 4);
-  const g = sectionKit(k);
+  const k = clamp(Math.min(fit.w / (w + 18), fit.h / h), 0.2, 4);
+  const g = sectionKit(k, fit.font / 12);
   const lip = Math.min(w * 0.25, 14);
   const foot = Math.min(h * 0.12, 12);
   g.thin([-26, h], [w + 34, h], "#cbd5e1");
@@ -427,5 +479,50 @@ export function sillSectionScene(spec: BlindFrameSpec): BlindScene {
   g.stroke([[lip + 3, lip * 0.6], [lip + 3, h]], NAVY);
   g.dim([0, 0], [w, 0], -16, { he: "רוחב", num: spec.sillDepthMm ? fmt(spec.sillDepthMm) : undefined, color: NAVY, bold: true }, NAVY);
   g.dim([w + foot * 1.6, 0], [w + foot * 1.6, h], 18, { he: "גובה", num: spec.sillHeightMm ? fmt(spec.sillHeightMm) : undefined, color: RUST, bold: true }, RUST);
-  return finishScene(g.polys, g.lines, g.labels, 8);
+  return finishScene(g.polys, g.lines, g.labels, 8 * g.fs);
+}
+
+// ------------------------------------------------------------------------------------------------ one frame, complete
+
+/** Moves a drawing by (dx, dy). */
+function moved(sc: BlindScene, dx: number, dy: number) {
+  return {
+    polys: sc.polys.map((p) => ({ ...p, pts: p.pts.map(([x, y]) => [x + dx, y + dy] as [number, number]) })),
+    lines: sc.lines.map((l) => ({ ...l, x1: l.x1 + dx, y1: l.y1 + dy, x2: l.x2 + dx, y2: l.y2 + dy })),
+    labels: sc.labels.map((l) => ({ ...l, x: l.x + dx, y: l.y + dy })),
+  };
+}
+
+/**
+ * One blind frame as the supplier needs it: the front drawing, with the side view of its frame and U beside it, and
+ * the side view of its bottom sill under it (when it has one) — each with this frame's own sizes (the order's, or
+ * the frame's where they differ).
+ */
+export function blindProductScene(row: BlindFrameRow, spec: BlindFrameSpec, format: (cm: number) => string = fmt): BlindScene {
+  const sp = effectiveSpec(row, spec);
+  const front = blindFrontScene(row, sp, format);
+  const sec = blindSectionScene(sp, { w: 105, h: 34, font: 9.5 });
+  const own = profileOverrideText(row, spec) !== "";
+  const parts = [moved(front, 0, 0)];
+  const titles: SceneLabel[] = [];
+  const title = (x: number, y: number, he: string) => titles.push({ x, y, he, align: "center", color: own ? "#7c3aed" : C.muted, size: 9, bold: true });
+  // the frame and U, beside the drawing
+  const sx = front.width + 8;
+  const sy = Math.max(20, front.height * 0.42 - sec.height / 2);
+  parts.push(moved(sec, sx, sy));
+  title(sx + sec.width / 2, sy - 6, "חתך צד — משקוף ו-U");
+  // the sill, under the drawing
+  if (row.sill) {
+    const sill = sillSectionScene(sp, { w: 52, h: 52, font: 9.5 });
+    const x = Math.max(0, front.width / 2 - sill.width / 2);
+    const y = front.height + 18;
+    parts.push(moved(sill, x, y));
+    title(front.width / 2, y - 6, "חתך סף תחתון");
+  }
+  return finishScene(
+    parts.flatMap((p) => p.polys),
+    parts.flatMap((p) => p.lines),
+    [...parts.flatMap((p) => p.labels), ...titles],
+    4
+  );
 }

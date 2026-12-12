@@ -1,6 +1,6 @@
-// Blind frame drawings (משקופי עיוור): one frame from the front with its options, and (SceneSvg) any scene — also the
-// two cross-sections of the order's profiles in the fixed sizes. The PDF draws the same scenes.
-import { blindFrontScene, blindOptionLabels, type BlindFrameRow, type BlindFrameSpec, type BlindScene } from "./blindFrame";
+// Blind frame drawings (משקופי עיוור): one frame with its options — the front, its frame + U side view beside it and
+// its sill side view under it — and (SceneSvg) any scene, also the order's two cross-sections in the fixed sizes. The PDF draws the same scenes.
+import { blindOptionLabels, blindProductScene, type BlindFrameRow, type BlindFrameSpec, type BlindScene } from "./blindFrame";
 
 export function SceneSvg({ scene, width, label }: { scene: BlindScene; width: number; label: string }) {
   const height = (scene.height / scene.width) * width;
@@ -50,7 +50,7 @@ export function BlindFrameDrawing({ row, spec, width = 280, chips = true, format
           ))}
         </figcaption>
       )}
-      <SceneSvg scene={blindFrontScene(row, spec, format)} width={width} label={`שרטוט משקוף עיוור: ${blindOptionLabels(row).join(", ")}`} />
+      <SceneSvg scene={blindProductScene(row, spec, format)} width={width} label={`שרטוט משקוף עיוור: ${blindOptionLabels(row).join(", ")}`} />
     </figure>
   );
 }
