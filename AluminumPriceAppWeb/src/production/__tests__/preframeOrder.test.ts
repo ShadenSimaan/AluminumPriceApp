@@ -73,8 +73,12 @@ describe("הזמנת פריקסטים", () => {
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe("%PDF-");
     const csv = preframeOrderCsv(order, false);
     expect(csv).toContain("W-01");
-    expect(csv).toContain("תריס רוחב");
-    expect(csv).toContain("עובי קיר");
+    // width × height and the sill; a shutter box typed on an older order still goes out
+    expect(csv).toContain("סף תחתון");
+    expect(csv).toContain("בלי סף — דלת");
+    expect(csv).toContain("ארגז רוחב");
+    const plain = preframeOrderCsv({ ...order, rows: [order.rows[0]] }, false);
+    expect(plain).not.toContain("ארגז");
     expect(csv).not.toContain("מחיר");
   }, 20000);
 });

@@ -1,5 +1,6 @@
-// Drawing of one pre-frame: the shutter box on top, the window under it (a T), with every size written next to its
-// edge, so the order can be checked against the opening at a glance. The same geometry is printed in the PDF.
+// Drawing of one pre-frame: width × height with each size beside its edge, and the bottom sill (an amber band) or an
+// open bottom for a door, so the order can be checked against the opening at a glance. (A shutter box typed on an
+// older order still draws on top, as a T.) The same picture is printed in the PDF.
 import { preframeShape, totalHeightCm, type PreframeRow } from "./preframeOrder";
 
 const PAD = { top: 24, bottom: 24, side: 50 };
@@ -23,7 +24,7 @@ export function PreframeShape({
   if (!(row.widthCm > 0 && row.heightCm > 0)) {
     return (
       <div className={`grid place-items-center rounded-lg border border-dashed border-slate-300 text-xs text-slate-400 ${className ?? ""}`} style={{ width, height }}>
-        מזינים מידות חלון כדי לראות את הצורה
+        מזינים רוחב וגובה כדי לראות את השרטוט
       </div>
     );
   }
@@ -67,6 +68,12 @@ export function PreframeShape({
       <rect x={X(w.x)} y={Y(w.y)} width={w.width * k} height={w.height * k} fill="#f0f9ff" />
       {s && <rect x={X(s.x)} y={Y(0)} width={s.width * k} height={s.height * k} fill="#f8fafc" />}
       <polyline points={`${pts} ${X(shape.outline[0].x)},${Y(shape.outline[0].y)}`} fill="none" stroke="#0f172a" strokeWidth={2} strokeLinejoin="round" />
+      {!open && <rect x={X(b2.x) - 2} y={Y(b1.y)} width={(b1.x - b2.x) * k + 4} height={5} fill="#fcd34d" stroke="#b45309" strokeWidth={0.8} />}
+      {!open && (
+        <text x={X(w.x + w.width / 2)} y={Y(shape.height) - 5} textAnchor="middle" fontSize={9} fontWeight={700} fill="#b45309">
+          סף תחתון
+        </text>
+      )}
       {open && <line x1={X(b1.x)} y1={Y(b1.y)} x2={X(b2.x)} y2={Y(b2.y)} stroke="#fff" strokeWidth={3} />}
       {open && <line x1={X(b1.x)} y1={Y(b1.y)} x2={X(b2.x)} y2={Y(b2.y)} stroke="#94a3b8" strokeWidth={1.2} strokeDasharray="4 3" />}
       {s && (
@@ -79,20 +86,20 @@ export function PreframeShape({
       </text>
       {open && (
         <text x={X(w.x + w.width / 2)} y={Y(shape.height) - 4} textAnchor="middle" fontSize={9} fontWeight={700} fill="#b45309">
-          ללא תחתון
+          ללא סף
         </text>
       )}
       {open && (
         <g>
           <rect x={4} y={3} width={118} height={17} rx={8} fill="#fffbeb" stroke="#f59e0b" />
           <text x={63} y={15} textAnchor="middle" fontSize={10} fontWeight={700} fill="#b45309">
-            דלת · 3 צדדים · ללא תחתון
+            דלת · ללא סף תחתון
           </text>
         </g>
       )}
 
       {s ? hDim(X(s.x), X(s.x + s.width), Y(0) - 8, format(s.width), false) : null}
-      {hDim(X(w.x), X(w.x + w.width), Y(shape.height) + 8, format(w.width), true)}
+      {hDim(X(w.x), X(w.x + w.width), Y(shape.height) + (open ? 8 : 12), format(w.width), true)}
       {s && vDim(Y(0), Y(s.height), X(s.x + s.width) + 8, format(s.height), true)}
       {vDim(Y(w.y), Y(shape.height), X(w.x + w.width) + 8, format(w.height), true)}
       {s && vDim(Y(0), Y(shape.height), X(Math.min(s.x, w.x)) - 8, format(totalHeightCm(row)), false, "#64748b")}

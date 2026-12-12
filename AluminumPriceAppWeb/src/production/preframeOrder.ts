@@ -1,7 +1,7 @@
-// הזמנת פריקסטים — the sub-frames fixed in the wall opening before the window or door goes in. Each pre-frame is a
-// T shape: the shutter box (ארגז תריס) on top — its own width × height — and the window under it, centred
-// (or a plain rectangle when there is no shutter box). The user types the sizes (or copies the window sizes from the
-// job's items and adjusts them), how many, and whether it has 4 sides or 3 (no bottom — doors / thresholds).
+// הזמנת פריקסטים — the sub-frames fixed in the wall opening before the window or door goes in: width × height, how
+// many, and with a bottom sill (4 sides) or without (3 sides — a door). The user types the sizes or copies them from
+// the job's items. (Older orders could also give a shutter box on top — a T — which still draws and prints; a shutter
+// box now belongs to a blind frame, see blindFrame.ts.)
 // The order shows running metres (the outline of the shape) and, with a price per metre, the cost.
 import type { LineItem } from "../types";
 import { isOpenAreaRate, lineQuantity, parseLooseNumber } from "../quote/pricing";
@@ -47,7 +47,7 @@ export type PreframeOrder = {
   blindPricePerM: number;
 };
 
-export const SIDES_LABELS: Record<PreframeSides, string> = { 4: "4 צדדים", 3: "3 צדדים — דלת (ללא תחתון)" };
+export const SIDES_LABELS: Record<PreframeSides, string> = { 4: "עם סף תחתון", 3: "בלי סף תחתון — דלת" };
 
 export function emptyPreframeOrder(): PreframeOrder {
   return { rows: [], supplier: "", supplierPhone: "", material: "", notes: "", pricePerM: 0, blindRows: [], blindSpec: emptyBlindSpec(), blindPricePerM: 0 };
@@ -133,7 +133,7 @@ export function preframeTotals(order: PreframeOrder): { pieces: number; meters: 
 /** "3 פריקסטים (29 מ׳ רץ) · 2 משקופי עיוור (14 מ׳ רץ)" — both kinds of the order; `pieces` = both together. */
 export function preframeOrderSummary(order: PreframeOrder): { text: string; pieces: number } {
   const p = preframeTotals(order);
-  const b = blindTotals(order.blindRows, order.blindPricePerM);
+  const b = blindTotals(order.blindRows, order.blindPricePerM, order.blindSpec);
   const m = (v: number) => (Math.round(v * 10) / 10).toString();
   const parts = [p.pieces ? `${p.pieces} פריקסטים (${m(p.meters)} מ׳ רץ)` : "", b.pieces ? `${b.pieces} משקופי עיוור (${m(b.meters)} מ׳ רץ)` : ""].filter(Boolean);
   return { text: parts.join(" · "), pieces: p.pieces + b.pieces };

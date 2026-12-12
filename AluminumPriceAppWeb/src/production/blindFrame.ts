@@ -1,12 +1,12 @@
 // משקופי עיוור — the blind frames ordered with the pre-frames (same page, same supplier, same PDF). Each blind frame
-// is an opening width × height with four choices: assembled at the corners or loose pieces (מחובר / לא מחובר), with or
-// without a bottom sill (סף תחתון), with or without a shutter box (ארגז), and through anchors or regular anchors.
-// The profile sizes are the same along an order, so they are typed once (BlindFrameSpec): the frame profile
-// (משקוף), the U channel on the sides, the distance between the two, and the bottom sill.
+// is the window opening (width × height) and, when it has a shutter box (ארגז תריס), the box on top with its own
+// width × height — a T, like the order sheet drawings. Four choices: assembled at the corners or loose pieces
+// (מחובר / לא מחובר), with or without a bottom sill (סף תחתון), with or without the box, through or regular anchors.
+// The profile sizes are the same along an order, so they are typed once (BlindFrameSpec): the frame with its lip,
+// the U channel beside it and the distance between them, and the bottom sill.
 //
-// blindFrameScene() draws one blind frame in 3D (an oblique projection, y down) as plain polygons and labels, so the
-// page (SVG) and the PDF draw exactly the same picture. The drawing is schematic: the opening keeps its proportions
-// and the profiles are enlarged so the U, the distance and the sill can be seen; every label shows the real size.
+// blindFrontScene() draws one blind frame from the front, and blindSectionScene() / sillSectionScene() the profiles
+// from the side, as plain polygons, lines and labels (y down), so the page (SVG) and the PDF draw the same picture.
 
 export type BlindAnchor = "through" | "regular";
 
@@ -24,7 +24,9 @@ export type BlindFrameRow = {
   sill: boolean;
   /** Shutter box on top. */
   box: boolean;
-  /** Shutter box height in cm (when `box`). */
+  /** Shutter box width in cm (when `box`); 0 = as wide as the opening. */
+  boxWidthCm: number;
+  /** Shutter box height in cm (when `box`); 0 = the order's box height. */
   boxHeightCm: number;
   anchor: BlindAnchor;
   note: string;
@@ -34,8 +36,6 @@ export type BlindFrameRow = {
 export type BlindFrameSpec = {
   /** The frame's lip (שפה). */
   frameWidthMm: number;
-  /** The frame's height, from its top plate to the wall line. */
-  frameDepthMm: number;
   uWidthMm: number;
   uDepthMm: number;
   /** Distance from the frame's outer edge to the U channel (as in the section guide). */
@@ -44,14 +44,14 @@ export type BlindFrameSpec = {
   sillHeightMm: number;
   /** Bottom sill: width of the top plate. */
   sillDepthMm: number;
-  /** Shutter box height for new blind frames, in cm. */
+  /** Shutter box height for every blind frame with a box that has none of its own, in cm. */
   boxHeightCm: number;
 };
 
 export const ANCHOR_LABELS: Record<BlindAnchor, string> = { through: "עוגן עובר", regular: "עוגן רגיל" };
 
 export function emptyBlindSpec(): BlindFrameSpec {
-  return { frameWidthMm: 0, frameDepthMm: 0, uWidthMm: 0, uDepthMm: 0, uGapMm: 0, sillHeightMm: 0, sillDepthMm: 0, boxHeightCm: 0 };
+  return { frameWidthMm: 0, uWidthMm: 0, uDepthMm: 0, uGapMm: 0, sillHeightMm: 0, sillDepthMm: 0, boxHeightCm: 0 };
 }
 
 export function newBlindFrameRow(patch: Partial<BlindFrameRow> = {}): BlindFrameRow {
@@ -65,6 +65,7 @@ export function newBlindFrameRow(patch: Partial<BlindFrameRow> = {}): BlindFrame
     connected: true,
     sill: true,
     box: false,
+    boxWidthCm: 0,
     boxHeightCm: 0,
     anchor: "regular",
     note: "",
@@ -73,20 +74,27 @@ export function newBlindFrameRow(patch: Partial<BlindFrameRow> = {}): BlindFrame
 }
 
 /** The four choices in words, for chips, tables and the message. */
-export function blindOptionLabels(r: Pick<BlindFrameRow, "connected" | "sill" | "box" | "boxHeightCm" | "anchor">): string[] {
-  return [
-    r.connected ? "מחובר" : "לא מחובר",
-    r.sill ? "עם סף תחתון" : "בלי סף תחתון",
-    r.box ? `עם ארגז${r.boxHeightCm > 0 ? ` ${fmt(r.boxHeightCm)}` : ""}` : "בלי ארגז",
-    ANCHOR_LABELS[r.anchor],
-  ];
+export function blindOptionLabels(r: Pick<BlindFrameRow, "connected" | "sill" | "box" | "anchor">): string[] {
+  return [r.connected ? "מחובר" : "לא מחובר", r.sill ? "עם סף תחתון" : "בלי סף תחתון", r.box ? "עם ארגז" : "בלי ארגז", ANCHOR_LABELS[r.anchor]];
+}
+
+/** The shutter box of a row in cm, or null without one: its own size, else the opening's width / the order's height. */
+export function blindBox(r: BlindFrameRow, spec?: Pick<BlindFrameSpec, "boxHeightCm">): { widthCm: number; heightCm: number } | null {
+  if (!r.box) return null;
+  return { widthCm: r.boxWidthCm > 0 ? r.boxWidthCm : r.widthCm, heightCm: r.boxHeightCm > 0 ? r.boxHeightCm : spec?.boxHeightCm ?? 0 };
 }
 
 const fmt = (v: number) => (Math.round(v * 10) / 10).toString();
 
-/** Running metres of one row: the frame (two sides, the top, and the sill when there is one). */
-export function blindFrameMeters(r: BlindFrameRow): number {
-  return ((2 * r.heightCm + r.widthCm + (r.sill ? r.widthCm : 0)) / 100) * r.qty;
+/**
+ * Running metres of one row: the outline of the frame — two sides, the top and the sill when there is one; with a
+ * shutter box, the outline of the T (twice the wider part across, twice the full height up).
+ */
+export function blindFrameMeters(r: BlindFrameRow, spec?: Pick<BlindFrameSpec, "boxHeightCm">): number {
+  const b = blindBox(r, spec);
+  const wide = b ? Math.max(b.widthCm, r.widthCm) : r.widthCm;
+  const outline = 2 * wide + 2 * (r.heightCm + (b ? b.heightCm : 0)) - (r.sill ? 0 : r.widthCm);
+  return (outline / 100) * r.qty;
 }
 
 /** Running metres of the U channels (one on each side). */
@@ -96,9 +104,9 @@ export function blindUMeters(r: BlindFrameRow): number {
 
 export const isBlindRowComplete = (r: BlindFrameRow) => r.widthCm > 0 && r.heightCm > 0 && r.qty > 0;
 
-export function blindTotals(rows: BlindFrameRow[], pricePerM: number): { pieces: number; meters: number; uMeters: number; cost: number } {
+export function blindTotals(rows: BlindFrameRow[], pricePerM: number, spec?: Pick<BlindFrameSpec, "boxHeightCm">): { pieces: number; meters: number; uMeters: number; cost: number } {
   const valid = rows.filter(isBlindRowComplete);
-  const meters = valid.reduce((s, r) => s + blindFrameMeters(r), 0);
+  const meters = valid.reduce((s, r) => s + blindFrameMeters(r, spec), 0);
   return {
     pieces: valid.reduce((s, r) => s + r.qty, 0),
     meters,
@@ -115,7 +123,6 @@ export function normalizeBlindSpec(raw: unknown): BlindFrameSpec {
   const n = (v: unknown) => (isFinite(Number(v)) && v !== "" && v != null ? Math.max(0, Number(v)) : 0);
   return {
     frameWidthMm: n(r.frameWidthMm),
-    frameDepthMm: n(r.frameDepthMm),
     uWidthMm: n(r.uWidthMm),
     uDepthMm: n(r.uDepthMm),
     uGapMm: n(r.uGapMm),
@@ -142,6 +149,7 @@ export function normalizeBlindRows(raw: unknown): BlindFrameRow[] {
             connected: x.connected !== false,
             sill: x.sill !== false,
             box: x.box === true,
+            boxWidthCm: n(x.boxWidthCm),
             boxHeightCm: n(x.boxHeightCm),
             anchor: (x.anchor === "through" ? "through" : "regular") as BlindAnchor,
             note: s(x.note),
@@ -151,7 +159,7 @@ export function normalizeBlindRows(raw: unknown): BlindFrameRow[] {
   );
 }
 
-// ------------------------------------------------------------------------------------------------ 3D drawing
+// ------------------------------------------------------------------------------------------------ drawings
 
 export type ScenePoly = { pts: [number, number][]; fill: string; stroke: string; width?: number; dash?: boolean };
 export type SceneLine = { x1: number; y1: number; x2: number; y2: number; color: string; width?: number; dash?: boolean };
@@ -200,131 +208,112 @@ function finishScene(polys: ScenePoly[], lines: SceneLine[], labels: SceneLabel[
 }
 
 /**
- * One blind frame in 3D, as it is built: on each side the frame profile (משקוף) and the U channel in front of it,
- * joined by short spacers with the anchors; the top bar; the bottom sill (or an open bottom) and the shutter box.
- * Axes: x to the right along the width, y up, z into the wall. Painted back to front. Only the width and the height
- * are written here — the profile sizes are in the two cross-sections (blindSectionScene / sillSectionScene).
+ * One blind frame from the front, like the order sheet: the shutter box on top (when there is one) and the window
+ * opening under it, with every size beside its edge; and on it the choices — the U channels inside the sides, the
+ * anchors out of the sides (a short strap, or a rod through with a plate), the bottom sill (or an open, dashed
+ * bottom), and gaps at the corners when the pieces come loose. The profile sizes are in the cross-sections.
  */
-export function blindFrameScene(row: BlindFrameRow, spec: BlindFrameSpec): BlindScene {
+export function blindFrontScene(row: BlindFrameRow, spec: BlindFrameSpec, format: (cm: number) => string = fmt): BlindScene {
   const W = row.widthCm > 0 ? row.widthCm : 100;
   const H = row.heightCm > 0 ? row.heightCm : 120;
-  const s = Math.min(150 / W, 165 / H);
-  const Wd = Math.max(70, W * s);
-  const Hd = Math.max(70, H * s);
-  const prof = (mm: number, fallback: number) => clamp((mm || fallback) * 0.16, 5, 14);
-  const a = prof(spec.frameWidthMm, 40); // frame face
-  const fd = prof(spec.frameDepthMm, 40); // frame depth
-  const uw = prof(spec.uWidthMm, 25);
-  const ud = prof(spec.uDepthMm, 30);
-  const gap = clamp((spec.uGapMm || 80) * 0.12, 5, 14);
-  const sh = row.sill ? prof(spec.sillHeightMm, 85) * 0.7 : 0;
-  const zf0 = ud + gap; // frame from here…
-  const zt = zf0 + fd; // …to here (back)
-  const sd = Math.max(zt, prof(spec.sillDepthMm, 55) * 1.6);
-  const bh = row.box ? clamp((row.boxHeightCm || spec.boxHeightCm || 20) * s, 16, 42) : 0;
-  const loose = row.connected ? 0 : 7; // the gap between loose pieces
-
-  const CX = 0.82;
-  const CY = 0.57;
-  const raw = (x: number, y: number, z: number): [number, number] => [x + z * CX, -(y + z * CY)];
+  const b = blindBox(row, spec);
+  const bW = b ? b.widthCm || W : 0;
+  const bH = b ? b.heightCm || 25 : 0;
+  const shapeW = Math.max(W, bW);
+  const shapeH = H + bH;
+  const k = Math.min(170 / shapeW, 190 / shapeH);
+  const L = ((shapeW - W) / 2) * k;
+  const R = L + W * k;
+  const T = bH * k;
+  const B = shapeH * k;
+  const BL = ((shapeW - bW) / 2) * k;
+  const BR = BL + bW * k;
+  const cx = (L + R) / 2;
   const polys: ScenePoly[] = [];
   const lines: SceneLine[] = [];
   const labels: SceneLabel[] = [];
+  const rect = (x0: number, y0: number, x1: number, y1: number, fill: string, stroke = fill, width = 0.6) =>
+    polys.push({ pts: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], fill, stroke, width });
+  const seg = (x1: number, y1: number, x2: number, y2: number, color = C.ink, width = 2.2, dash = false) => lines.push({ x1, y1, x2, y2, color, width, dash });
 
-  const face = (pts: [number, number, number][], fill: string) => polys.push({ pts: pts.map(([x, y, z]) => raw(x, y, z)), fill, stroke: C.stroke, width: 0.7 });
-  const cuboid = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, col: string[]) => {
-    if (x1 <= x0 || y1 <= y0 || z1 <= z0) return;
-    face([[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], col[2]); // right
-    face([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], col[1]); // top
-    face([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], col[0]); // front
-  };
-  const line = (p: [number, number, number], q: [number, number, number], color: string, width = 0.7, dash = false) => {
-    const [x1, y1] = raw(...p);
-    const [x2, y2] = raw(...q);
-    lines.push({ x1, y1, x2, y2, color, width, dash });
-  };
-  const text = (p: [number, number, number], l: Omit<SceneLabel, "x" | "y">, dy = 0) => {
-    const [x, y] = raw(...p);
-    labels.push({ ...l, x, y: y + dy });
-  };
+  // areas
+  rect(L, T, R, B, "#f0f9ff");
+  if (b) rect(BL, 0, BR, T, C.box[1]);
+  // U channels inside the sides
+  const uT = clamp((spec.uWidthMm || 25) * 0.16, 3, 6);
+  const sillT = row.sill ? 5 : 0;
+  rect(L, T, L + uT, B, C.u[0], "#0369a1");
+  rect(R - uT, T, R, B, C.u[0], "#0369a1");
+  // bottom sill
+  if (row.sill) rect(L - 2, B, R + 2, B + sillT, C.sill[0], C.warn, 0.8);
 
-  const base = sh; // the sides stand on the sill
-  const vTop = Hd - a - loose; // sides end under the top bar
-  const spacerYs = [0.2, 0.5, 0.8].map((f) => base + (Hd - base) * f);
-
-  // bottom sill (or the open bottom of a 3-sided frame)
-  if (row.sill) cuboid(0, Wd, 0, sh, 0, sd, C.sill);
-
-  // anchors: flat straps out of the side into the wall (regular), or a rod through the side (through)
-  const anchor = (side: "left" | "right", y: number) => {
-    const out = side === "left" ? -1 : 1;
-    const edge = side === "left" ? 0 : Wd;
-    const inner = side === "left" ? a : Wd - a;
-    if (row.anchor === "through") {
-      const [x0, x1] = out < 0 ? [edge - 15, inner + 1.5] : [inner - 1.5, edge + 15];
-      cuboid(x0, x1, y - 1, y + 1, zf0 + fd * 0.4, zf0 + fd * 0.6, C.anchor);
-      const px = edge + out * 15;
-      cuboid(Math.min(px, px + out * 2), Math.max(px, px + out * 2), y - 4, y + 4, zf0 + fd * 0.2, zf0 + fd * 0.8, C.anchor);
-    } else {
-      const [x0, x1] = out < 0 ? [edge - 12, edge] : [edge, edge + 12];
-      cuboid(x0, x1, y - 2.2, y + 2.2, zf0 + fd * 0.45, zf0 + fd * 0.55, C.anchor);
+  // anchors out of both sides
+  const through = row.anchor === "through";
+  const aLen = through ? 15 : 10;
+  for (const f of [0.2, 0.5, 0.8]) {
+    const y = T + (B - T) * f;
+    for (const side of [-1, 1] as const) {
+      const edge = side < 0 ? L : R;
+      const o = (d: number) => edge + side * d;
+      if (through) {
+        seg(o(-uT), y, o(13), y, C.anchor[2], 1.8);
+        rect(Math.min(o(13), o(15)), y - 4.5, Math.max(o(13), o(15)), y + 4.5, C.anchor[0], C.anchor[2]);
+      } else {
+        rect(Math.min(o(0), o(8)), y - 1.7, Math.max(o(0), o(8)), y + 1.7, C.anchor[0], C.anchor[2]);
+        rect(Math.min(o(8), o(10)), y - 1.7, Math.max(o(8), o(10)), y + 6, C.anchor[0], C.anchor[2]);
+      }
     }
-  };
-  spacerYs.forEach((y) => anchor("left", y));
-
-  // the frame: sides, then the top bar over them
-  cuboid(0, a, base + loose, vTop, zf0, zt, C.frame);
-  cuboid(Wd - a, Wd, base + loose, vTop, zf0, zt, C.frame);
-  cuboid(0, Wd, Hd - a, Hd, zf0, zt, C.frame);
-  if (!row.sill) line([a, 0, zf0], [Wd - a, 0, zf0], C.warn, 1.2, true);
-
-  // spacers joining each U to the frame behind it
-  for (const y of spacerYs) {
-    cuboid(uw * 0.25, uw * 0.75, y - 1.5, y + 1.5, ud, zf0, C.frame);
-    cuboid(Wd - uw * 0.75, Wd - uw * 0.25, y - 1.5, y + 1.5, ud, zf0, C.frame);
   }
-  spacerYs.forEach((y) => anchor("right", y));
 
-  // the U channels at the front, open towards the opening
-  const uTop = row.box ? Hd : Hd - loose;
-  const t = Math.max(1.2, uw * 0.18);
-  const uChannel = (x0: number, x1: number, openRight: boolean) => {
-    const y0 = base + loose;
-    face([[x1, y0, 0], [x1, y0, ud], [x1, uTop, ud], [x1, uTop, 0]], C.u[2]);
-    if (openRight) face([[x1, y0, t], [x1, y0, ud - t], [x1, uTop, ud - t], [x1, uTop, t]], "#0369a1"); // the groove
-    const cap: [number, number][] = openRight
-      ? [[x0, 0], [x1, 0], [x1, t], [x0 + t, t], [x0 + t, ud - t], [x1, ud - t], [x1, ud], [x0, ud]]
-      : [[x0, 0], [x1, 0], [x1, ud], [x0, ud], [x0, ud - t], [x1 - t, ud - t], [x1 - t, t], [x0, t]];
-    face(cap.map(([x, z]) => [x, uTop, z] as [number, number, number]), C.u[1]);
-    face([[x0, y0, 0], [x1, y0, 0], [x1, uTop, 0], [x0, uTop, 0]], C.u[0]);
+  // the frame: the box is a piece of its own; loose pieces leave gaps at the corners
+  const g = row.connected ? 0 : 3.5;
+  if (b) {
+    seg(BL, 0, BR, 0);
+    seg(BR, 0, BR, T);
+    seg(BR, T, BL, T);
+    seg(BL, T, BL, 0);
+  } else seg(L + g, 0, R - g, 0);
+  seg(L, T + g, L, B - (row.sill ? g : 0));
+  seg(R, T + g, R, B - (row.sill ? g : 0));
+  if (row.sill) seg(L + g, B, R - g, B);
+  else {
+    seg(L, B, R, B, "#ffffff", 2.4);
+    seg(L, B, R, B, C.warn, 1.3, true);
+  }
+
+  // names
+  const name = (x: number, y: number, he: string, color: string, size: number, bold = false) => labels.push({ x, y, he, align: "center", color, size, bold });
+  if (b && T > 14) name((BL + BR) / 2, T / 2 + 4, "ארגז", C.muted, 10);
+  name(cx, (T + B) / 2 + 4, "חלון", C.muted, 10);
+  if (!row.connected) name(cx, (T + B) / 2 + 18, "לא מחובר", C.warn, 9.5, true);
+  name(cx, B - 6, row.sill ? "סף תחתון" : "ללא סף", C.warn, 9.5, true);
+  labels.push({ x: L + uT + 3, y: T + (B - T) * 0.35 + 3, he: "U", align: "left", color: "#0369a1", size: 10, bold: true });
+
+  // sizes, like the order sheet: across above / below, heights on the right, the total on the left
+  const dimC = C.dim;
+  const show = (cm: number, given: boolean) => (given ? format(cm) : "?");
+  const hDim = (x1: number, x2: number, y: number, text: string, above: boolean) => {
+    seg(x1, y, x2, y, dimC, 0.9);
+    seg(x1, y - 4, x1, y + 4, dimC, 0.9);
+    seg(x2, y - 4, x2, y + 4, dimC, 0.9);
+    labels.push({ x: (x1 + x2) / 2, y: above ? y - 5 : y + 15, num: text, align: "center", color: C.ink, size: 12, bold: true });
   };
-  uChannel(0, uw, true);
-  uChannel(Wd - uw, Wd, false);
-
-  // shutter box on top, over the whole depth
-  if (row.box) cuboid(-2, Wd + 2, Hd, Hd + bh, -2, zt + 3, C.box);
-
-  // names of the parts (the sizes are in the cross-sections)
-  text([-3, base + (Hd - base) * 0.66, 0], { he: "U", align: "right", color: "#0369a1", bold: true, size: 11 }, 4);
-  text([Wd + (row.anchor === "through" ? 20 : 14), base + (Hd - base) * 0.65, zt], { he: "משקוף", align: "left", color: C.stroke, bold: true, size: 10 }, 4);
-  if (row.box) text([Wd / 2, Hd + bh / 2, -2], { he: "ארגז", num: row.boxHeightCm > 0 ? fmt(row.boxHeightCm) : undefined, align: "center", color: "#047857", bold: true, size: 11 }, 4);
-  if (row.sill) text([Wd, sh / 2, sd], { he: "סף", align: "left", color: C.warn, bold: true, size: 10 }, 4);
-  else text([Wd / 2 - zf0 * CX * 0.5, 0, zf0], { he: "ללא סף", align: "center", color: C.warn, bold: true, size: 10.5 }, -5);
-  if (!row.connected) text([Wd / 2, Hd, zt], { he: "לא מחובר — חלקים נפרדים", align: "center", color: C.warn, bold: true, size: 9.5 }, row.box ? -bh - 6 : -6);
-
-  // width (front, below) and height (left)
-  const yDim = -9;
-  line([0, yDim, 0], [Wd, yDim, 0], C.dim, 0.8);
-  line([0, yDim - 3, 0], [0, yDim + 3, 0], C.dim, 0.8);
-  line([Wd, yDim - 3, 0], [Wd, yDim + 3, 0], C.dim, 0.8);
-  text([Wd / 2, yDim, 0], { num: fmt(W), align: "center", color: C.ink, bold: true, size: 12 }, 13);
-  const xDim = row.anchor === "through" ? -24 : -18;
-  line([xDim, 0, 0], [xDim, Hd, 0], C.dim, 0.8);
-  line([xDim - 3, 0, 0], [xDim + 3, 0, 0], C.dim, 0.8);
-  line([xDim - 3, Hd, 0], [xDim + 3, Hd, 0], C.dim, 0.8);
-  text([xDim, Hd / 2, 0], { num: fmt(H), align: "right", color: C.ink, bold: true, size: 12 }, 4);
-
-  return finishScene(polys, lines, labels);
+  const vDim = (y1: number, y2: number, x: number, text: string, right: boolean, color = dimC) => {
+    seg(x, y1, x, y2, color, 0.9);
+    seg(x - 4, y1, x + 4, y1, color, 0.9);
+    seg(x - 4, y2, x + 4, y2, color, 0.9);
+    labels.push({ x: right ? x + 6 : x - 6, y: (y1 + y2) / 2 + 4, num: text, align: right ? "left" : "right", color: C.ink, size: 12, bold: true });
+  };
+  const dimR = Math.max(b ? BR : 0, R + aLen) + 9;
+  const dimL = Math.min(b ? BL : Infinity, L - aLen) - 9;
+  hDim(L, R, B + sillT + 9, show(W, row.widthCm > 0), false);
+  vDim(T, B, dimR, show(H, row.heightCm > 0), true);
+  if (b) {
+    hDim(BL, BR, -9, show(bW, b.widthCm > 0), true);
+    vDim(0, T, dimR, show(bH, b.heightCm > 0), true);
+    vDim(0, B, dimL, row.heightCm > 0 && b.heightCm > 0 ? format(shapeH) : "?", false, C.muted);
+  }
+  return finishScene(polys, lines, labels, 6);
 }
 
 // ------------------------------------------------------------------------------------------------ cross-sections
@@ -379,14 +368,14 @@ const RUST = "#b45309";
 
 /**
  * Side cross-section of a blind frame side: the frame profile with its lip (משקוף), and the U channel joined to it —
- * like the section guide: the distance from the frame's outer edge to the U, the U's width and depth, and (when given)
- * the frame's height and lip. Sizes in mm; a size that is not given is drawn at a typical size without a number.
+ * like the section guide: the distance from the frame's outer edge to the U, the U's width and depth (the frame is as
+ * high as the U), and the lip when given. Sizes in mm; a size that is not given is drawn at a typical size without a number.
  */
 export function blindSectionScene(spec: BlindFrameSpec): BlindScene {
   const D = spec.uGapMm || 80; // frame edge → U
   const uw = spec.uWidthMm || 25;
   const ud = spec.uDepthMm || 30;
-  const legH = Math.max(ud + 4, spec.frameDepthMm || ud + 8); // top plate → wall line
+  const legH = ud; // the frame is as high as the U: its top plate is level with the U's top
   const lip = Math.min(spec.frameWidthMm || 15, D * 0.35); // drawn size (the label keeps the real number)
   const total = D + uw;
   const k = clamp(Math.min(230 / total, 95 / legH), 0.8, 4);
@@ -398,15 +387,13 @@ export function blindSectionScene(spec: BlindFrameSpec): BlindScene {
   // frame: lip, top plate up to the U, inner leg down to the wall line
   g.stroke([[lip, lipDrop], [0, lipDrop], [0, 0], [D, 0]], NAVY);
   g.stroke([[lip + 2, lipDrop - 2], [lip + 2, base]], NAVY);
-  // U channel
-  const uTop = base - ud;
-  g.stroke([[D, 0], [D, uTop]], NAVY);
+  // U channel, its top level with the frame's top plate
+  const uTop = 0;
   g.stroke([[D, uTop], [D, base], [D + uw, base], [D + uw, uTop]], TEAL);
   // sizes
   g.dim([0, 0], [D, 0], -16, { he: "מרחק", num: spec.uGapMm ? fmt(spec.uGapMm) : undefined, color: NAVY, bold: true }, NAVY);
   g.dim([D, base], [D + uw, base], 16, { he: "רוחב U", num: spec.uWidthMm ? fmt(spec.uWidthMm) : undefined, color: TEAL, bold: true, size: 11 }, TEAL);
   g.dim([D + uw, uTop], [D + uw, base], 16, { he: "עומק U", num: spec.uDepthMm ? fmt(spec.uDepthMm) : undefined, color: TEAL, bold: true, size: 11 }, TEAL);
-  if (spec.frameDepthMm) g.dim([0, 0], [0, base], -18, { he: "גובה", num: fmt(spec.frameDepthMm), color: NAVY, bold: true, size: 11 }, NAVY);
   if (spec.frameWidthMm) {
     const [x, y] = g.P(lip / 2, lipDrop);
     g.labels.push({ x, y: y + 13, he: "שפה", num: fmt(spec.frameWidthMm), align: "center", color: NAVY, bold: true, size: 9.5 });

@@ -53,7 +53,7 @@ const ORDERS_NAV: NavEntry[] = [
   { key: "profileOrders", label: "פרופילים", icon: Package, hint: "הזמנת פרופילים — ההגדרות בתוך הדף" },
   { key: "hardwareOrders", label: "פרזול ואביזרים", icon: Hammer, hint: "הזמנת פרזול — ההגדרות בתוך הדף" },
   { key: "motorOrders", label: "מנועים", icon: Zap, hint: "הזמנת מנועים — המחירון בתוך הדף" },
-  { key: "preframeOrders", label: "פריקסטים ומשקופי עיוור", icon: SquareDashed, hint: "פריקסטים (תריס וחלון, עם שרטוט) ומשקופי עיוור (מחובר, סף, ארגז, עוגן — בתלת-ממד)" },
+  { key: "preframeOrders", label: "פריקסטים ומשקופי עיוור", icon: SquareDashed, hint: "פריקסטים (רוחב, גובה, סף תחתון) ומשקופי עיוור (חלון וארגז, מחובר, סף, עוגן — עם שרטוט וחתכים)" },
   { key: "cuttingJobs", label: "חיתוך פרופילים", icon: Scissors, hint: "רשימות חיתוך — ההגדרות בתוך הדף" },
 ];
 

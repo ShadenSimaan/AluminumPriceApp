@@ -1,6 +1,6 @@
-// Blind frame drawings (משקופי עיוור): the 3D view of one frame with its options, and the two cross-sections of the
-// order's profiles (drawn by SceneSvg in the fixed sizes) — the same scenes the PDF draws.
-import { blindFrameScene, blindOptionLabels, type BlindFrameRow, type BlindFrameSpec, type BlindScene } from "./blindFrame";
+// Blind frame drawings (משקופי עיוור): one frame from the front with its options, and (SceneSvg) any scene — also the
+// two cross-sections of the order's profiles in the fixed sizes. The PDF draws the same scenes.
+import { blindFrontScene, blindOptionLabels, type BlindFrameRow, type BlindFrameSpec, type BlindScene } from "./blindFrame";
 
 export function SceneSvg({ scene, width, label }: { scene: BlindScene; width: number; label: string }) {
   const height = (scene.height / scene.width) * width;
@@ -38,7 +38,7 @@ export function SceneSvg({ scene, width, label }: { scene: BlindScene; width: nu
   );
 }
 
-export function BlindFrame3D({ row, spec, width = 300, chips = true }: { row: BlindFrameRow; spec: BlindFrameSpec; width?: number; chips?: boolean }) {
+export function BlindFrameDrawing({ row, spec, width = 280, chips = true, format }: { row: BlindFrameRow; spec: BlindFrameSpec; width?: number; chips?: boolean; format?: (cm: number) => string }) {
   return (
     <figure className="grid gap-1 justify-items-center">
       {chips && (
@@ -50,7 +50,7 @@ export function BlindFrame3D({ row, spec, width = 300, chips = true }: { row: Bl
           ))}
         </figcaption>
       )}
-      <SceneSvg scene={blindFrameScene(row, spec)} width={width} label={`משקוף עיוור בתלת-ממד: ${blindOptionLabels(row).join(", ")}`} />
+      <SceneSvg scene={blindFrontScene(row, spec, format)} width={width} label={`שרטוט משקוף עיוור: ${blindOptionLabels(row).join(", ")}`} />
     </figure>
   );
 }

@@ -12,8 +12,8 @@ import type { CostingSettings, GlassOrder, GlassSupplierContact, GlassType } fro
 import { rowCost, rowKg, type ProfileOrderRow } from "../profileOrder";
 import { makatImageUrl } from "../profileImages";
 import { MOTOR_CONTROL_LABELS, MOTOR_SIDE_LABELS, motorOrderTotal, motorsByCapacity, type MotorOrderRow } from "../motorOrder";
-import { ANCHOR_LABELS, blindFrameMeters, blindFrameScene, blindSectionScene, blindTotals, isBlindRowComplete, mmPair, sillSectionScene, type BlindFrameRow, type BlindFrameSpec, type BlindScene } from "../blindFrame";
-import { hasShutter, preframeShape, preframeTotals, rowMeters, SIDES_LABELS, totalHeightCm, type PreframeOrder, type PreframeRow } from "../preframeOrder";
+import { ANCHOR_LABELS, blindBox, blindFrameMeters, blindFrontScene, blindSectionScene, blindTotals, isBlindRowComplete, mmPair, sillSectionScene, type BlindFrameRow, type BlindFrameSpec, type BlindScene } from "../blindFrame";
+import { hasShutter, preframeShape, preframeTotals, rowMeters, totalHeightCm, type PreframeOrder, type PreframeRow } from "../preframeOrder";
 
 export type ProjectDocContext = {
   customerName: string;
@@ -979,17 +979,19 @@ export async function buildPreframeOrderPdf(order: PreframeOrder, ctx: ProjectDo
   kit.gap(4);
   if (rows.length) {
   if (blindRows.length) kit.heading("פריקסטים", 12);
+  // width × height and the bottom sill; a shutter box or wall thickness typed on older orders still prints
+  const anyShutter = rows.some(hasShutter);
+  const anyWall = rows.some((r) => r.wallThicknessCm > 0);
   kit.table(
     [
       { header: "#", width: 0.6, align: "center", ltr: true },
       { header: "פריט", width: 1.6 },
       { header: "מיקום", width: 2 },
-      { header: "תריס ר×ג (ס״מ)", width: 1.5, align: "center", ltr: true },
-      { header: "חלון ר×ג (ס״מ)", width: 1.5, align: "center", ltr: true },
-      { header: "גובה כולל", width: 1, align: "center", ltr: true },
-      { header: "עובי קיר", width: 0.9, align: "center", ltr: true },
+      { header: "רוחב × גובה (ס״מ)", width: 1.6, align: "center", ltr: true },
+      ...(anyShutter ? [{ header: "ארגז ר×ג (ס״מ)", width: 1.4, align: "center" as const, ltr: true }] : []),
+      ...(anyWall ? [{ header: "עובי קיר", width: 0.9, align: "center" as const, ltr: true }] : []),
       { header: "כמות", width: 0.7, align: "center", ltr: true },
-      { header: "צדדים", width: 1.4, align: "center" },
+      { header: "סף תחתון", width: 1.5, align: "center" },
       { header: "מטר רץ", width: 1, align: "center", ltr: true },
       ...(opts.withPrices ? [{ header: "מחיר", width: 1.2, align: "center" as const, ltr: true }] : []),
       { header: "הערות", width: 1.8 },
@@ -1000,18 +1002,20 @@ export async function buildPreframeOrderPdf(order: PreframeOrder, ctx: ProjectDo
           String(i + 1),
           r.reference || "—",
           r.location || "—",
-          hasShutter(r) ? `${cmText(r.shutterWidthCm)} × ${cmText(r.shutterHeightCm)}` : "—",
           `${cmText(r.widthCm)} × ${cmText(r.heightCm)}`,
-          cmText(totalHeightCm(r)),
-          r.wallThicknessCm > 0 ? cmText(r.wallThicknessCm) : "—",
+          ...(anyShutter ? [hasShutter(r) ? `${cmText(r.shutterWidthCm)} × ${cmText(r.shutterHeightCm)}` : "—"] : []),
+          ...(anyWall ? [r.wallThicknessCm > 0 ? cmText(r.wallThicknessCm) : "—"] : []),
           String(r.qty),
-          r.sides === 3 ? "דלת — ללא תחתון" : SIDES_LABELS[4],
+          r.sides === 3 ? "בלי סף — דלת" : "עם סף",
           fmtNum(rowMeters(r), 2),
           ...(opts.withPrices ? [order.pricePerM ? fmtMoney(rowMeters(r) * order.pricePerM) : "—"] : []),
           r.note,
         ],
       })),
-      { cells: ["סה״כ", "", "", "", "", "", "", String(t.pieces), "", fmtNum(t.meters, 2), ...(opts.withPrices ? [order.pricePerM ? fmtMoney(t.cost) : "—"] : []), ""], bold: true },
+      {
+        cells: ["סה״כ", "", "", "", ...(anyShutter ? [""] : []), ...(anyWall ? [""] : []), String(t.pieces), "", fmtNum(t.meters, 2), ...(opts.withPrices ? [order.pricePerM ? fmtMoney(t.cost) : "—"] : []), ""],
+        bold: true,
+      },
     ],
     { size: 9 }
   );
@@ -1027,14 +1031,14 @@ export async function buildPreframeOrderPdf(order: PreframeOrder, ctx: ProjectDo
   for (const line of [
     ...(rows.length
       ? [
-          "פריקסטים: המידות הן מידות הפריקסט החיצוניות בס״מ: ארגז התריס (למעלה) רוחב × גובה, והחלון (מתחתיו, במרכז) רוחב × גובה.",
-          "3 צדדים = דלת: ללא פרופיל תחתון — מסומן בשרטוט בקו מקווקו ובתווית כתומה. מטר רץ = היקף הצורה × כמות.",
+          "פריקסטים: רוחב × גובה בס״מ (מידות חיצוניות), עם סף תחתון או בלי.",
+          "בלי סף תחתון = דלת (3 צדדים): מסומן בשרטוט בקו מקווקו ובתווית כתומה. מטר רץ = היקף × כמות.",
         ]
       : []),
     ...(blindRows.length
       ? [
-          "משקופי עיוור: רוחב × גובה בס״מ. מידות המשקוף, ה-U, המרחק ביניהם והסף התחתון במ״מ — זהות לכל המשקופים בהזמנה.",
-          "השרטוט התלת-ממדי סכמטי (לא בקנה מידה): בכל צד תעלת U בחזית והמשקוף מאחוריה, מחוברים במרווחים עם העוגנים; הסף למטה והארגז למעלה. מטר רץ = 2 צדדים + עליון (+ סף) × כמות.",
+          "משקופי עיוור: חלון רוחב × גובה בס״מ, ועם ארגז — הארגז (למעלה, במרכז) רוחב × גובה. מידות הפרופילים במ״מ בחתכים — זהות לכל המשקופים בהזמנה.",
+          "בשרטוט: תעלות U בתוך הצדדים, העוגנים יוצאים מהצדדים, הסף למטה (או קו מקווקו — ללא סף), ורווחים בפינות = לא מחובר. מטר רץ = היקף הצורה × כמות.",
         ]
       : []),
   ])
@@ -1072,16 +1076,21 @@ function drawScene(kit: DocKit, scene: BlindScene, left: number, top: number, bo
 
 const hex = (h: string) => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
 
-/** The blind-frame part: the order's sizes, the table, and a 3D drawing of each, two to a row. */
+/** "200 × 30", or "בלי ארגז". */
+function boxText(r: BlindFrameRow, spec: BlindFrameSpec): string {
+  const b = blindBox(r, spec);
+  return b ? `${cmText(b.widthCm)} × ${b.heightCm > 0 ? cmText(b.heightCm) : "?"}` : "בלי ארגז";
+}
+
+/** The blind-frame part: the order's sizes with the two cross-sections, the table, and a drawing of each, three to a row. */
 function drawBlindFrames(kit: DocKit, rows: BlindFrameRow[], order: PreframeOrder, withPrices: boolean) {
   const spec: BlindFrameSpec = order.blindSpec;
-  const bt = blindTotals(rows, order.blindPricePerM);
+  const bt = blindTotals(rows, order.blindPricePerM, spec);
   kit.heading("משקופי עיוור", 12);
   kit.table(
     [
       { header: "מרחק משקוף–U", width: 1.2, align: "center", ltr: true },
       { header: "U רוחב × עומק", width: 1.3, align: "center", ltr: true },
-      { header: "גובה משקוף", width: 1, align: "center", ltr: true },
       { header: "שפה", width: 0.8, align: "center", ltr: true },
       { header: "סף רוחב × גובה", width: 1.3, align: "center", ltr: true },
     ],
@@ -1090,7 +1099,6 @@ function drawBlindFrames(kit: DocKit, rows: BlindFrameRow[], order: PreframeOrde
         cells: [
           spec.uGapMm > 0 ? fmtNum(spec.uGapMm, 0) : "—",
           mmPair(spec.uWidthMm, spec.uDepthMm),
-          spec.frameDepthMm > 0 ? fmtNum(spec.frameDepthMm, 0) : "—",
           spec.frameWidthMm > 0 ? fmtNum(spec.frameWidthMm, 0) : "—",
           rows.some((r) => r.sill) ? mmPair(spec.sillDepthMm, spec.sillHeightMm) : "ללא סף",
         ],
@@ -1120,11 +1128,11 @@ function drawBlindFrames(kit: DocKit, rows: BlindFrameRow[], order: PreframeOrde
       { header: "#", width: 0.6, align: "center", ltr: true },
       { header: "פריט", width: 1.6 },
       { header: "מיקום", width: 1.8 },
-      { header: "רוחב × גובה (ס״מ)", width: 1.5, align: "center", ltr: true },
+      { header: "חלון ר×ג (ס״מ)", width: 1.5, align: "center", ltr: true },
+      { header: "ארגז ר×ג (ס״מ)", width: 1.4, align: "center", ltr: true },
       { header: "כמות", width: 0.7, align: "center", ltr: true },
       { header: "חיבור", width: 1, align: "center" },
       { header: "סף תחתון", width: 1, align: "center" },
-      { header: "ארגז", width: 1.1, align: "center" },
       { header: "עוגן", width: 1.1, align: "center" },
       { header: "מטר רץ", width: 0.9, align: "center", ltr: true },
       ...(withPrices ? [{ header: "מחיר", width: 1.1, align: "center" as const, ltr: true }] : []),
@@ -1137,26 +1145,26 @@ function drawBlindFrames(kit: DocKit, rows: BlindFrameRow[], order: PreframeOrde
           r.reference || "—",
           r.location || "—",
           `${cmText(r.widthCm)} × ${cmText(r.heightCm)}`,
+          boxText(r, spec),
           String(r.qty),
           r.connected ? "מחובר" : "לא מחובר",
           r.sill ? "עם סף" : "בלי סף",
-          r.box ? (r.boxHeightCm > 0 ? `עם ארגז ${cmText(r.boxHeightCm)}` : "עם ארגז") : "בלי ארגז",
           ANCHOR_LABELS[r.anchor],
-          fmtNum(blindFrameMeters(r), 2),
-          ...(withPrices ? [order.blindPricePerM ? fmtMoney(blindFrameMeters(r) * order.blindPricePerM) : "—"] : []),
+          fmtNum(blindFrameMeters(r, spec), 2),
+          ...(withPrices ? [order.blindPricePerM ? fmtMoney(blindFrameMeters(r, spec) * order.blindPricePerM) : "—"] : []),
           r.note,
         ],
       })),
-      { cells: ["סה״כ", "", "", "", String(bt.pieces), "", "", "", "", fmtNum(bt.meters, 2), ...(withPrices ? [order.blindPricePerM ? fmtMoney(bt.cost) : "—"] : []), ""], bold: true },
+      { cells: ["סה״כ", "", "", "", "", String(bt.pieces), "", "", "", fmtNum(bt.meters, 2), ...(withPrices ? [order.blindPricePerM ? fmtMoney(bt.cost) : "—"] : []), ""], bold: true },
     ],
     { size: 9 }
   );
   if (withPrices && order.blindPricePerM) kit.text(`מחיר למטר רץ משקוף: ${fmtMoney(order.blindPricePerM)} · סה״כ (לפני מע״מ): ${fmtMoney(bt.cost)}`, { size: 11, bold: true });
 
-  const PER_ROW = 2;
-  const CELL_H = 250;
+  const PER_ROW = 3;
+  const CELL_H = 235;
   kit.ensure(CELL_H + 40); // keep the heading with the first drawings
-  kit.heading("שרטוטים — משקופי עיוור (תלת-ממד)", 11);
+  kit.heading("שרטוטים — משקופי עיוור", 11);
   const cellW = kit.contentW / PER_ROW;
   const TOP = 44;
   for (let i = 0; i < rows.length; i += PER_ROW) {
@@ -1171,30 +1179,30 @@ function drawBlindFrames(kit: DocKit, rows: BlindFrameRow[], order: PreframeOrde
       // the four choices as tags, right to left
       const tags: [string, ReturnType<typeof rgb>, ReturnType<typeof rgb>][] = [
         [r.connected ? "מחובר" : "לא מחובר", hex("#334155"), hex("#f1f5f9")],
-        [r.sill ? "עם סף תחתון" : "בלי סף תחתון", hex("#92400e"), hex("#fef3c7")],
+        [r.sill ? "עם סף" : "בלי סף", hex("#92400e"), hex("#fef3c7")],
         [r.box ? "עם ארגז" : "בלי ארגז", hex("#065f46"), hex("#d1fae5")],
         [ANCHOR_LABELS[r.anchor], hex("#9a3412"), hex("#ffedd5")],
       ];
       let tx = left + cellW - 10;
       for (const [text, color, fill] of tags) {
-        const w = measure(text, kit.fonts, 7.5, true) + 8;
+        const w = measure(text, kit.fonts, 7, true) + 6;
         page.drawRectangle({ x: tx - w, y: top - 33, width: w, height: 12, color: fill, borderColor: color, borderWidth: 0.5 });
-        drawLine(page, kit.fonts, text, tx - w / 2, top - 30, { size: 7.5, bold: true, color, align: "center", docRtl: true });
-        tx -= w + 4;
+        drawLine(page, kit.fonts, text, tx - w / 2, top - 30, { size: 7, bold: true, color, align: "center", docRtl: true });
+        tx -= w + 3;
       }
       if (r.qty > 1) drawLine(page, kit.fonts, `כמות: ${r.qty}`, left + 10, top - 14, { size: 8.5, bold: true, color: MUTED, align: "left", docRtl: true });
 
-      drawScene(kit, blindFrameScene(r, spec), left + 10, top - TOP, cellW - 20, CELL_H - TOP - 8);
+      drawScene(kit, blindFrontScene(r, spec, cmText), left + 8, top - TOP, cellW - 16, CELL_H - TOP - 8, 1.25);
     });
     kit.y = top - CELL_H - 6;
   }
-  drawLine(kit.page, kit.fonts, "רוחב וגובה בס״מ · מידות הפרופילים במ״מ בחתכים למעלה · שרטוט סכמטי", kit.M + kit.contentW, kit.y - 4, { size: 7.5, color: MUTED, align: "right", docRtl: true });
+  drawLine(kit.page, kit.fonts, "מידות בס״מ · מידות הפרופילים במ״מ בחתכים למעלה · שרטוט סכמטי (לא בקנה מידה)", kit.M + kit.contentW, kit.y - 4, { size: 7.5, color: MUTED, align: "right", docRtl: true });
   kit.y -= 14;
 }
 
 const cmText = (cm: number) => fmtNum(cm, cm % 1 ? 1 : 0);
 
-/** One drawing per pre-frame (the T of shutter box and window, every size beside its edge), three to a row. */
+/** One drawing per pre-frame (width × height beside its edges, the sill or an open door bottom), three to a row. */
 function drawPreframeShapes(kit: DocKit, rows: PreframeRow[]) {
   if (!rows.length) return;
   kit.heading("שרטוטים", 11);
@@ -1244,10 +1252,15 @@ function drawPreframeShapes(kit: DocKit, rows: PreframeRow[]) {
       if (s) drawLine(page, kit.fonts, "תריס", X(s.x + s.width / 2), Y(s.height / 2) - 3, { size: 7.5, color: MUTED, align: "center", docRtl: true });
       const door = r.sides === 3;
       drawLine(page, kit.fonts, door ? "דלת" : "חלון", X(w.x + w.width / 2), Y(w.y + w.height / 2) - 3, { size: door ? 10 : 7.5, bold: door, color: door ? WARN : MUTED, align: "center", docRtl: true });
+      if (!door) {
+        // the bottom sill: an amber band under the opening, named
+        page.drawRectangle({ x: X(w.x) - 1.5, y: Y(shape.height) - 4, width: w.width * k + 3, height: 4, color: hex("#fcd34d"), borderColor: WARN, borderWidth: 0.6 });
+        drawLine(page, kit.fonts, "סף תחתון", X(w.x + w.width / 2), Y(shape.height) + 4, { size: 7, bold: true, color: WARN, align: "center", docRtl: true });
+      }
       if (door) {
         // what the open bottom means, on the edge itself and as a tag at the top of the drawing
-        drawLine(page, kit.fonts, "ללא תחתון", X(w.x + w.width / 2), Y(shape.height) + 4, { size: 7, bold: true, color: WARN, align: "center", docRtl: true });
-        const tag = "דלת · 3 צדדים · ללא תחתון";
+        drawLine(page, kit.fonts, "ללא סף", X(w.x + w.width / 2), Y(shape.height) + 4, { size: 7, bold: true, color: WARN, align: "center", docRtl: true });
+        const tag = "דלת · 3 צדדים · ללא סף תחתון";
         const tagW = measure(tag, kit.fonts, 8, true) + 10;
         page.drawRectangle({ x: left + 9, y: top - 31, width: tagW, height: 14, color: WARN_FILL, borderColor: WARN, borderWidth: 0.8 });
         drawLine(page, kit.fonts, tag, left + 9 + tagW / 2, top - 27, { size: 8, bold: true, color: WARN, align: "center", docRtl: true });
@@ -1267,7 +1280,7 @@ function drawPreframeShapes(kit: DocKit, rows: PreframeRow[]) {
         drawLine(page, kit.fonts, label, right ? x + 3 : x - 3, (y1 + y2) / 2 - 3, { size: 8, bold: true, color: INK, align: right ? "left" : "right", docRtl: false });
       };
       if (s) hDim(X(s.x), X(s.x + s.width), Y(0) + 6, cmText(s.width), false);
-      hDim(X(w.x), X(w.x + w.width), Y(shape.height) - 6, cmText(w.width), true);
+      hDim(X(w.x), X(w.x + w.width), Y(shape.height) - (door ? 6 : 10), cmText(w.width), true);
       if (s) vDim(Y(0), Y(s.height), X(s.x + s.width) + 6, cmText(s.height), true);
       vDim(Y(w.y), Y(shape.height), X(w.x + w.width) + 6, cmText(w.height), true);
       if (s) vDim(Y(0), Y(shape.height), X(Math.min(s.x, w.x)) - 6, cmText(totalHeightCm(r)), false, MUTED);
@@ -1279,14 +1292,15 @@ function drawPreframeShapes(kit: DocKit, rows: PreframeRow[]) {
 }
 
 export function preframeOrderCsv(order: PreframeOrder, withPrices: boolean): string {
-  const head = ["#", "פריט", "מיקום", "תריס רוחב ס״מ", "תריס גובה ס״מ", "חלון רוחב ס״מ", "חלון גובה ס״מ", "גובה כולל ס״מ", "עובי קיר ס״מ", "כמות", "צדדים", "מטר רץ", ...(withPrices ? ["מחיר"] : []), "הערות"];
   const rows = order.rows.filter((r) => r.widthCm > 0 && r.heightCm > 0 && r.qty > 0);
-  const body = rows.map((r, i) => [i + 1, r.reference, r.location, hasShutter(r) ? r.shutterWidthCm : "", hasShutter(r) ? r.shutterHeightCm : "", r.widthCm, r.heightCm, totalHeightCm(r), r.wallThicknessCm || "", r.qty, r.sides, Math.round(rowMeters(r) * 100) / 100, ...(withPrices ? [order.pricePerM ? Math.round(rowMeters(r) * order.pricePerM * 100) / 100 : ""] : []), r.note]);
+  const anyShutter = rows.some(hasShutter);
+  const head = ["#", "פריט", "מיקום", "רוחב ס״מ", "גובה ס״מ", ...(anyShutter ? ["ארגז רוחב ס״מ", "ארגז גובה ס״מ"] : []), "כמות", "סף תחתון", "מטר רץ", ...(withPrices ? ["מחיר"] : []), "הערות"];
+  const body = rows.map((r, i) => [i + 1, r.reference, r.location, r.widthCm, r.heightCm, ...(anyShutter ? [hasShutter(r) ? r.shutterWidthCm : "", hasShutter(r) ? r.shutterHeightCm : ""] : []), r.qty, r.sides === 3 ? "בלי סף — דלת" : "עם סף", Math.round(rowMeters(r) * 100) / 100, ...(withPrices ? [order.pricePerM ? Math.round(rowMeters(r) * order.pricePerM * 100) / 100 : ""] : []), r.note]);
   const blind = order.blindRows.filter(isBlindRowComplete);
   if (!blind.length) return toCsv([head, ...body]);
   const sp = order.blindSpec;
-  const bHead = ["#", "משקוף עיוור", "מיקום", "רוחב ס״מ", "גובה ס״מ", "כמות", "חיבור", "סף תחתון", "ארגז", "גובה ארגז ס״מ", "עוגן", "מטר רץ", ...(withPrices ? ["מחיר"] : []), "הערות"];
-  const bBody = blind.map((r, i) => [i + 1, r.reference, r.location, r.widthCm, r.heightCm, r.qty, r.connected ? "מחובר" : "לא מחובר", r.sill ? "עם סף" : "בלי סף", r.box ? "עם ארגז" : "בלי ארגז", r.box ? r.boxHeightCm || "" : "", ANCHOR_LABELS[r.anchor], Math.round(blindFrameMeters(r) * 100) / 100, ...(withPrices ? [order.blindPricePerM ? Math.round(blindFrameMeters(r) * order.blindPricePerM * 100) / 100 : ""] : []), r.note]);
-  const specRows = [["מידות קבועות (מ״מ)", "משקוף", mmPair(sp.frameWidthMm, sp.frameDepthMm), "U", mmPair(sp.uWidthMm, sp.uDepthMm), "מרחק", sp.uGapMm || "", "סף תחתון", mmPair(sp.sillHeightMm, sp.sillDepthMm)]];
+  const bHead = ["#", "משקוף עיוור", "מיקום", "רוחב ס״מ", "גובה ס״מ", "כמות", "חיבור", "סף תחתון", "ארגז", "רוחב ארגז ס״מ", "גובה ארגז ס״מ", "עוגן", "מטר רץ", ...(withPrices ? ["מחיר"] : []), "הערות"];
+  const bBody = blind.map((r, i) => [i + 1, r.reference, r.location, r.widthCm, r.heightCm, r.qty, r.connected ? "מחובר" : "לא מחובר", r.sill ? "עם סף" : "בלי סף", r.box ? "עם ארגז" : "בלי ארגז", blindBox(r, sp)?.widthCm || "", blindBox(r, sp)?.heightCm || "", ANCHOR_LABELS[r.anchor], Math.round(blindFrameMeters(r, sp) * 100) / 100, ...(withPrices ? [order.blindPricePerM ? Math.round(blindFrameMeters(r, sp) * order.blindPricePerM * 100) / 100 : ""] : []), r.note]);
+  const specRows = [["מידות קבועות (מ״מ)", "שפה", sp.frameWidthMm || "", "U", mmPair(sp.uWidthMm, sp.uDepthMm), "מרחק", sp.uGapMm || "", "סף תחתון רוחב × גובה", mmPair(sp.sillDepthMm, sp.sillHeightMm), "גובה ארגז רגיל ס״מ", sp.boxHeightCm || ""]];
   return toCsv([...(rows.length ? [head, ...body, []] : []), ...specRows, bHead, ...bBody]);
 }
