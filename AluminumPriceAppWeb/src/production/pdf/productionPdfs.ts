@@ -1018,7 +1018,7 @@ export async function buildPreframeOrderPdf(order: PreframeOrder, ctx: ProjectDo
       : []),
     ...(blindRows.length
       ? [
-          "משקופי עיוור: חלון רוחב × גובה בס״מ, ועם ארגז — הארגז (למעלה, במרכז) רוחב × גובה. מידות הפרופילים במ״מ בחתכים — זהות לכל המשקופים בהזמנה.",
+          "משקופי עיוור: חלון רוחב × גובה בס״מ, ועם ארגז — הארגז (למעלה, במרכז) רוחב × גובה. מידות הפרופילים במ״מ — בחתכים שליד כל משקוף (ובטבלה המשותפת כשהן זהות לכל המשקופים).",
           "בשרטוט: תעלות U בתוך הצדדים, העוגנים יוצאים מהצדדים, הסף למטה (או קו מקווקו — ללא סף = דלת), ורווחים בפינות = לא מחובר. ליד כל משקוף — חתך המשקוף וה-U, ומתחתיו חתך הסף, במידות של אותו משקוף. מטר רץ = היקף הצורה × כמות.",
         ]
       : []),
@@ -1106,44 +1106,49 @@ function drawBlindFrames(kit: DocKit, rows: BlindFrameRow[], order: PreframeOrde
     rows
   );
   if (withPrices && order.blindPricePerM) kit.text(`מחיר למטר רץ משקוף: ${fmtMoney(order.blindPricePerM)} · סה״כ (לפני מע״מ): ${fmtMoney(bt.cost)}`, { size: 11, bold: true });
-  // the profile sizes of the whole order, with the two side views that explain them — under the list, before the drawings
-  kit.ensure(230); // the heading, the sizes and the side views stay together
-  kit.heading("מידות הפרופילים — לכל המשקופים בהזמנה (מ״מ)", 11);
-  kit.table(
-    [
-      { header: "מרחק משקוף–U", width: 1.2, align: "center", ltr: true },
-      { header: "U רוחב × עומק", width: 1.3, align: "center", ltr: true },
-      { header: "שפה", width: 0.8, align: "center", ltr: true },
-      { header: "סף רוחב × גובה", width: 1.3, align: "center", ltr: true },
-    ],
-    [
-      {
-        cells: [
-          spec.uGapMm > 0 ? fmtNum(spec.uGapMm, 0) : "—",
-          mmPair(spec.uWidthMm, spec.uDepthMm),
-          spec.frameWidthMm > 0 ? fmtNum(spec.frameWidthMm, 0) : "—",
-          rows.some((r) => r.sill) ? mmPair(spec.sillDepthMm, spec.sillHeightMm) : "דלת — ללא סף",
-        ],
-      },
-    ],
-    { size: 9 }
-  );
-  // the two side views that explain these sizes
-  {
-    const SEC_H = 150;
-    kit.ensure(SEC_H + 10);
-    const top = kit.y - 2;
-    const withSill = rows.some((r) => r.sill);
-    const wide = withSill ? kit.contentW * 0.6 : kit.contentW;
-    const right = kit.M + kit.contentW;
-    const panel = (x: number, w: number, title: string, scene: BlindScene) => {
-      kit.page.drawRectangle({ x: x + 3, y: top - SEC_H, width: w - 6, height: SEC_H, borderColor: RULE, borderWidth: 0.6 });
-      drawLine(kit.page, kit.fonts, title, x + w - 10, top - 13, { size: 9, bold: true, color: INK, align: "right", docRtl: true });
-      drawScene(kit, scene, x + 10, top - 20, w - 20, SEC_H - 26, 1.6);
-    };
-    panel(right - wide, wide, "חתך צד — משקוף ו-U (מ״מ)", blindSectionScene(spec));
-    if (withSill) panel(kit.M, kit.contentW - wide, "חתך סף תחתון (מ״מ)", sillSectionScene(spec));
-    kit.y = top - SEC_H - 8;
+  // the profile sizes of the whole order, with the two side views that explain them — under the list, before the
+  // drawings; only when every frame is made with these sizes (else each drawing's own side views say it)
+  const allSame = rows.every((r) => !profileOverrideText(r, spec));
+  if (allSame) {
+    // the profile sizes of the whole order, with the two side views that explain them — under the list, before the drawings
+    kit.ensure(230); // the heading, the sizes and the side views stay together
+    kit.heading("מידות הפרופילים — לכל המשקופים בהזמנה (מ״מ)", 11);
+    kit.table(
+      [
+        { header: "מרחק משקוף–U", width: 1.2, align: "center", ltr: true },
+        { header: "U רוחב × עומק", width: 1.3, align: "center", ltr: true },
+        { header: "שפה", width: 0.8, align: "center", ltr: true },
+        { header: "סף רוחב × גובה", width: 1.3, align: "center", ltr: true },
+      ],
+      [
+        {
+          cells: [
+            spec.uGapMm > 0 ? fmtNum(spec.uGapMm, 0) : "—",
+            mmPair(spec.uWidthMm, spec.uDepthMm),
+            spec.frameWidthMm > 0 ? fmtNum(spec.frameWidthMm, 0) : "—",
+            rows.some((r) => r.sill) ? mmPair(spec.sillDepthMm, spec.sillHeightMm) : "דלת — ללא סף",
+          ],
+        },
+      ],
+      { size: 9 }
+    );
+    // the two side views that explain these sizes
+    {
+      const SEC_H = 150;
+      kit.ensure(SEC_H + 10);
+      const top = kit.y - 2;
+      const withSill = rows.some((r) => r.sill);
+      const wide = withSill ? kit.contentW * 0.6 : kit.contentW;
+      const right = kit.M + kit.contentW;
+      const panel = (x: number, w: number, title: string, scene: BlindScene) => {
+        kit.page.drawRectangle({ x: x + 3, y: top - SEC_H, width: w - 6, height: SEC_H, borderColor: RULE, borderWidth: 0.6 });
+        drawLine(kit.page, kit.fonts, title, x + w - 10, top - 13, { size: 9, bold: true, color: INK, align: "right", docRtl: true });
+        drawScene(kit, scene, x + 10, top - 20, w - 20, SEC_H - 26, 1.6);
+      };
+      panel(right - wide, wide, "חתך צד — משקוף ו-U (מ״מ)", blindSectionScene(spec));
+      if (withSill) panel(kit.M, kit.contentW - wide, "חתך סף תחתון (מ״מ)", sillSectionScene(spec));
+      kit.y = top - SEC_H - 8;
+    }
   }
 
   const PER_ROW = 2;
@@ -1181,7 +1186,7 @@ function drawBlindFrames(kit: DocKit, rows: BlindFrameRow[], order: PreframeOrde
     });
     kit.y = top - CELL_H - 6;
   }
-  drawLine(kit.page, kit.fonts, "מידות בס״מ · מידות הפרופילים במ״מ בחתכים שמעל · שרטוט סכמטי (לא בקנה מידה)", kit.M + kit.contentW, kit.y - 4, { size: 7.5, color: MUTED, align: "right", docRtl: true });
+  drawLine(kit.page, kit.fonts, "מידות בס״מ · מידות הפרופילים במ״מ בחתכים שליד כל משקוף · שרטוט סכמטי (לא בקנה מידה)", kit.M + kit.contentW, kit.y - 4, { size: 7.5, color: MUTED, align: "right", docRtl: true });
   kit.y -= 14;
 }
 
