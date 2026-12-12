@@ -10,7 +10,7 @@ import { jobsFor, useCustomerJobs } from "./customerJobs";
 import type { AppState, Quote } from "../types";
 import { customerName, quoteDisplayNumber, quoteStatus, statusLabel, STATUS_STYLES } from "../quote/status";
 import { confirmDestructive } from "../confirmDialog";
-import { DEFAULT_COMPANY_NAME, normalizeWhatsappPhone, sendPdfOnWhatsapp } from "../share/whatsapp";
+import { DEFAULT_COMPANY_NAME, normalizeWhatsappPhone, sendPdfOnWhatsapp, whatsappSentMessage } from "../share/whatsapp";
 import { GlassBuildEditor } from "./GlassBuildEditor";
 import { buildCode, buildText, buildThicknessMm, glazingIssue } from "./glassRules";
 import {
@@ -388,7 +388,7 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onOpenProductio
       const bytes = await buildPdf(false);
       const res = await sendPdfOnWhatsapp({ bytes, filename: filename("pdf"), phone, message });
       if (res.success) {
-        showToast(res.fileOnClipboard ? "וואטסאפ נפתח — ה-PDF בלוח, הדביקו בשיחה (Ctrl+V)" : "וואטסאפ נפתח — צרפו את קובץ ה-PDF", "success");
+        showToast(whatsappSentMessage(res), "success");
         if (order.status === "draft") setStatus("sent");
       } else showToast(`שליחה נכשלה: ${"error" in res ? res.error : ""}`, "error");
     } catch (e) {

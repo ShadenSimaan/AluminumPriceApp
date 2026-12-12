@@ -4,7 +4,7 @@
 // items and adjusts them; PDF / Excel for the supplier. Rows are cards, so the page works the same on a phone and on
 // the desktop.
 import { useState } from "react";
-import { ClipboardCopy, FileDown, FileSpreadsheet, FileUp, Plus, Trash2 } from "lucide-react";
+import { ClipboardCopy, FileDown, FileSpreadsheet, FileUp, MessageCircle, Plus, Trash2 } from "lucide-react";
 import type { LineItem } from "../types";
 import type { ProjectRecord } from "./types";
 import { newPreframeRow, preframeTotals, rowMeters, rowsFromItems, SIDES_LABELS, type PreframeOrder, type PreframeRow, type PreframeSides } from "./preframeOrder";
@@ -24,6 +24,7 @@ export function PreframeOrderTab({
   updateProject,
   onExportPdf,
   onExportCsv,
+  onSendWhatsapp,
 }: {
   items: LineItem[];
   project: ProjectRecord;
@@ -31,6 +32,8 @@ export function PreframeOrderTab({
   updateProject: (fn: (p: ProjectRecord) => ProjectRecord) => void;
   onExportPdf: (withPrices: boolean) => void;
   onExportCsv: (withPrices: boolean) => void;
+  /** Sends the supplier PDF to the supplier's phone on WhatsApp. */
+  onSendWhatsapp: () => void;
 }) {
   const order = project.preframes;
   const totals = preframeTotals(order);
@@ -99,6 +102,16 @@ export function PreframeOrderTab({
           <button type="button" className="btn btn-primary" onClick={() => onExportPdf(false)} disabled={!totals.pieces}>
             <FileDown className="w-4 h-4" aria-hidden />
             PDF לספק
+          </button>
+          <button
+            type="button"
+            className="btn bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+            onClick={onSendWhatsapp}
+            disabled={!totals.pieces}
+            title={order.supplierPhone.trim() ? `שליחת ה-PDF לספק בוואטסאפ — ${order.supplierPhone}` : "מזינים את טלפון הספק למטה, ואז שולחים לו את ה-PDF בוואטסאפ"}
+          >
+            <MessageCircle className="w-4 h-4" aria-hidden />
+            וואטסאפ לספק
           </button>
         </>
       }
@@ -263,10 +276,14 @@ export function PreframeOrderTab({
         </ul>
       )}
       {/* Order details: supplier, material, price — printed on the order */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 border-t border-slate-100 pt-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3 border-t border-slate-100 pt-3">
         <label className="grid gap-1 text-sm">
           <span className="text-slate-600">ספק</span>
           <TextField value={order.supplier} onCommit={(v) => set((o) => ({ ...o, supplier: v }))} placeholder="שם הספק" className={input} />
+        </label>
+        <label className="grid gap-1 text-sm">
+          <span className="text-slate-600">טלפון הספק (וואטסאפ)</span>
+          <TextField value={order.supplierPhone} onCommit={(v) => set((o) => ({ ...o, supplierPhone: v.trim() }))} placeholder="050-0000000" className={`${input} text-end`} ariaLabel="טלפון הספק" />
         </label>
         <label className="grid gap-1 text-sm">
           <span className="text-slate-600">חומר / פרופיל</span>

@@ -20,7 +20,8 @@ import type { ShutterMotorSettings } from "../quote/shutterMotors";
 import { HardwareOrderTab } from "./HardwareOrderTab";
 import { ProfileOrderTab } from "./ProfileOrderTab";
 import { PreframeOrderTab } from "./PreframeOrderTab";
-import { preframeTotals } from "./preframeOrder";
+import { preframeTotals, preframeWhatsappMessage } from "./preframeOrder";
+import { DEFAULT_COMPANY_NAME, normalizeWhatsappPhone, sendPdfOnWhatsapp, whatsappSentMessage } from "../share/whatsapp";
 import { profileOrderRows, rowKg } from "./profileOrder";
 import { jobFolderName, productionFilename, saveCsv, saveProductionPdf } from "./exports";
 import { ils, num1 } from "./format";
@@ -300,6 +301,25 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
       fail(e);
     }
   }
+  async function sendPreframeWhatsapp() {
+    const order = project.preframes;
+    const phone = normalizeWhatsappPhone(order.supplierPhone);
+    if (!phone) {
+      showToast(order.supplierPhone.trim() ? "מספר הטלפון של הספק לא תקין" : "הזינו את טלפון הספק (בפרטי ההזמנה למטה) כדי לשלוח בוואטסאפ", "error");
+      return;
+    }
+    try {
+      const m = await import("./pdf/productionPdfs");
+      const bytes = await m.buildPreframeOrderPdf(order, docCtx(order.supplier), { withPrices: false });
+      const filename = productionFilename("preframe_order", customer, quoteDisplayNumber(quote), "pdf");
+      const message = preframeWhatsappMessage(order, { customerName: customer, quoteLabel, companyName: state.rfqSettings?.companyDefaults?.name || DEFAULT_COMPANY_NAME });
+      const res = await sendPdfOnWhatsapp({ bytes, filename, phone, message });
+      if (res.success) showToast(whatsappSentMessage(res), "success");
+      else showToast(res.error, "error");
+    } catch (e) {
+      fail(e);
+    }
+  }
   async function exportPreframeCsv(withPrices: boolean) {
     const m = await import("./pdf/productionPdfs");
     if (await saveCsv(m.preframeOrderCsv(project.preframes, withPrices), productionFilename("preframe_order", customer, quoteDisplayNumber(quote), "csv"))) showToast("קובץ Excel (CSV) נשמר", "success");
@@ -373,6 +393,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
           updateProject={updateProject}
           onExportPdf={exportPreframePdf}
           onExportCsv={exportPreframeCsv}
+          onSendWhatsapp={sendPreframeWhatsapp}
         />
       ) : kind === "cutting" ? (
         <CuttingView costing={costing} settings={settings} onExport={exportCuttingPdf} onOpenSettings={() => onSettingsOpen(true)} />

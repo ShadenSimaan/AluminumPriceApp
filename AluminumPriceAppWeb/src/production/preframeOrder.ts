@@ -31,6 +31,8 @@ export type PreframeRow = {
 export type PreframeOrder = {
   rows: PreframeRow[];
   supplier: string;
+  /** Supplier's phone — the order PDF is sent to it on WhatsApp. */
+  supplierPhone: string;
   /** Material / profile of the pre-frame (e.g. פח מגולוון 1.5 מ״מ). */
   material: string;
   notes: string;
@@ -41,7 +43,20 @@ export type PreframeOrder = {
 export const SIDES_LABELS: Record<PreframeSides, string> = { 4: "4 צדדים", 3: "3 צדדים (ללא תחתון)" };
 
 export function emptyPreframeOrder(): PreframeOrder {
-  return { rows: [], supplier: "", material: "", notes: "", pricePerM: 0 };
+  return { rows: [], supplier: "", supplierPhone: "", material: "", notes: "", pricePerM: 0 };
+}
+
+/** The WhatsApp message that goes with the order PDF. */
+export function preframeWhatsappMessage(order: PreframeOrder, ctx: { customerName: string; quoteLabel: string; companyName: string }): string {
+  const t = preframeTotals(order);
+  const meters = (Math.round(t.meters * 10) / 10).toLocaleString("he-IL");
+  return [
+    order.supplier.trim() ? `שלום ${order.supplier.trim()},` : "שלום,",
+    `מצורפת הזמנת פריקסטים — ${ctx.customerName} (${ctx.quoteLabel}).`,
+    `${t.pieces} פריקסטים, ${meters} מטר רץ${order.material.trim() ? `, ${order.material.trim()}` : ""}.`,
+    "נא לאשר זמינות, מחיר ומועד אספקה. תודה,",
+    ctx.companyName,
+  ].join("\n");
 }
 
 export function newPreframeRow(patch: Partial<PreframeRow> = {}): PreframeRow {
@@ -156,5 +171,5 @@ export function normalizePreframeOrder(raw: unknown): PreframeOrder {
           : []
       )
     : [];
-  return { rows, supplier: s(r.supplier), material: s(r.material), notes: s(r.notes), pricePerM: n(r.pricePerM) };
+  return { rows, supplier: s(r.supplier), supplierPhone: s(r.supplierPhone), material: s(r.material), notes: s(r.notes), pricePerM: n(r.pricePerM) };
 }

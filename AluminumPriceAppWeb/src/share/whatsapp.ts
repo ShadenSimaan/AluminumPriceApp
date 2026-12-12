@@ -4,6 +4,8 @@
 //   2. puts the PDF file on the Windows clipboard,
 //   3. opens the customer's chat (WhatsApp Desktop, or WhatsApp Web as a fallback) with the message typed in.
 // The user then pastes (Ctrl+V) and presses Enter, so nothing is sent without them seeing it.
+// On a phone (the installed web app) a link cannot open a chat with a file either, so the PDF goes through the
+// phone's share sheet instead: choose WhatsApp, then the contact, and the PDF is attached with the message.
 
 export const DEFAULT_COMPANY_NAME = "אלום סמעאן סאמי";
 
@@ -88,8 +90,19 @@ async function copyFileToClipboard(filePath: string): Promise<boolean> {
 }
 
 export type WhatsappSendResult =
-  | { success: true; via: "desktop" | "web"; fileOnClipboard: boolean; savedPath?: string }
+  | { success: true; via: "desktop" | "web" | "share"; fileOnClipboard: boolean; savedPath?: string }
   | { success: false; error: string };
+
+/** A phone or tablet (where the share sheet is the way to hand a file to WhatsApp). */
+function isPhone(): boolean {
+  return typeof navigator !== "undefined" && navigator.maxTouchPoints > 0 && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+}
+
+/** The toast after a successful send, for each way it went. */
+export function whatsappSentMessage(res: { via: "desktop" | "web" | "share"; fileOnClipboard: boolean }): string {
+  if (res.via === "share") return "בחרו בוואטסאפ ואת איש הקשר — ה-PDF מצורף";
+  return res.fileOnClipboard ? "וואטסאפ נפתח — ה-PDF בלוח, הדביקו בשיחה (Ctrl+V)" : "וואטסאפ נפתח — צרפו את קובץ ה-PDF";
+}
 
 /**
  * `savedPath`: a PDF already saved by the export (sent as is). Otherwise `bytes` are written to a temp file.
@@ -103,6 +116,19 @@ export async function sendPdfOnWhatsapp(args: {
   message: string;
 }): Promise<WhatsappSendResult> {
   const links = whatsappLinks(args.phone, args.message);
+
+  if (!isTauri() && args.bytes && isPhone()) {
+    const file = new File([args.bytes as BlobPart], args.filename, { type: "application/pdf" });
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], text: args.message });
+        return { success: true, via: "share", fileOnClipboard: false };
+      } catch (e) {
+        if (e instanceof DOMException && e.name === "AbortError") return { success: false, error: "השליחה בוטלה" };
+        console.warn("Share sheet failed, opening WhatsApp Web:", e);
+      }
+    }
+  }
 
   if (!isTauri()) {
     // Browser: download the PDF (unless the export already did) and open WhatsApp Web; attach from the downloads folder.
