@@ -20,7 +20,7 @@ import type { ShutterMotorSettings } from "../quote/shutterMotors";
 import { HardwareOrderTab } from "./HardwareOrderTab";
 import { ProfileOrderTab } from "./ProfileOrderTab";
 import { PreframeOrderTab } from "./PreframeOrderTab";
-import { preframeTotals } from "./preframeOrder";
+import { preframeOrderSummary } from "./preframeOrder";
 import { DEFAULT_COMPANY_NAME, normalizeWhatsappPhone, sendPdfOnWhatsapp, whatsappSentMessage } from "../share/whatsapp";
 import { profileOrderRows, rowKg } from "./profileOrder";
 import { jobFolderName, productionFilename, saveCsv, saveProductionPdf } from "./exports";
@@ -72,8 +72,8 @@ const TEXT: Record<JobOrderKind, { title: string; intro: string; settings: strin
     icon: Zap,
   },
   preframes: {
-    title: "הזמנת פריקסטים",
-    intro: "בוחרים לקוח ופותחים עבודה: מזינים מידות תריס וחלון לכל פריקסט (המסגרת שמותקנת בפתח לפני החלון), או מייבאים מ-Excel. מפיקים PDF לספק ושולחים לו בוואטסאפ.",
+    title: "הזמנת פריקסטים ומשקופי עיוור",
+    intro: "בוחרים לקוח ופותחים עבודה: פריקסטים (מידות תריס וחלון, או ייבוא מ-Excel) ומשקופי עיוור (מחובר, סף, ארגז, עוגן — עם שרטוט תלת-ממדי). מפיקים PDF לספק ושולחים לו בוואטסאפ.",
     settings: "ספקי פריקסטים",
     icon: SquareDashed,
   },
@@ -121,8 +121,8 @@ function jobSummary(kind: JobOrderKind, costing: ProjectCosting, project: Projec
     return { text: `${qty} מנועים · ${ils.format(motorOrderTotal(rows))}${over ? ` · ${over} לתמחור ידני` : ""}`, empty: !rows.length };
   }
   if (kind === "preframes") {
-    const t = preframeTotals(project.preframes);
-    return { text: `${t.pieces} פריקסטים · ${num1.format(t.meters)} מ׳ רץ`, empty: !t.pieces };
+    const t = preframeOrderSummary(project.preframes);
+    return { text: t.text, empty: !t.pieces };
   }
   if (kind === "cutting") {
     const bars = costing.groups.reduce((s, g) => s + g.plan.bars.length, 0);
@@ -206,7 +206,7 @@ function JobRow({ kind, q, state, onOpen }: { kind: JobOrderKind; q: Quote; stat
         <span className="font-medium">{customerName(state.customers, q.customerId)}</span>
         <span className={`text-xs border rounded-full px-2 whitespace-nowrap ${STATUS_STYLES[st]}`}>{statusLabel(st, q.documentType)}</span>
         <span className={`text-xs ${summary.empty ? "text-slate-400" : "text-slate-500"}`}>
-          {summary.empty ? (kind === "motors" ? "אין מנועים (לא סומנה תוספת מנוע)" : kind === "preframes" ? "עדיין לא הוזנו פריקסטים" : kind === "cutting" ? "אין חלקים לחיתוך (חסרות תבניות או מידות)" : "אין פריטים להזמנה (חסרות תבניות או מידות)") : summary.text}
+          {summary.empty ? (kind === "motors" ? "אין מנועים (לא סומנה תוספת מנוע)" : kind === "preframes" ? "עדיין לא הוזנו פריקסטים או משקופי עיוור" : kind === "cutting" ? "אין חלקים לחיתוך (חסרות תבניות או מידות)" : "אין פריטים להזמנה (חסרות תבניות או מידות)") : summary.text}
         </span>
         <span className="flex-1" />
         <span className="text-sm text-sky-700 inline-flex items-center gap-1">
@@ -385,15 +385,16 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
   async function sendPreframeWhatsapp() {
     const order = project.preframes;
     const contact = findSupplier(state.production.orderSuppliers, "preframes", order.supplier);
-    const t = preframeTotals(order);
+    const t = preframeOrderSummary(order);
+    const { preframeOrderTitle } = await import("./pdf/productionPdfs");
     await sendToSupplier({
-      orderLabel: "הזמנת פריקסטים",
+      orderLabel: preframeOrderTitle(order),
       supplierName: order.supplier.trim() || contact?.name || "",
       // orders made before the supplier list kept the phone on the order
       phone: contact?.phone || order.supplierPhone,
       contact: contact?.contact,
       whereToSet: "ספקי פריקסטים",
-      summary: `${t.pieces} פריקסטים, ${num1.format(t.meters)} מטר רץ${order.material.trim() ? `, ${order.material.trim()}` : ""}`,
+      summary: `${t.text}${order.material.trim() ? `, ${order.material.trim()}` : ""}`,
       filename: productionFilename("preframe_order", customer, quoteDisplayNumber(quote), "pdf"),
       build: async () => (await import("./pdf/productionPdfs")).buildPreframeOrderPdf(order, docCtx(order.supplier || contact?.name), { withPrices: false }),
     });

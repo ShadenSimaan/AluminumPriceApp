@@ -30,10 +30,9 @@ import { effectiveCatalog, newProject } from "../production/catalog";
 import { computeProject, quoteLike } from "../production/compute";
 import { profileOrderRows } from "../production/profileOrder";
 import { motorOrderRows } from "../production/motorOrder";
-import { preframeTotals } from "../production/preframeOrder";
+import { preframeOrderSummary } from "../production/preframeOrder";
 import { GLASS_ORDER_STATUS_LABELS, orderNumberText } from "../production/glassOrders";
 import type { OrderKind } from "../production/ProductionPage";
-import { num1 } from "../production/format";
 import { customerInitials, waLink } from "./customerUi";
 
 const money = new Intl.NumberFormat("he-IL", { style: "currency", currency: "ILS", maximumFractionDigits: 0 });
@@ -258,7 +257,7 @@ function JobPanel({ state, job, onOpenQuote, onSetStatus, onOpenProduction, onOp
   const glassUnits = costing.glassRows.reduce((s, r) => s + r.qty, 0);
   const profiles = profileOrderRows(costing, project);
   const motors = motorOrderRows(job.items, state.shutterMotors, project.motorEdits).reduce((s, r) => s + r.qty, 0);
-  const pf = preframeTotals(project.preframes);
+  const pf = preframeOrderSummary(project.preframes);
   const cutBars = costing.groups.reduce((s, g) => s + g.plan.bars.length, 0);
 
   const tiles: { key: string; label: string; icon: typeof Layers; detail: string; extra?: string; onClick: () => void; tone?: string }[] = [
@@ -274,7 +273,7 @@ function JobPanel({ state, job, onOpenQuote, onSetStatus, onOpenProduction, onOp
     { key: "profiles", label: "פרופילים", icon: Package, detail: `${profiles.length} מק״טים · ${profiles.reduce((s, r) => s + r.bars, 0)} מוטות`, onClick: () => onOpenOrders("profiles", job.id) },
     { key: "hardware", label: "פרזול ואביזרים", icon: Hammer, detail: `${costing.hardware.length} פריטים`, onClick: () => onOpenOrders("hardware", job.id) },
     { key: "motors", label: "מנועים", icon: Zap, detail: motors ? `${motors} מנועים` : "אין מנועים", onClick: () => onOpenOrders("motors", job.id) },
-    { key: "preframes", label: "פריקסטים", icon: SquareDashed, detail: pf.pieces ? `${pf.pieces} · ${num1.format(pf.meters)} מ׳ רץ` : "הזנת מידות", onClick: () => onOpenOrders("preframes", job.id) },
+    { key: "preframes", label: "פריקסטים ומשקופי עיוור", icon: SquareDashed, detail: pf.pieces ? pf.text : "הזנת מידות", onClick: () => onOpenOrders("preframes", job.id) },
     { key: "cutting", label: "חיתוך", icon: Scissors, detail: cutBars ? `${cutBars} מוטות` : "אין חלקים", onClick: () => onOpenOrders("cutting", job.id) },
   ];
 

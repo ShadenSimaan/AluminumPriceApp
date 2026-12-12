@@ -348,6 +348,8 @@ h3 { font-size: 1.1rem; font-weight: 700; }
   border-top: 1px solid rgb(226 232 240);
   box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
 }
+/* Wide screens use the side menu: the bar (and its raised ＋) is not shown at all */
+@media (min-width: 1024px) { .mobile-tabbar { display: none; } }
 .mobile-tab {
   display: flex;
   flex-direction: column;

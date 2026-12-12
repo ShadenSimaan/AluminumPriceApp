@@ -1,0 +1,245 @@
+// משקופי עיוור — the second part of the pre-frame order page: the profile sizes of the order (typed once), a quick-add
+// form with the four choices and a live 3D drawing, and one card per blind frame.
+import { useState } from "react";
+import { Plus, Ruler, Trash2 } from "lucide-react";
+import { ANCHOR_LABELS, blindFrameMeters, blindTotals, isBlindRowComplete, newBlindFrameRow, type BlindAnchor, type BlindFrameRow, type BlindFrameSpec } from "./blindFrame";
+import type { PreframeOrder } from "./preframeOrder";
+import { BlindFrame3D } from "./BlindFrame3D";
+import { ils, num1 } from "./format";
+import { Kpi, NumberField, TextField } from "./ui";
+
+type Unit = "cm" | "mm";
+const toCm = (v: number, unit: Unit) => (unit === "mm" ? v / 10 : v);
+const fromCm = (v: number, unit: Unit) => (unit === "mm" ? Math.round(v * 10) : v);
+
+type Choice = Pick<BlindFrameRow, "connected" | "sill" | "box" | "anchor">;
+
+/** Two-way switch (מחובר / לא מחובר …). */
+function Pair<T extends string | boolean>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
+  return (
+    <div className="grid gap-1 text-xs text-slate-500" role="group" aria-label={label}>
+      <span>{label}</span>
+      <div className="grid grid-cols-2 rounded-lg border border-slate-300 bg-slate-100 p-0.5">
+        {options.map(([v, text]) => (
+          <button
+            key={String(v)}
+            type="button"
+            aria-pressed={value === v}
+            onClick={() => onChange(v)}
+            className={`rounded-md px-2 py-1.5 text-sm font-medium transition-colors ${value === v ? "bg-white text-sky-800 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Choices({ value, onChange }: { value: Choice; onChange: (patch: Partial<Choice>) => void }) {
+  return (
+    <div className="grid grid-cols-2 xl:grid-cols-4 gap-2">
+      <Pair label="חיבור" value={value.connected} options={[[true, "מחובר"], [false, "לא מחובר"]]} onChange={(v) => onChange({ connected: v })} />
+      <Pair label="סף תחתון" value={value.sill} options={[[true, "עם סף"], [false, "בלי סף"]]} onChange={(v) => onChange({ sill: v })} />
+      <Pair label="ארגז" value={value.box} options={[[true, "עם ארגז"], [false, "בלי ארגז"]]} onChange={(v) => onChange({ box: v })} />
+      <Pair<BlindAnchor> label="עוגן" value={value.anchor} options={[["through", ANCHOR_LABELS.through], ["regular", ANCHOR_LABELS.regular]]} onChange={(v) => onChange({ anchor: v })} />
+    </div>
+  );
+}
+
+export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder; set: (fn: (o: PreframeOrder) => PreframeOrder) => void; unit: Unit }) {
+  const spec = order.blindSpec;
+  const rows = order.blindRows;
+  const totals = blindTotals(rows, order.blindPricePerM);
+  const unitLabel = unit === "mm" ? "מ״מ" : "ס״מ";
+  const setSpec = (patch: Partial<BlindFrameSpec>) => set((o) => ({ ...o, blindSpec: { ...o.blindSpec, ...patch } }));
+  const patchRow = (id: string, patch: Partial<BlindFrameRow>) => set((o) => ({ ...o, blindRows: o.blindRows.map((r) => (r.id === id ? { ...r, ...patch } : r)) }));
+  const removeRow = (id: string) => set((o) => ({ ...o, blindRows: o.blindRows.filter((r) => r.id !== id) }));
+  const specEmpty = !spec.frameWidthMm && !spec.uWidthMm && !spec.uGapMm && !spec.sillHeightMm;
+  const [specOpen, setSpecOpen] = useState(specEmpty);
+
+  // Quick add: the choices stay for the next one (an order is usually all the same kind)
+  const [draft, setDraft] = useState({ w: "", h: "", qty: "1", location: "", box: "" });
+  const [choice, setChoice] = useState<Choice>(() => {
+    const last = rows[rows.length - 1];
+    return last ? { connected: last.connected, sill: last.sill, box: last.box, anchor: last.anchor } : { connected: true, sill: true, box: false, anchor: "regular" };
+  });
+  const numOf = (v: string) => Math.max(0, Number(v.replace(",", ".")) || 0);
+  const draftRow = newBlindFrameRow({
+    ...choice,
+    widthCm: toCm(numOf(draft.w), unit),
+    heightCm: toCm(numOf(draft.h), unit),
+    boxHeightCm: draft.box ? toCm(numOf(draft.box), unit) : spec.boxHeightCm,
+  });
+  const canAdd = draftRow.widthCm > 0 && draftRow.heightCm > 0;
+  const add = () => {
+    if (!canAdd) return;
+    const row = { ...draftRow, id: crypto.randomUUID(), qty: Math.max(1, Math.round(Number(draft.qty) || 1)), location: draft.location.trim(), reference: `משקוף ${rows.length + 1}` };
+    set((o) => ({ ...o, blindRows: [...o.blindRows, row] }));
+    setDraft((d) => ({ ...d, w: "", h: "", qty: "1", location: "" }));
+  };
+
+  const input = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm";
+  const mmField = (key: keyof BlindFrameSpec, label: string) => (
+    <label className="grid gap-0.5 text-xs text-slate-500">
+      {label}
+      <NumberField value={spec[key] || null} onCommit={(v) => setSpec({ [key]: Math.max(0, v ?? 0) })} placeholder="—" className="text-base sm:text-sm py-1.5" ariaLabel={label} />
+    </label>
+  );
+
+  return (
+    <div className="grid gap-3">
+      {/* Sizes of the whole order */}
+      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 grid gap-2">
+        <button type="button" className="flex items-center gap-2 text-start" onClick={() => setSpecOpen((v) => !v)} aria-expanded={specOpen}>
+          <Ruler className="w-4 h-4 text-sky-700 shrink-0" aria-hidden />
+          <span className="flex-1 min-w-0">
+            <span className="font-semibold text-slate-800">מידות קבועות לכל ההזמנה</span>
+            <span className="block text-xs text-slate-500">
+              {specEmpty
+                ? "מזינים פעם אחת: משקוף, U, המרחק ביניהם וסף תחתון (מ״מ) — חל על כל המשקופים."
+                : [
+                    spec.frameWidthMm || spec.frameDepthMm ? `משקוף ${spec.frameWidthMm || "?"}×${spec.frameDepthMm || "?"}` : "",
+                    spec.uWidthMm || spec.uDepthMm ? `U ${spec.uWidthMm || "?"}×${spec.uDepthMm || "?"}` : "",
+                    spec.uGapMm ? `מרחק ${spec.uGapMm}` : "",
+                    spec.sillHeightMm || spec.sillDepthMm ? `סף ${spec.sillHeightMm || "?"}×${spec.sillDepthMm || "?"}` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") + " מ״מ"}
+            </span>
+          </span>
+          <span className="text-sm text-sky-700 shrink-0">{specOpen ? "סגירה" : "עריכה"}</span>
+        </button>
+        {specOpen && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {mmField("frameWidthMm", "משקוף — רוחב (מ״מ)")}
+            {mmField("frameDepthMm", "משקוף — עומק (מ״מ)")}
+            {mmField("uWidthMm", "U — רוחב (מ״מ)")}
+            {mmField("uDepthMm", "U — עומק (מ״מ)")}
+            {mmField("uGapMm", "מרחק משקוף ↔ U (מ״מ)")}
+            {mmField("sillHeightMm", "סף תחתון — גובה (מ״מ)")}
+            {mmField("sillDepthMm", "סף תחתון — עומק (מ״מ)")}
+            <label className="grid gap-0.5 text-xs text-slate-500">
+              ארגז — גובה ({unitLabel})
+              <NumberField value={spec.boxHeightCm ? fromCm(spec.boxHeightCm, unit) : null} onCommit={(v) => setSpec({ boxHeightCm: Math.max(0, toCm(v ?? 0, unit)) })} placeholder="—" className="text-base sm:text-sm py-1.5" ariaLabel="גובה ארגז" />
+            </label>
+          </div>
+        )}
+      </div>
+
+      {/* Quick add */}
+      <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3 grid gap-3">
+        <div className="font-semibold text-sky-900">הוספת משקוף עיוור</div>
+        <div className="flex flex-col xl:flex-row gap-3 items-stretch">
+          <div className="flex-1 min-w-0 grid gap-2 content-start">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 items-end">
+              <label className="grid gap-1 text-sm">
+                <span className="text-slate-600">רוחב ({unitLabel})</span>
+                <input className={`${input} text-end tabular-nums`} dir="ltr" inputMode="decimal" value={draft.w} onChange={(e) => setDraft({ ...draft, w: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} autoComplete="off" />
+              </label>
+              <label className="grid gap-1 text-sm">
+                <span className="text-slate-600">גובה ({unitLabel})</span>
+                <input className={`${input} text-end tabular-nums`} dir="ltr" inputMode="decimal" value={draft.h} onChange={(e) => setDraft({ ...draft, h: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} autoComplete="off" />
+              </label>
+              <label className="grid gap-1 text-sm">
+                <span className="text-slate-600">כמות</span>
+                <input className={`${input} text-end tabular-nums`} dir="ltr" inputMode="numeric" value={draft.qty} onChange={(e) => setDraft({ ...draft, qty: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} />
+              </label>
+              <label className="grid gap-1 text-sm">
+                <span className="text-slate-600">מיקום</span>
+                <input className={input} value={draft.location} onChange={(e) => setDraft({ ...draft, location: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="סלון, חדר שינה…" />
+              </label>
+            </div>
+            <Choices value={choice} onChange={(p) => setChoice((c) => ({ ...c, ...p }))} />
+            <div className="flex flex-wrap items-end gap-2">
+              {choice.box && (
+                <label className="grid gap-1 text-sm w-36">
+                  <span className="text-slate-600">גובה ארגז ({unitLabel})</span>
+                  <input className={`${input} text-end tabular-nums`} dir="ltr" inputMode="decimal" value={draft.box} onChange={(e) => setDraft({ ...draft, box: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} placeholder={spec.boxHeightCm ? String(fromCm(spec.boxHeightCm, unit)) : "—"} autoComplete="off" />
+                </label>
+              )}
+              <button type="button" className="btn btn-primary justify-center py-2.5 flex-1 sm:flex-none" onClick={add} disabled={!canAdd}>
+                <Plus className="w-4 h-4" aria-hidden />
+                הוסף משקוף
+              </button>
+            </div>
+          </div>
+          <div className="shrink-0 self-center rounded-lg bg-white border border-slate-200 p-2">
+            <BlindFrame3D row={draftRow} spec={spec} width={360} />
+          </div>
+        </div>
+      </div>
+
+      {rows.length > 0 && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
+          <Kpi label="משקופים" value={String(totals.pieces)} />
+          <Kpi label="מטר רץ משקוף" value={num1.format(totals.meters)} />
+          <Kpi label="מטר רץ U" value={num1.format(totals.uMeters)} />
+          <Kpi label="עלות (לפני מע״מ)" value={order.blindPricePerM ? ils.format(totals.cost) : "—"} />
+        </div>
+      )}
+
+      {rows.length === 0 ? (
+        <div className="text-sm text-slate-500 text-center py-6">עדיין אין משקופי עיוור. מזינים רוחב וגובה, בוחרים את האפשרויות ולוחצים ״הוסף משקוף״.</div>
+      ) : (
+        <ul className="grid gap-2">
+          {rows.map((r, i) => (
+            <li key={r.id} className={`rounded-xl border bg-white p-3 grid gap-2 ${isBlindRowComplete(r) ? "border-slate-200" : "border-amber-300 bg-amber-50/40"}`}>
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-100 text-sm font-semibold tabular-nums shrink-0">{i + 1}</span>
+                <TextField value={r.reference} onCommit={(v) => patchRow(r.id, { reference: v })} placeholder="שם / מספר פריט" className="flex-1 min-w-0 rounded-md border border-transparent hover:border-slate-200 focus:border-slate-300 px-2 py-1 font-medium" ariaLabel="שם המשקוף" />
+                <span className="text-xs text-slate-500 tabular-nums whitespace-nowrap">{num1.format(blindFrameMeters(r))} מ׳ רץ</span>
+                <button type="button" className="p-2 rounded-lg text-rose-600 hover:bg-rose-50" onClick={() => removeRow(r.id)} aria-label={`מחק משקוף ${i + 1}`} title="מחק">
+                  <Trash2 className="w-4 h-4" aria-hidden />
+                </button>
+              </div>
+              <div className="flex flex-col xl:flex-row gap-3">
+                <div className="flex-1 min-w-0 grid gap-2 content-start">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <label className="grid gap-0.5 text-xs text-sky-800">
+                      רוחב ({unitLabel})
+                      <NumberField value={fromCm(r.widthCm, unit)} allowEmpty={false} onCommit={(v) => patchRow(r.id, { widthCm: Math.max(0, toCm(v ?? 0, unit)) })} className="text-base sm:text-sm py-1.5" ariaLabel="רוחב" />
+                    </label>
+                    <label className="grid gap-0.5 text-xs text-sky-800">
+                      גובה ({unitLabel})
+                      <NumberField value={fromCm(r.heightCm, unit)} allowEmpty={false} onCommit={(v) => patchRow(r.id, { heightCm: Math.max(0, toCm(v ?? 0, unit)) })} className="text-base sm:text-sm py-1.5" ariaLabel="גובה" />
+                    </label>
+                    <label className="grid gap-0.5 text-xs text-slate-500">
+                      כמות
+                      <NumberField value={r.qty} allowEmpty={false} onCommit={(v) => patchRow(r.id, { qty: Math.max(0, Math.round(v ?? 0)) })} className="text-base sm:text-sm py-1.5" ariaLabel="כמות" />
+                    </label>
+                    <label className="grid gap-0.5 text-xs text-slate-500">
+                      מיקום
+                      <TextField value={r.location} onCommit={(v) => patchRow(r.id, { location: v })} className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-base sm:text-sm" ariaLabel="מיקום" />
+                    </label>
+                  </div>
+                  <Choices value={r} onChange={(p) => patchRow(r.id, p)} />
+                  <div className="grid grid-cols-2 sm:grid-cols-[9rem_1fr] gap-2">
+                    {r.box && (
+                      <label className="grid gap-0.5 text-xs text-slate-500">
+                        גובה ארגז ({unitLabel})
+                        <NumberField value={r.boxHeightCm ? fromCm(r.boxHeightCm, unit) : null} onCommit={(v) => patchRow(r.id, { boxHeightCm: Math.max(0, toCm(v ?? 0, unit)) })} placeholder="—" className="text-base sm:text-sm py-1.5" ariaLabel="גובה ארגז" />
+                      </label>
+                    )}
+                    <label className={`grid gap-0.5 text-xs text-slate-500 ${r.box ? "" : "col-span-2"}`}>
+                      הערה
+                      <TextField value={r.note} onCommit={(v) => patchRow(r.id, { note: v })} className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-base sm:text-sm" ariaLabel="הערה" />
+                    </label>
+                  </div>
+                </div>
+                <div className="shrink-0 self-center">
+                  <BlindFrame3D row={r} spec={spec} width={340} />
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <label className="grid gap-1 text-sm sm:max-w-xs">
+        <span className="text-slate-600">מחיר למטר רץ משקוף (לפני מע״מ, פנימי)</span>
+        <NumberField value={order.blindPricePerM || null} onCommit={(v) => set((o) => ({ ...o, blindPricePerM: Math.max(0, v ?? 0) }))} placeholder="לא חובה" className={`${input} text-end`} />
+      </label>
+    </div>
+  );
+}

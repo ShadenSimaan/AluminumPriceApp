@@ -53,7 +53,7 @@ const ORDERS_NAV: NavEntry[] = [
   { key: "profileOrders", label: "פרופילים", icon: Package, hint: "הזמנת פרופילים — ההגדרות בתוך הדף" },
   { key: "hardwareOrders", label: "פרזול ואביזרים", icon: Hammer, hint: "הזמנת פרזול — ההגדרות בתוך הדף" },
   { key: "motorOrders", label: "מנועים", icon: Zap, hint: "הזמנת מנועים — המחירון בתוך הדף" },
-  { key: "preframeOrders", label: "פריקסטים", icon: SquareDashed, hint: "מסגרות לפתח לפני התקנת החלון — מידות לתריס ולחלון, עם שרטוט" },
+  { key: "preframeOrders", label: "פריקסטים ומשקופי עיוור", icon: SquareDashed, hint: "פריקסטים (תריס וחלון, עם שרטוט) ומשקופי עיוור (מחובר, סף, ארגז, עוגן — בתלת-ממד)" },
   { key: "cuttingJobs", label: "חיתוך פרופילים", icon: Scissors, hint: "רשימות חיתוך — ההגדרות בתוך הדף" },
 ];
 
@@ -72,7 +72,7 @@ const MOBILE_TABS_END: NavEntry[] = [
   { key: "production", label: "ייצור", icon: Factory, also: ["costCatalog", "glassOrders", "profileOrders", "hardwareOrders", "motorOrders", "preframeOrders", "cuttingJobs"] },
 ];
 /** Short names for the tiles of the "עוד" sheet. */
-const TILE_LABELS: Partial<Record<AppTab, string>> = { production: "ייצור ועלויות", hardwareOrders: "פרזול", cuttingJobs: "חיתוך", catalog: "קטלוג ומחירון", rfq: "בקשות לספק" };
+const TILE_LABELS: Partial<Record<AppTab, string>> = { production: "ייצור ועלויות", hardwareOrders: "פרזול", cuttingJobs: "חיתוך", preframeOrders: "פריקסטים ומשקופים", catalog: "קטלוג ומחירון", rfq: "בקשות לספק" };
 
 /** Pages without their own menu entry still get a title in the top bar. */
 const PAGE_TITLES: Partial<Record<AppTab, string>> = { customer: "כרטיס לקוח", costCatalog: "מחירון ייצור", dashboard: "לקוחות", quotes: "לקוחות", quote: "מסמך" };

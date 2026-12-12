@@ -6,6 +6,7 @@
 import type { LineItem } from "../types";
 import { isOpenAreaRate, lineQuantity, parseLooseNumber } from "../quote/pricing";
 import { lineRef } from "./compute";
+import { blindTotals, emptyBlindSpec, normalizeBlindRows, normalizeBlindSpec, type BlindFrameRow, type BlindFrameSpec } from "./blindFrame";
 
 export type PreframeSides = 4 | 3;
 
@@ -38,12 +39,18 @@ export type PreframeOrder = {
   notes: string;
   /** Purchase price per running metre (before VAT); 0 = not priced. */
   pricePerM: number;
+  /** משקופי עיוור ordered with the pre-frames (see blindFrame.ts). */
+  blindRows: BlindFrameRow[];
+  /** Profile sizes typed once for all the blind frames of the order. */
+  blindSpec: BlindFrameSpec;
+  /** Price per running metre of blind frame (before VAT); 0 = not priced. */
+  blindPricePerM: number;
 };
 
 export const SIDES_LABELS: Record<PreframeSides, string> = { 4: "4 צדדים", 3: "3 צדדים — דלת (ללא תחתון)" };
 
 export function emptyPreframeOrder(): PreframeOrder {
-  return { rows: [], supplier: "", supplierPhone: "", material: "", notes: "", pricePerM: 0 };
+  return { rows: [], supplier: "", supplierPhone: "", material: "", notes: "", pricePerM: 0, blindRows: [], blindSpec: emptyBlindSpec(), blindPricePerM: 0 };
 }
 
 
@@ -123,6 +130,15 @@ export function preframeTotals(order: PreframeOrder): { pieces: number; meters: 
   return { pieces, meters, cost: meters * (order.pricePerM || 0) };
 }
 
+/** "3 פריקסטים (29 מ׳ רץ) · 2 משקופי עיוור (14 מ׳ רץ)" — both kinds of the order; `pieces` = both together. */
+export function preframeOrderSummary(order: PreframeOrder): { text: string; pieces: number } {
+  const p = preframeTotals(order);
+  const b = blindTotals(order.blindRows, order.blindPricePerM);
+  const m = (v: number) => (Math.round(v * 10) / 10).toString();
+  const parts = [p.pieces ? `${p.pieces} פריקסטים (${m(p.meters)} מ׳ רץ)` : "", b.pieces ? `${b.pieces} משקופי עיוור (${m(b.meters)} מ׳ רץ)` : ""].filter(Boolean);
+  return { text: parts.join(" · "), pieces: p.pieces + b.pieces };
+}
+
 /** One row per quote line with a size (area-rate lines have none), using the line's size as a starting point. */
 export function rowsFromItems(items: LineItem[]): PreframeRow[] {
   return items.flatMap((it, i) => {
@@ -159,5 +175,15 @@ export function normalizePreframeOrder(raw: unknown): PreframeOrder {
           : []
       )
     : [];
-  return { rows, supplier: s(r.supplier), supplierPhone: s(r.supplierPhone), material: s(r.material), notes: s(r.notes), pricePerM: n(r.pricePerM) };
+  return {
+    rows,
+    supplier: s(r.supplier),
+    supplierPhone: s(r.supplierPhone),
+    material: s(r.material),
+    notes: s(r.notes),
+    pricePerM: n(r.pricePerM),
+    blindRows: normalizeBlindRows(r.blindRows),
+    blindSpec: normalizeBlindSpec(r.blindSpec),
+    blindPricePerM: n(r.blindPricePerM),
+  };
 }

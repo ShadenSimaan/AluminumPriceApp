@@ -37,6 +37,7 @@ import { jobFolderName, productionFilename, saveProductionPdf } from "./exports"
 import type { ProjectDocContext } from "./pdf/productionPdfs";
 import { profileOrderRows } from "./profileOrder";
 import { motorOrderRows } from "./motorOrder";
+import { preframeOrderSummary } from "./preframeOrder";
 import { CustomerTable } from "./CustomerPicker";
 import { useCustomerJobs, type CustomerJobs } from "./customerJobs";
 
@@ -857,7 +858,7 @@ function OrdersStrip({
     { kind: "profiles", label: "הזמנת פרופילים", icon: Package, detail: `${profiles.length} מק״טים · ${bars} מוטות` },
     { kind: "hardware", label: "הזמנת פרזול ואביזרים", icon: Hammer, detail: `${costing.hardware.length} פריטים` },
     { kind: "motors", label: "הזמנת מנועים", icon: Zap, detail: `${motors} מנועים` },
-    { kind: "preframes", label: "הזמנת פריקסטים", icon: SquareDashed, detail: `${project.preframes.rows.reduce((s, r) => s + r.qty, 0)} פריקסטים` },
+    { kind: "preframes", label: "הזמנת פריקסטים ומשקופי עיוור", icon: SquareDashed, detail: preframeOrderSummary(project.preframes).text || "אין עדיין" },
     { kind: "cutting", label: "חיתוך פרופילים", icon: Scissors, detail: `${costing.groups.reduce((s, g) => s + g.plan.bars.length, 0)} מוטות לחיתוך` },
   ];
   return (

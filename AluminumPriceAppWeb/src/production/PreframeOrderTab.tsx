@@ -1,4 +1,5 @@
-// הזמנת פריקסטים — one job's pre-frames (fixed in the opening before the window / door is installed). Each one is a
+// הזמנת פריקסטים ומשקופי עיוור — two kinds on one order (switch at the top; one supplier, one PDF). Pre-frames:
+// one job's pre-frames (fixed in the opening before the window / door is installed). Each one is a
 // T: the shutter box (width × height) on top and the window (width × height) under it, drawn with its sizes so it
 // can be measured and checked. The user types the sizes (quick-add form), or copies the window sizes from the job's
 // items and adjusts them; PDF / Excel for the supplier. Rows are cards, so the page works the same on a phone and on
@@ -11,6 +12,8 @@ import { newPreframeRow, preframeTotals, rowMeters, rowsFromItems, SIDES_LABELS,
 import { PreframeShape } from "./PreframeShape";
 import { PreframeImportDialog } from "./PreframeImportDialog";
 import { WhatsappButton } from "./WhatsappButton";
+import { BlindFramesSection } from "./BlindFramesSection";
+import { blindTotals } from "./blindFrame";
 import type { OrderSupplier } from "./types";
 import { ils, num1 } from "./format";
 import { Kpi, NumberField, Section, TextField } from "./ui";
@@ -44,6 +47,9 @@ export function PreframeOrderTab({
 }) {
   const order = project.preframes;
   const totals = preframeTotals(order);
+  const blind = blindTotals(order.blindRows, order.blindPricePerM);
+  const anything = totals.pieces + blind.pieces > 0;
+  const [view, setView] = useState<"preframes" | "blind">(() => (order.rows.length === 0 && order.blindRows.length > 0 ? "blind" : "preframes"));
   const named = suppliers.filter((x) => x.name.trim());
   const contact = order.supplier.trim()
     ? named.find((x) => x.name.trim().toLocaleLowerCase("he") === order.supplier.trim().toLocaleLowerCase("he"))
@@ -100,28 +106,58 @@ export function PreframeOrderTab({
 
   return (
     <Section
-      title="הזמנת פריקסטים"
-      subtitle="מסגרות שמותקנות בפתח לפני הכנסת החלון או הדלת. לכל פריקסט: רוחב וגובה לתריס (ארגז התריס למעלה) ורוחב וגובה לחלון עצמו. בלי תריס — משאירים את מידות התריס ריקות."
+      title="הזמנת פריקסטים ומשקופי עיוור"
+      subtitle={
+        view === "preframes"
+          ? "מסגרות שמותקנות בפתח לפני הכנסת החלון או הדלת. לכל פריקסט: רוחב וגובה לתריס (ארגז התריס למעלה) ורוחב וגובה לחלון עצמו. בלי תריס — משאירים את מידות התריס ריקות."
+          : "משקופי עיוור: רוחב וגובה, מחובר או לא, סף תחתון, ארגז וסוג העוגן — עם שרטוט תלת-ממדי. מידות המשקוף, ה-U והסף מוזנות פעם אחת לכל ההזמנה."
+      }
       actions={
         <>
-          <button type="button" className="btn btn-ghost" onClick={() => onExportCsv(true)} disabled={!totals.pieces}>
+          <button type="button" className="btn btn-ghost" onClick={() => onExportCsv(true)} disabled={!anything}>
             <FileSpreadsheet className="w-4 h-4" aria-hidden />
             Excel
           </button>
-          {order.pricePerM > 0 && (
-            <button type="button" className="btn btn-secondary" onClick={() => onExportPdf(true)} disabled={!totals.pieces}>
+          {(order.pricePerM > 0 || order.blindPricePerM > 0) && (
+            <button type="button" className="btn btn-secondary" onClick={() => onExportPdf(true)} disabled={!anything}>
               <FileDown className="w-4 h-4" aria-hidden />
               PDF עם מחירים
             </button>
           )}
-          <button type="button" className="btn btn-primary" onClick={() => onExportPdf(false)} disabled={!totals.pieces}>
+          <button type="button" className="btn btn-primary" onClick={() => onExportPdf(false)} disabled={!anything}>
             <FileDown className="w-4 h-4" aria-hidden />
             PDF לספק
           </button>
-          <WhatsappButton onClick={onSendWhatsapp} phone={phone} setupHint="ספקי פריקסטים (הכפתור למטה)" disabled={!totals.pieces} />
+          <WhatsappButton onClick={onSendWhatsapp} phone={phone} setupHint="ספקי פריקסטים (הכפתור למטה)" disabled={!anything} />
         </>
       }
     >
+      {/* Which kind to order: both go on the same order and PDF */}
+      <div className="grid grid-cols-2 rounded-xl border border-slate-200 bg-slate-100 p-1 sm:max-w-md" role="tablist" aria-label="סוג ההזמנה">
+        {(
+          [
+            ["preframes", "פריקסטים", totals.pieces],
+            ["blind", "משקופי עיוור", blind.pieces],
+          ] as const
+        ).map(([key, label, n]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={view === key}
+            onClick={() => setView(key)}
+            className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${view === key ? "bg-white text-sky-700 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
+          >
+            {label}
+            <span className={`text-xs ${view === key ? "text-sky-500" : "text-slate-400"}`}>{n}</span>
+          </button>
+        ))}
+      </div>
+
+      {view === "blind" ? (
+        <BlindFramesSection order={order} set={set} unit={unit} />
+      ) : (
+      <>
       {/* Quick add */}
       <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3 grid gap-3">
         <div className="font-semibold text-sky-900">הוספת פריקסט</div>
@@ -281,6 +317,8 @@ export function PreframeOrderTab({
           ))}
         </ul>
       )}
+      </>
+      )}
       {/* Order details: supplier, material, price — printed on the order */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3 border-t border-slate-100 pt-3">
         <label className="grid gap-1 text-sm">
@@ -315,7 +353,7 @@ export function PreframeOrderTab({
           <TextField value={order.material} onCommit={(v) => set((o) => ({ ...o, material: v }))} placeholder="למשל פח מגולוון 1.5 מ״מ" className={input} />
         </label>
         <label className="grid gap-1 text-sm">
-          <span className="text-slate-600">מחיר למטר רץ (לפני מע״מ, פנימי)</span>
+          <span className="text-slate-600">מחיר למטר רץ פריקסט (לפני מע״מ, פנימי)</span>
           <NumberField value={order.pricePerM || null} onCommit={(v) => set((o) => ({ ...o, pricePerM: Math.max(0, v ?? 0) }))} placeholder="לא חובה" className={`${input} text-end`} />
         </label>
         <label className="grid gap-1 text-sm">

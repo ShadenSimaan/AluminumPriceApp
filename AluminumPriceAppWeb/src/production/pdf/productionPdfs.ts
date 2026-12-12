@@ -12,6 +12,7 @@ import type { CostingSettings, GlassOrder, GlassSupplierContact, GlassType } fro
 import { rowCost, rowKg, type ProfileOrderRow } from "../profileOrder";
 import { makatImageUrl } from "../profileImages";
 import { MOTOR_CONTROL_LABELS, MOTOR_SIDE_LABELS, motorOrderTotal, motorsByCapacity, type MotorOrderRow } from "../motorOrder";
+import { ANCHOR_LABELS, blindFrameMeters, blindFrameScene, blindTotals, isBlindRowComplete, mmPair, type BlindFrameRow, type BlindFrameSpec } from "../blindFrame";
 import { hasShutter, preframeShape, preframeTotals, rowMeters, SIDES_LABELS, totalHeightCm, type PreframeOrder, type PreframeRow } from "../preframeOrder";
 
 export type ProjectDocContext = {
@@ -952,20 +953,32 @@ export function motorOrderCsv(rows: MotorOrderRow[], withPrices: boolean): strin
 
 // ---------------------------------------------------------------- הזמנת פריקסטים
 
+/** "הזמנת פריקסטים", "הזמנת משקופי עיוור" or both — by what the order holds. */
+export function preframeOrderTitle(order: PreframeOrder): string {
+  const pre = order.rows.some((r) => r.widthCm > 0 && r.heightCm > 0 && r.qty > 0);
+  const blind = order.blindRows.some(isBlindRowComplete);
+  return blind && !pre ? "הזמנת משקופי עיוור" : blind ? "הזמנת פריקסטים ומשקופי עיוור" : "הזמנת פריקסטים";
+}
+
 export async function buildPreframeOrderPdf(order: PreframeOrder, ctx: ProjectDocContext, opts: { withPrices: boolean }): Promise<Uint8Array> {
-  const kit = await createDoc({ title: "הזמנת פריקסטים", subtitle: `${ctx.customerName} · ${ctx.quoteLabel}`, internal: opts.withPrices });
+  const title = preframeOrderTitle(order);
+  const kit = await createDoc({ title, subtitle: `${ctx.customerName} · ${ctx.quoteLabel}`, internal: opts.withPrices });
   const rows = order.rows.filter((r) => r.widthCm > 0 && r.heightCm > 0 && r.qty > 0);
+  const blindRows = order.blindRows.filter(isBlindRowComplete);
   const t = preframeTotals(order);
+  const bt = blindTotals(order.blindRows, order.blindPricePerM);
   kit.meta([
     ["לכבוד", order.supplier || ctx.supplierName || ""],
     ["תאריך", fmtDate(ctx.dateMs)],
     ["פרויקט", ctx.customerName],
     ["אסמכתא", ctx.quoteLabel],
     ...(order.material.trim() ? ([["חומר / פרופיל", order.material.trim()]] as [string, string][]) : []),
-    ["סה״כ פריקסטים", String(t.pieces)],
-    ["סה״כ מטר רץ", fmtNum(t.meters, 1)],
+    ...(rows.length ? ([["סה״כ פריקסטים", `${t.pieces} · ${fmtNum(t.meters, 1)} מ׳ רץ`]] as [string, string][]) : []),
+    ...(blindRows.length ? ([["סה״כ משקופי עיוור", `${bt.pieces} · ${fmtNum(bt.meters, 1)} מ׳ רץ`]] as [string, string][]) : []),
   ]);
   kit.gap(4);
+  if (rows.length) {
+  if (blindRows.length) kit.heading("פריקסטים", 12);
   kit.table(
     [
       { header: "#", width: 0.6, align: "center", ltr: true },
@@ -1004,19 +1017,150 @@ export async function buildPreframeOrderPdf(order: PreframeOrder, ctx: ProjectDo
   );
   drawPreframeShapes(kit, rows);
   if (opts.withPrices && order.pricePerM) kit.text(`מחיר למטר רץ: ${fmtMoney(order.pricePerM)} · סה״כ (לפני מע״מ): ${fmtMoney(t.cost)}`, { size: 11, bold: true });
+  }
+  if (blindRows.length) drawBlindFrames(kit, blindRows, order, opts.withPrices);
   if (order.notes.trim()) {
     kit.heading("הערות", 11);
     kit.text(order.notes.trim());
   }
   kit.heading("הסברים", 10);
   for (const line of [
-    "המידות הן מידות הפריקסט החיצוניות בס״מ: ארגז התריס (למעלה) רוחב × גובה, והחלון (מתחתיו, במרכז) רוחב × גובה.",
-    "3 צדדים = דלת: ללא פרופיל תחתון — מסומן בשרטוט בקו מקווקו ובתווית כתומה. מטר רץ = היקף הצורה × כמות.",
+    ...(rows.length
+      ? [
+          "פריקסטים: המידות הן מידות הפריקסט החיצוניות בס״מ: ארגז התריס (למעלה) רוחב × גובה, והחלון (מתחתיו, במרכז) רוחב × גובה.",
+          "3 צדדים = דלת: ללא פרופיל תחתון — מסומן בשרטוט בקו מקווקו ובתווית כתומה. מטר רץ = היקף הצורה × כמות.",
+        ]
+      : []),
+    ...(blindRows.length
+      ? [
+          "משקופי עיוור: רוחב × גובה בס״מ. מידות המשקוף, ה-U, המרחק ביניהם והסף התחתון במ״מ — זהות לכל המשקופים בהזמנה.",
+          "השרטוט התלת-ממדי סכמטי (לא בקנה מידה): U בחזית, המשקוף מאחוריו, הסף למטה והארגז למעלה. מטר רץ = 2 צדדים + עליון (+ סף) × כמות.",
+        ]
+      : []),
   ])
     kit.text(line, { size: 8.5, color: MUTED });
   kit.gap(6);
   kit.text("נא לאשר זמינות, מחיר ומועד אספקה. תודה.", { size: 10 });
-  return kit.finish(`הזמנת פריקסטים · ${ctx.customerName} · ${ctx.quoteLabel}`);
+  return kit.finish(`${title} · ${ctx.customerName} · ${ctx.quoteLabel}`);
+}
+
+const hex = (h: string) => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
+
+/** The blind-frame part: the order's sizes, the table, and a 3D drawing of each, two to a row. */
+function drawBlindFrames(kit: DocKit, rows: BlindFrameRow[], order: PreframeOrder, withPrices: boolean) {
+  const spec: BlindFrameSpec = order.blindSpec;
+  const bt = blindTotals(rows, order.blindPricePerM);
+  kit.heading("משקופי עיוור", 12);
+  kit.table(
+    [
+      { header: "משקוף ר×ע (מ״מ)", width: 1.3, align: "center", ltr: true },
+      { header: "U ר×ע (מ״מ)", width: 1.3, align: "center", ltr: true },
+      { header: "מרחק משקוף–U (מ״מ)", width: 1.4, align: "center", ltr: true },
+      { header: "סף תחתון ג×ע (מ״מ)", width: 1.4, align: "center", ltr: true },
+    ],
+    [{ cells: [mmPair(spec.frameWidthMm, spec.frameDepthMm), mmPair(spec.uWidthMm, spec.uDepthMm), spec.uGapMm > 0 ? fmtNum(spec.uGapMm, 0) : "—", mmPair(spec.sillHeightMm, spec.sillDepthMm)] }],
+    { size: 9 }
+  );
+  kit.gap(4);
+  kit.table(
+    [
+      { header: "#", width: 0.6, align: "center", ltr: true },
+      { header: "פריט", width: 1.6 },
+      { header: "מיקום", width: 1.8 },
+      { header: "רוחב × גובה (ס״מ)", width: 1.5, align: "center", ltr: true },
+      { header: "כמות", width: 0.7, align: "center", ltr: true },
+      { header: "חיבור", width: 1, align: "center" },
+      { header: "סף תחתון", width: 1, align: "center" },
+      { header: "ארגז", width: 1.1, align: "center" },
+      { header: "עוגן", width: 1.1, align: "center" },
+      { header: "מטר רץ", width: 0.9, align: "center", ltr: true },
+      ...(withPrices ? [{ header: "מחיר", width: 1.1, align: "center" as const, ltr: true }] : []),
+      { header: "הערות", width: 1.6 },
+    ],
+    [
+      ...rows.map((r, i) => ({
+        cells: [
+          String(i + 1),
+          r.reference || "—",
+          r.location || "—",
+          `${cmText(r.widthCm)} × ${cmText(r.heightCm)}`,
+          String(r.qty),
+          r.connected ? "מחובר" : "לא מחובר",
+          r.sill ? "עם סף" : "בלי סף",
+          r.box ? (r.boxHeightCm > 0 ? `עם ארגז ${cmText(r.boxHeightCm)}` : "עם ארגז") : "בלי ארגז",
+          ANCHOR_LABELS[r.anchor],
+          fmtNum(blindFrameMeters(r), 2),
+          ...(withPrices ? [order.blindPricePerM ? fmtMoney(blindFrameMeters(r) * order.blindPricePerM) : "—"] : []),
+          r.note,
+        ],
+      })),
+      { cells: ["סה״כ", "", "", "", String(bt.pieces), "", "", "", "", fmtNum(bt.meters, 2), ...(withPrices ? [order.blindPricePerM ? fmtMoney(bt.cost) : "—"] : []), ""], bold: true },
+    ],
+    { size: 9 }
+  );
+  if (withPrices && order.blindPricePerM) kit.text(`מחיר למטר רץ משקוף: ${fmtMoney(order.blindPricePerM)} · סה״כ (לפני מע״מ): ${fmtMoney(bt.cost)}`, { size: 11, bold: true });
+
+  const PER_ROW = 2;
+  const CELL_H = 250;
+  kit.ensure(CELL_H + 40); // keep the heading with the first drawings
+  kit.heading("שרטוטים — משקופי עיוור (תלת-ממד)", 11);
+  const cellW = kit.contentW / PER_ROW;
+  const TOP = 44;
+  for (let i = 0; i < rows.length; i += PER_ROW) {
+    kit.ensure(CELL_H + 6);
+    const top = kit.y;
+    rows.slice(i, i + PER_ROW).forEach((r, j) => {
+      const page = kit.page;
+      const left = kit.M + kit.contentW - (j + 1) * cellW;
+      page.drawRectangle({ x: left + 3, y: top - CELL_H, width: cellW - 6, height: CELL_H, borderColor: RULE, borderWidth: 0.6 });
+      const title = [`${i + j + 1}.`, r.reference, r.location].filter(Boolean).join("  ");
+      drawLine(page, kit.fonts, title, left + cellW - 10, top - 14, { size: 9, bold: true, color: INK, align: "right", docRtl: true });
+      // the four choices as tags, right to left
+      const tags: [string, ReturnType<typeof rgb>, ReturnType<typeof rgb>][] = [
+        [r.connected ? "מחובר" : "לא מחובר", hex("#334155"), hex("#f1f5f9")],
+        [r.sill ? "עם סף תחתון" : "בלי סף תחתון", hex("#92400e"), hex("#fef3c7")],
+        [r.box ? "עם ארגז" : "בלי ארגז", hex("#065f46"), hex("#d1fae5")],
+        [ANCHOR_LABELS[r.anchor], hex("#9a3412"), hex("#ffedd5")],
+      ];
+      let tx = left + cellW - 10;
+      for (const [text, color, fill] of tags) {
+        const w = measure(text, kit.fonts, 7.5, true) + 8;
+        page.drawRectangle({ x: tx - w, y: top - 33, width: w, height: 12, color: fill, borderColor: color, borderWidth: 0.5 });
+        drawLine(page, kit.fonts, text, tx - w / 2, top - 30, { size: 7.5, bold: true, color, align: "center", docRtl: true });
+        tx -= w + 4;
+      }
+      if (r.qty > 1) drawLine(page, kit.fonts, `כמות: ${r.qty}`, left + 10, top - 14, { size: 8.5, bold: true, color: MUTED, align: "left", docRtl: true });
+
+      const scene = blindFrameScene(r, spec);
+      const boxW = cellW - 20;
+      const boxH = CELL_H - TOP - 8;
+      const k = Math.min(boxW / scene.width, boxH / scene.height);
+      const ox = left + 10 + (boxW - scene.width * k) / 2;
+      const oy = top - TOP - (boxH - scene.height * k) / 2;
+      const X = (x: number) => ox + x * k;
+      const Y = (y: number) => oy - y * k;
+      for (const p of scene.polys) {
+        const d = p.pts.map(([x, y], n) => `${n ? "L" : "M"} ${x} ${y}`).join(" ") + " Z";
+        page.drawSvgPath(d, { x: ox, y: oy, scale: k, color: hex(p.fill), borderColor: hex(p.stroke), borderWidth: (p.width ?? 0.7) * Math.max(k, 0.6), borderDashArray: p.dash ? [3, 2] : undefined });
+      }
+      for (const l of scene.lines) page.drawLine({ start: { x: X(l.x1), y: Y(l.y1) }, end: { x: X(l.x2), y: Y(l.y2) }, thickness: (l.width ?? 0.7) * Math.max(k, 0.6), color: hex(l.color), dashArray: l.dash ? [4, 3] : undefined });
+      for (const l of scene.labels) {
+        const size = l.size * Math.max(0.8, Math.min(1, k * 1.1));
+        const opts = (align: "left" | "right" | "center", docRtl: boolean) => ({ size, bold: l.bold, color: hex(l.color), align, docRtl });
+        const numW = l.num ? measure(l.num, kit.fonts, size, l.bold) : 0;
+        const heW = l.he ? measure(l.he, kit.fonts, size, l.bold) : 0;
+        const both = numW && heW ? numW + heW + 3 : numW + heW;
+        const start = l.align === "left" ? X(l.x) : l.align === "right" ? X(l.x) - both : X(l.x) - both / 2;
+        const baseline = Y(l.y);
+        // number first (left), then the Hebrew word, as on the page
+        if (l.num) drawLine(page, kit.fonts, l.num, start, baseline, opts("left", false));
+        if (l.he) drawLine(page, kit.fonts, l.he, start + (numW ? numW + 3 : 0) + heW, baseline, opts("right", true));
+      }
+    });
+    kit.y = top - CELL_H - 6;
+  }
+  drawLine(kit.page, kit.fonts, "רוחב וגובה בס״מ · משקוף, U, מרחק וסף במ״מ · שרטוט סכמטי", kit.M + kit.contentW, kit.y - 4, { size: 7.5, color: MUTED, align: "right", docRtl: true });
+  kit.y -= 14;
 }
 
 const cmText = (cm: number) => fmtNum(cm, cm % 1 ? 1 : 0);
@@ -1109,5 +1253,11 @@ export function preframeOrderCsv(order: PreframeOrder, withPrices: boolean): str
   const head = ["#", "פריט", "מיקום", "תריס רוחב ס״מ", "תריס גובה ס״מ", "חלון רוחב ס״מ", "חלון גובה ס״מ", "גובה כולל ס״מ", "עובי קיר ס״מ", "כמות", "צדדים", "מטר רץ", ...(withPrices ? ["מחיר"] : []), "הערות"];
   const rows = order.rows.filter((r) => r.widthCm > 0 && r.heightCm > 0 && r.qty > 0);
   const body = rows.map((r, i) => [i + 1, r.reference, r.location, hasShutter(r) ? r.shutterWidthCm : "", hasShutter(r) ? r.shutterHeightCm : "", r.widthCm, r.heightCm, totalHeightCm(r), r.wallThicknessCm || "", r.qty, r.sides, Math.round(rowMeters(r) * 100) / 100, ...(withPrices ? [order.pricePerM ? Math.round(rowMeters(r) * order.pricePerM * 100) / 100 : ""] : []), r.note]);
-  return toCsv([head, ...body]);
+  const blind = order.blindRows.filter(isBlindRowComplete);
+  if (!blind.length) return toCsv([head, ...body]);
+  const sp = order.blindSpec;
+  const bHead = ["#", "משקוף עיוור", "מיקום", "רוחב ס״מ", "גובה ס״מ", "כמות", "חיבור", "סף תחתון", "ארגז", "גובה ארגז ס״מ", "עוגן", "מטר רץ", ...(withPrices ? ["מחיר"] : []), "הערות"];
+  const bBody = blind.map((r, i) => [i + 1, r.reference, r.location, r.widthCm, r.heightCm, r.qty, r.connected ? "מחובר" : "לא מחובר", r.sill ? "עם סף" : "בלי סף", r.box ? "עם ארגז" : "בלי ארגז", r.box ? r.boxHeightCm || "" : "", ANCHOR_LABELS[r.anchor], Math.round(blindFrameMeters(r) * 100) / 100, ...(withPrices ? [order.blindPricePerM ? Math.round(blindFrameMeters(r) * order.blindPricePerM * 100) / 100 : ""] : []), r.note]);
+  const specRows = [["מידות קבועות (מ״מ)", "משקוף", mmPair(sp.frameWidthMm, sp.frameDepthMm), "U", mmPair(sp.uWidthMm, sp.uDepthMm), "מרחק", sp.uGapMm || "", "סף תחתון", mmPair(sp.sillHeightMm, sp.sillDepthMm)]];
+  return toCsv([...(rows.length ? [head, ...body, []] : []), ...specRows, bHead, ...bBody]);
 }
