@@ -5,7 +5,8 @@
 // items and adjusts them; PDF / Excel for the supplier. Rows are cards, so the page works the same on a phone and on
 // the desktop.
 import { useState } from "react";
-import { ClipboardCopy, FileDown, FileSpreadsheet, FileUp, Plus, Settings2, Trash2 } from "lucide-react";
+import { ClipboardCopy, FileDown, FileSpreadsheet, FileUp, Plus, Printer, Settings2, Trash2 } from "lucide-react";
+import { RfqModal } from "../rfq/ui";
 import type { LineItem } from "../types";
 import type { ProjectRecord } from "./types";
 import { hasShutter, newPreframeRow, preframeTotals, rowMeters, rowsFromItems, type PreframeOrder, type PreframeRow, type PreframeSides } from "./preframeOrder";
@@ -28,6 +29,7 @@ export function PreframeOrderTab({
   unit,
   updateProject,
   onExportPdf,
+  onPrintPdf,
   onExportCsv,
   onSendWhatsapp,
   suppliers,
@@ -38,6 +40,8 @@ export function PreframeOrderTab({
   unit: Unit;
   updateProject: (fn: (p: ProjectRecord) => ProjectRecord) => void;
   onExportPdf: (withPrices: boolean) => void;
+  /** Opens the supplier PDF to print. */
+  onPrintPdf: () => void;
   onExportCsv: (withPrices: boolean) => void;
   /** Sends the supplier PDF to the supplier's phone on WhatsApp. */
   onSendWhatsapp: () => void;
@@ -86,8 +90,14 @@ export function PreframeOrderTab({
     heightCm: toCm(dh, unit),
     sides: draft.sides,
   });
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState(0);
+  const openAdd = () => {
+    setAdded(0);
+    setAdding(true);
+  };
   const add = () => {
-    if (!canAdd) return;
+    if (!canAdd) return false;
     const row = newPreframeRow({
       widthCm: draftRow.widthCm,
       heightCm: draftRow.heightCm,
@@ -99,6 +109,8 @@ export function PreframeOrderTab({
     set((o) => ({ ...o, rows: [...o.rows, row] }));
     // The sill choice is usually the same along a job: keep it for the next one.
     setDraft((d) => ({ ...d, w: "", h: "", qty: "1", location: "" }));
+    setAdded((n) => n + 1);
+    return true;
   };
 
   const [importOpen, setImportOpen] = useState(false);
@@ -128,11 +140,10 @@ export function PreframeOrderTab({
               PDF עם מחירים
             </button>
           )}
-          <button type="button" className="btn btn-primary" onClick={() => onExportPdf(false)} disabled={!anything}>
+          <button type="button" className="btn btn-ghost" onClick={() => onExportPdf(false)} disabled={!anything}>
             <FileDown className="w-4 h-4" aria-hidden />
-            PDF לספק
+            שמירת PDF
           </button>
-          <WhatsappButton onClick={onSendWhatsapp} phone={phone} setupHint="ספקים (הכפתור למטה)" disabled={!anything} />
         </>
       }
     >
@@ -159,18 +170,40 @@ export function PreframeOrderTab({
       </div>
 
       {view === "blind" ? (
-        <BlindFramesSection order={order} set={set} unit={unit} />
+        <BlindFramesSection order={order} set={set} unit={unit} adding={adding} onAddClose={() => setAdding(false)} />
       ) : (
       <>
-      {/* Quick add */}
-      <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3 grid gap-3">
-        <div className="font-semibold text-sky-900">הוספת פריקסט</div>
+      {/* Adding a pre-frame: a window over the page (the button is in the bar pinned to the bottom) */}
+      {adding && (
+      <RfqModal
+        dir="rtl"
+        wide
+        title="הוספת פריקסט"
+        onClose={() => setAdding(false)}
+        footer={
+          <>
+            <span className="me-auto self-center text-xs text-slate-500">{added ? `נוספו ${added} — אפשר להמשיך` : "Enter מוסיף ומשאיר את החלון פתוח"}</span>
+            <button type="button" className="btn btn-ghost" onClick={() => setAdding(false)}>
+              סגירה
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={add} disabled={!canAdd}>
+              <Plus className="w-4 h-4" aria-hidden />
+              הוסף ועוד אחד
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => { if (add()) setAdding(false); }} disabled={!canAdd}>
+              <Plus className="w-4 h-4" aria-hidden />
+              הוסף וסגור
+            </button>
+          </>
+        }
+      >
+      <div className="grid gap-3">
         <div className="flex flex-col xl:flex-row gap-3 items-stretch">
           <div className="flex-1 min-w-0 grid gap-2 content-start">
             <div className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_6rem] gap-2">
               <label className="grid gap-1 text-sm">
                 <span className="text-slate-600">רוחב ({unitLabel})</span>
-                <input className={`${input} text-end tabular-nums`} dir="ltr" inputMode="decimal" value={draft.w} onChange={(e) => setDraft({ ...draft, w: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} autoComplete="off" />
+                <input autoFocus className={`${input} text-end tabular-nums`} dir="ltr" inputMode="decimal" value={draft.w} onChange={(e) => setDraft({ ...draft, w: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} autoComplete="off" />
               </label>
               <label className="grid gap-1 text-sm">
                 <span className="text-slate-600">גובה ({unitLabel})</span>
@@ -181,23 +214,24 @@ export function PreframeOrderTab({
                 <input className={`${input} text-end tabular-nums`} dir="ltr" inputMode="numeric" value={draft.qty} onChange={(e) => setDraft({ ...draft, qty: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} />
               </label>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-[1fr_15rem_auto] gap-2 items-end">
+            <div className="grid grid-cols-2 sm:grid-cols-[1fr_15rem] gap-2 items-end">
               <label className="grid gap-1 text-sm col-span-2 sm:col-span-1">
                 <span className="text-slate-600">מיקום</span>
                 <input className={input} value={draft.location} onChange={(e) => setDraft({ ...draft, location: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="סלון, חדר שינה…" />
               </label>
               <SillSwitch value={draft.sides} onChange={(v) => setDraft({ ...draft, sides: v })} />
-              <button type="button" className="btn btn-primary justify-center col-span-2 sm:col-span-1 py-2.5" onClick={add} disabled={!canAdd}>
-                <Plus className="w-4 h-4" aria-hidden />
-                הוסף
-              </button>
             </div>
           </div>
           <div className="shrink-0 self-center rounded-lg bg-white border border-slate-200">
             <PreframeShape row={draftRow} format={fmt} />
           </div>
         </div>
-        <div className="flex flex-wrap gap-1">
+      </div>
+      </RfqModal>
+      )}
+
+      {/* More ways to add: from a file, or from the quote's items */}
+      <div className="flex flex-wrap gap-1">
           <button type="button" className="btn btn-ghost text-sky-800" onClick={() => setImportOpen(true)} title="Excel / CSV, או טבלה שהודבקה — כולל הנחיה ל-AI שמסדר קובץ לא מסודר">
             <FileUp className="w-4 h-4" aria-hidden />
             ייבוא מקובץ Excel
@@ -219,7 +253,6 @@ export function PreframeOrderTab({
             }}
           />
         )}
-      </div>
 
       {order.rows.length > 0 && (
         <div className="grid grid-cols-3 gap-2 text-sm">
@@ -230,7 +263,7 @@ export function PreframeOrderTab({
       )}
 
       {order.rows.length === 0 ? (
-        <div className="text-sm text-slate-500 text-center py-6">עדיין אין פריקסטים. מזינים רוחב וגובה, בוחרים עם סף או בלי ולוחצים ״הוסף״.</div>
+        <div className="text-sm text-slate-500 text-center py-6">עדיין אין פריקסטים. מוסיפים בלחיצה על ״הוספת פריקסט״ למטה.</div>
       ) : (
         <ul className="grid gap-2">
           {order.rows.map((r, i) => (
@@ -337,6 +370,19 @@ export function PreframeOrderTab({
         </label>
       </div>
 
+      {/* Pinned to the bottom of the screen while the order scrolls: add, print, send */}
+      <div className="sticky bottom-0 z-20 -mx-4 -mb-4 mt-1 flex flex-wrap items-center gap-2 rounded-b-2xl border-t border-slate-200 bg-white/95 px-4 py-2.5 shadow-[0_-6px_14px_rgba(15,23,42,0.07)] backdrop-blur">
+        <button type="button" className="btn btn-primary" onClick={openAdd}>
+          <Plus className="w-4 h-4" aria-hidden />
+          {view === "blind" ? "הוספת משקוף עיוור" : "הוספת פריקסט"}
+        </button>
+        <span className="flex-1" />
+        <button type="button" className="btn btn-secondary" onClick={onPrintPdf} disabled={!anything} title="ה-PDF לספק, להדפסה">
+          <Printer className="w-4 h-4" aria-hidden />
+          הדפסה
+        </button>
+        <WhatsappButton onClick={onSendWhatsapp} phone={phone} setupHint="ספקים (בתחתית ההזמנה)" disabled={!anything} />
+      </div>
     </Section>
   );
 }

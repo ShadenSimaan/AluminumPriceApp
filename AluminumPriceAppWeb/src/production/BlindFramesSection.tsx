@@ -1,8 +1,9 @@
 // משקופי עיוור — the second part of the pre-frame order page: the profile sizes of the order (typed once, under the
 // side views that show what each one measures), a quick-add form with the four choices and the box / window sizes and
 // a live front drawing, and one card per blind frame.
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Plus, Ruler, Trash2 } from "lucide-react";
+import { RfqModal } from "../rfq/ui";
 import { ANCHOR_LABELS, effectiveSpec, PROFILE_KEYS, PROFILE_LABELS, profileOverrideText, type ProfileKey, blindFrameMeters, blindSectionScene, blindTotals, isBlindRowComplete, newBlindFrameRow, sillSectionScene, type BlindAnchor, type BlindFrameRow, type BlindFrameSpec } from "./blindFrame";
 import type { PreframeOrder } from "./preframeOrder";
 import { BlindFrameDrawing, SceneSvg } from "./BlindFrameDrawing";
@@ -49,7 +50,20 @@ function Choices({ value, onChange }: { value: Partial<Choice>; onChange: (patch
   );
 }
 
-export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder; set: (fn: (o: PreframeOrder) => PreframeOrder) => void; unit: Unit }) {
+export function BlindFramesSection({
+  order,
+  set,
+  unit,
+  adding,
+  onAddClose,
+}: {
+  order: PreframeOrder;
+  set: (fn: (o: PreframeOrder) => PreframeOrder) => void;
+  unit: Unit;
+  /** The add window is open (its button is in the order's pinned bar). */
+  adding: boolean;
+  onAddClose: () => void;
+}) {
   const spec = order.blindSpec;
   const rows = order.blindRows;
   const totals = blindTotals(rows, order.blindPricePerM, spec);
@@ -101,11 +115,18 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
     wallThicknessCm: toCm(numOf(draft.wall), unit),
   });
   const canAdd = draftRow.widthCm > 0 && draftRow.heightCm > 0;
+  // how many were added since the window opened
+  const [added, setAdded] = useState(0);
+  useEffect(() => {
+    if (adding) setAdded(0);
+  }, [adding]);
   const add = () => {
-    if (!canAdd) return;
+    if (!canAdd) return false;
     const row = { ...draftRow, id: crypto.randomUUID(), qty: Math.max(1, Math.round(Number(draft.qty) || 1)), location: draft.location.trim(), reference: `משקוף ${rows.length + 1}` };
     set((o) => ({ ...o, blindRows: [...o.blindRows, row] }));
     setDraft((d) => ({ ...d, w: "", h: "", qty: "1", location: "" }));
+    setAdded((n) => n + 1);
+    return true;
   };
 
   const fmt = (cm: number) => num1.format(fromCm(cm, unit));
@@ -175,9 +196,31 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
         )}
       </div>
 
-      {/* Quick add */}
-      <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3 grid gap-3">
-        <div className="font-semibold text-sky-900">הוספת משקוף עיוור</div>
+      {/* Adding a frame: a window over the page (the button is in the bar pinned to the bottom) */}
+      {adding && (
+      <RfqModal
+        dir="rtl"
+        wide
+        title="הוספת משקוף עיוור"
+        onClose={onAddClose}
+        footer={
+          <>
+            <span className="me-auto self-center text-xs text-slate-500">{added ? `נוספו ${added} — אפשר להמשיך` : "Enter מוסיף ומשאיר את החלון פתוח"}</span>
+            <button type="button" className="btn btn-ghost" onClick={onAddClose}>
+              סגירה
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={add} disabled={!canAdd}>
+              <Plus className="w-4 h-4" aria-hidden />
+              הוסף ועוד אחד
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => { if (add()) onAddClose(); }} disabled={!canAdd}>
+              <Plus className="w-4 h-4" aria-hidden />
+              הוסף וסגור
+            </button>
+          </>
+        }
+      >
+      <div className="grid gap-3">
         <div className="flex flex-col xl:flex-row gap-3 items-stretch">
           <div className="flex-1 min-w-0 grid gap-2 content-start">
             <Choices value={choice} onChange={(p) => setChoice((c) => ({ ...c, ...p }))} />
@@ -199,7 +242,7 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
                 <legend className="px-1 text-sm font-medium text-sky-800">חלון</legend>
                 <label className="grid gap-1 text-sm">
                   <span className="text-slate-600">רוחב ({unitLabel})</span>
-                  <input className={`${input} text-end tabular-nums`} dir="ltr" inputMode="decimal" value={draft.w} onChange={(e) => setDraft({ ...draft, w: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} autoComplete="off" />
+                  <input autoFocus className={`${input} text-end tabular-nums`} dir="ltr" inputMode="decimal" value={draft.w} onChange={(e) => setDraft({ ...draft, w: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} autoComplete="off" />
                 </label>
                 <label className="grid gap-1 text-sm">
                   <span className="text-slate-600">גובה ({unitLabel})</span>
@@ -207,7 +250,7 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
                 </label>
               </fieldset>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-[6rem_7rem_1fr_auto] gap-2 items-end">
+            <div className="grid grid-cols-2 sm:grid-cols-[6rem_7rem_1fr] gap-2 items-end">
               <label className="grid gap-1 text-sm">
                 <span className="text-slate-600">כמות</span>
                 <input className={`${input} text-end tabular-nums`} dir="ltr" inputMode="numeric" value={draft.qty} onChange={(e) => setDraft({ ...draft, qty: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} />
@@ -220,10 +263,6 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
                 <span className="text-slate-600">מיקום</span>
                 <input className={input} value={draft.location} onChange={(e) => setDraft({ ...draft, location: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="סלון, חדר שינה…" />
               </label>
-              <button type="button" className="btn btn-primary justify-center py-2.5 col-span-2 sm:col-span-1" onClick={add} disabled={!canAdd}>
-                <Plus className="w-4 h-4" aria-hidden />
-                הוסף משקוף
-              </button>
             </div>
           </div>
           <div className="shrink-0 self-center rounded-lg bg-white border border-slate-200 p-2">
@@ -231,6 +270,8 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
           </div>
         </div>
       </div>
+      </RfqModal>
+      )}
 
       {rows.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
@@ -242,7 +283,7 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
       )}
 
       {rows.length === 0 ? (
-        <div className="text-sm text-slate-500 text-center py-6">עדיין אין משקופי עיוור. בוחרים את האפשרויות, מזינים מידות חלון (ועם ארגז — גם את מידות הארגז) ולוחצים ״הוסף משקוף״.</div>
+        <div className="text-sm text-slate-500 text-center py-6">עדיין אין משקופי עיוור. בוחרים את האפשרויות, מזינים מידות חלון (ועם ארגז — גם את מידות הארגז) בלחיצה על ״הוספת משקוף עיוור״ למטה.</div>
       ) : (
         <>
         {rows.length > 1 && (

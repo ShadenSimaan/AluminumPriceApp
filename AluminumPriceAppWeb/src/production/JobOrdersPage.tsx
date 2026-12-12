@@ -303,6 +303,17 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
       fail(e);
     }
   }
+  async function printPreframePdf() {
+    try {
+      const m = await import("./pdf/productionPdfs");
+      const { printPdfBytes } = await import("../pdfExporter");
+      const bytes = await m.buildPreframeOrderPdf(project.preframes, docCtx(project.preframes.supplier), { withPrices: false });
+      const res = await printPdfBytes(bytes.slice().buffer, productionFilename("preframe_order", customer, quoteDisplayNumber(quote), "pdf"));
+      if (!res.success) showToast(`שגיאה בהדפסה: ${res.error}`, "error");
+    } catch (e) {
+      fail(e);
+    }
+  }
   const companyName = state.rfqSettings?.companyDefaults?.name || DEFAULT_COMPANY_NAME;
 
   /** Builds the supplier PDF and opens WhatsApp to the supplier's phone with the order message; with no phone, shares the PDF. */
@@ -472,6 +483,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
           unit={state.dimensionUnit ?? "cm"}
           updateProject={updateProject}
           onExportPdf={exportPreframePdf}
+          onPrintPdf={printPreframePdf}
           onExportCsv={exportPreframeCsv}
           onSendWhatsapp={sendPreframeWhatsapp}
           suppliers={suppliersOf(state.production.orderSuppliers, "preframes")}
