@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blindFrameMeters, blindFrameScene, blindOptionLabels, blindTotals, blindUMeters, emptyBlindSpec, newBlindFrameRow, normalizeBlindRows, normalizeBlindSpec } from "../blindFrame";
+import { blindFrameMeters, blindFrameScene, blindSectionScene, sillSectionScene, blindOptionLabels, blindTotals, blindUMeters, emptyBlindSpec, newBlindFrameRow, normalizeBlindRows, normalizeBlindSpec } from "../blindFrame";
 import { emptyPreframeOrder, newPreframeRow, normalizePreframeOrder, preframeOrderSummary } from "../preframeOrder";
 import { preframeOrderTitle } from "../pdf/productionPdfs";
 
@@ -31,17 +31,25 @@ describe("משקופי עיוור", () => {
     expect(normalizeBlindSpec({ uGapMm: "-3" }).uGapMm).toBe(0);
   });
 
-  it("draws the frame in 3D with every option shown and the sizes labelled", () => {
+  it("draws the frame in 3D with its options, writing only width and height", () => {
     const full = blindFrameScene(newBlindFrameRow({ widthCm: 120, heightCm: 150, box: true, boxHeightCm: 25, anchor: "through", connected: false }), spec);
     const words = full.labels.map((l) => [l.num, l.he].filter(Boolean).join(" "));
-    expect(words).toEqual(expect.arrayContaining(["120", "150", "25 ארגז", "30 × 25 U", "15 מרחק", "50 × 40 משקוף", "20 × 80 סף תחתון", "עוגן עובר", "לא מחובר"]));
-    expect(full.polys.length).toBeGreaterThan(20);
+    expect(words).toEqual(expect.arrayContaining(["120", "150", "25 ארגז", "משקוף", "סף", "לא מחובר — חלקים נפרדים"]));
+    expect(full.polys.length).toBeGreaterThan(30);
     for (const l of full.labels) expect(l.x).toBeGreaterThanOrEqual(0);
-    const open = blindFrameScene(newBlindFrameRow({ widthCm: 90, heightCm: 210, sill: false }), emptyBlindSpec());
-    const openWords = open.labels.map((l) => l.he);
-    expect(openWords).toContain("ללא סף");
-    expect(openWords).not.toContain("סף תחתון");
-    expect(openWords).toContain("עוגן רגיל");
+    const open = blindFrameScene(newBlindFrameRow({ widthCm: 90, heightCm: 210, sill: false }), emptyBlindSpec()).labels.map((l) => l.he);
+    expect(open).toContain("ללא סף");
+    expect(open).toContain("U");
+    expect(open).not.toContain("סף");
+  });
+
+  it("explains the profile sizes in two cross-sections, numbers only where given", () => {
+    const words = (sc: ReturnType<typeof blindSectionScene>) => sc.labels.map((l) => [l.num, l.he].filter(Boolean).join(" "));
+    expect(words(blindSectionScene({ ...spec, uGapMm: 80 }))).toEqual(expect.arrayContaining(["80 מרחק", "30 רוחב U", "25 עומק U", "40 גובה", "50 שפה"]));
+    expect(words(sillSectionScene({ ...spec, sillDepthMm: 55, sillHeightMm: 85 }))).toEqual(expect.arrayContaining(["55 רוחב", "85 גובה"]));
+    const blank = words(blindSectionScene(emptyBlindSpec()));
+    expect(blank).toEqual(expect.arrayContaining(["מרחק", "רוחב U", "עומק U"]));
+    expect(blank).not.toContain("שפה");
   });
 
   it("titles and sums up the order by what it holds", () => {

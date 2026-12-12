@@ -12,7 +12,7 @@ import type { CostingSettings, GlassOrder, GlassSupplierContact, GlassType } fro
 import { rowCost, rowKg, type ProfileOrderRow } from "../profileOrder";
 import { makatImageUrl } from "../profileImages";
 import { MOTOR_CONTROL_LABELS, MOTOR_SIDE_LABELS, motorOrderTotal, motorsByCapacity, type MotorOrderRow } from "../motorOrder";
-import { ANCHOR_LABELS, blindFrameMeters, blindFrameScene, blindTotals, isBlindRowComplete, mmPair, type BlindFrameRow, type BlindFrameSpec } from "../blindFrame";
+import { ANCHOR_LABELS, blindFrameMeters, blindFrameScene, blindSectionScene, blindTotals, isBlindRowComplete, mmPair, sillSectionScene, type BlindFrameRow, type BlindFrameSpec, type BlindScene } from "../blindFrame";
 import { hasShutter, preframeShape, preframeTotals, rowMeters, SIDES_LABELS, totalHeightCm, type PreframeOrder, type PreframeRow } from "../preframeOrder";
 
 export type ProjectDocContext = {
@@ -1034,7 +1034,7 @@ export async function buildPreframeOrderPdf(order: PreframeOrder, ctx: ProjectDo
     ...(blindRows.length
       ? [
           "משקופי עיוור: רוחב × גובה בס״מ. מידות המשקוף, ה-U, המרחק ביניהם והסף התחתון במ״מ — זהות לכל המשקופים בהזמנה.",
-          "השרטוט התלת-ממדי סכמטי (לא בקנה מידה): U בחזית, המשקוף מאחוריו, הסף למטה והארגז למעלה. מטר רץ = 2 צדדים + עליון (+ סף) × כמות.",
+          "השרטוט התלת-ממדי סכמטי (לא בקנה מידה): בכל צד תעלת U בחזית והמשקוף מאחוריה, מחוברים במרווחים עם העוגנים; הסף למטה והארגז למעלה. מטר רץ = 2 צדדים + עליון (+ סף) × כמות.",
         ]
       : []),
   ])
@@ -1042,6 +1042,32 @@ export async function buildPreframeOrderPdf(order: PreframeOrder, ctx: ProjectDo
   kit.gap(6);
   kit.text("נא לאשר זמינות, מחיר ומועד אספקה. תודה.", { size: 10 });
   return kit.finish(`${title} · ${ctx.customerName} · ${ctx.quoteLabel}`);
+}
+
+/** Draws a drawing scene (y down) fitted and centred in a box whose top-left is (left, top). */
+function drawScene(kit: DocKit, scene: BlindScene, left: number, top: number, boxW: number, boxH: number, maxScale = 1.4) {
+  const page = kit.page;
+  const k = Math.min(boxW / scene.width, boxH / scene.height, maxScale);
+  const ox = left + (boxW - scene.width * k) / 2;
+  const oy = top - (boxH - scene.height * k) / 2;
+  const X = (x: number) => ox + x * k;
+  const Y = (y: number) => oy - y * k;
+  const lw = (w: number) => w * Math.max(k, 0.6);
+  for (const p of scene.polys) {
+    const d = p.pts.map(([x, y], n) => `${n ? "L" : "M"} ${x} ${y}`).join(" ") + " Z";
+    page.drawSvgPath(d, { x: ox, y: oy, scale: k, color: hex(p.fill), borderColor: hex(p.stroke), borderWidth: lw(p.width ?? 0.7), borderDashArray: p.dash ? [3, 2] : undefined });
+  }
+  for (const l of scene.lines) page.drawLine({ start: { x: X(l.x1), y: Y(l.y1) }, end: { x: X(l.x2), y: Y(l.y2) }, thickness: lw(l.width ?? 0.7), color: hex(l.color), dashArray: l.dash ? [4, 3] : undefined, lineCap: 1 as never });
+  for (const l of scene.labels) {
+    const size = l.size * Math.max(0.8, Math.min(1, k * 1.1));
+    const numW = l.num ? measure(l.num, kit.fonts, size, l.bold) : 0;
+    const heW = l.he ? measure(l.he, kit.fonts, size, l.bold) : 0;
+    const both = numW && heW ? numW + heW + 3 : numW + heW;
+    const start = l.align === "left" ? X(l.x) : l.align === "right" ? X(l.x) - both : X(l.x) - both / 2;
+    // number first (left), then the Hebrew word, as on the page
+    if (l.num) drawLine(page, kit.fonts, l.num, start, Y(l.y), { size, bold: l.bold, color: hex(l.color), align: "left", docRtl: false });
+    if (l.he) drawLine(page, kit.fonts, l.he, start + (numW ? numW + 3 : 0) + heW, Y(l.y), { size, bold: l.bold, color: hex(l.color), align: "right", docRtl: true });
+  }
 }
 
 const hex = (h: string) => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
@@ -1053,15 +1079,42 @@ function drawBlindFrames(kit: DocKit, rows: BlindFrameRow[], order: PreframeOrde
   kit.heading("משקופי עיוור", 12);
   kit.table(
     [
-      { header: "משקוף ר×ע (מ״מ)", width: 1.3, align: "center", ltr: true },
-      { header: "U ר×ע (מ״מ)", width: 1.3, align: "center", ltr: true },
-      { header: "מרחק משקוף–U (מ״מ)", width: 1.4, align: "center", ltr: true },
-      { header: "סף תחתון ג×ע (מ״מ)", width: 1.4, align: "center", ltr: true },
+      { header: "מרחק משקוף–U", width: 1.2, align: "center", ltr: true },
+      { header: "U רוחב × עומק", width: 1.3, align: "center", ltr: true },
+      { header: "גובה משקוף", width: 1, align: "center", ltr: true },
+      { header: "שפה", width: 0.8, align: "center", ltr: true },
+      { header: "סף רוחב × גובה", width: 1.3, align: "center", ltr: true },
     ],
-    [{ cells: [mmPair(spec.frameWidthMm, spec.frameDepthMm), mmPair(spec.uWidthMm, spec.uDepthMm), spec.uGapMm > 0 ? fmtNum(spec.uGapMm, 0) : "—", mmPair(spec.sillHeightMm, spec.sillDepthMm)] }],
+    [
+      {
+        cells: [
+          spec.uGapMm > 0 ? fmtNum(spec.uGapMm, 0) : "—",
+          mmPair(spec.uWidthMm, spec.uDepthMm),
+          spec.frameDepthMm > 0 ? fmtNum(spec.frameDepthMm, 0) : "—",
+          spec.frameWidthMm > 0 ? fmtNum(spec.frameWidthMm, 0) : "—",
+          rows.some((r) => r.sill) ? mmPair(spec.sillDepthMm, spec.sillHeightMm) : "ללא סף",
+        ],
+      },
+    ],
     { size: 9 }
   );
-  kit.gap(4);
+  // the two side views that explain these sizes
+  {
+    const SEC_H = 150;
+    kit.ensure(SEC_H + 10);
+    const top = kit.y - 2;
+    const withSill = rows.some((r) => r.sill);
+    const wide = withSill ? kit.contentW * 0.6 : kit.contentW;
+    const right = kit.M + kit.contentW;
+    const panel = (x: number, w: number, title: string, scene: BlindScene) => {
+      kit.page.drawRectangle({ x: x + 3, y: top - SEC_H, width: w - 6, height: SEC_H, borderColor: RULE, borderWidth: 0.6 });
+      drawLine(kit.page, kit.fonts, title, x + w - 10, top - 13, { size: 9, bold: true, color: INK, align: "right", docRtl: true });
+      drawScene(kit, scene, x + 10, top - 20, w - 20, SEC_H - 26, 1.6);
+    };
+    panel(right - wide, wide, "חתך צד — משקוף ו-U (מ״מ)", blindSectionScene(spec));
+    if (withSill) panel(kit.M, kit.contentW - wide, "חתך סף תחתון (מ״מ)", sillSectionScene(spec));
+    kit.y = top - SEC_H - 8;
+  }
   kit.table(
     [
       { header: "#", width: 0.6, align: "center", ltr: true },
@@ -1131,35 +1184,11 @@ function drawBlindFrames(kit: DocKit, rows: BlindFrameRow[], order: PreframeOrde
       }
       if (r.qty > 1) drawLine(page, kit.fonts, `כמות: ${r.qty}`, left + 10, top - 14, { size: 8.5, bold: true, color: MUTED, align: "left", docRtl: true });
 
-      const scene = blindFrameScene(r, spec);
-      const boxW = cellW - 20;
-      const boxH = CELL_H - TOP - 8;
-      const k = Math.min(boxW / scene.width, boxH / scene.height);
-      const ox = left + 10 + (boxW - scene.width * k) / 2;
-      const oy = top - TOP - (boxH - scene.height * k) / 2;
-      const X = (x: number) => ox + x * k;
-      const Y = (y: number) => oy - y * k;
-      for (const p of scene.polys) {
-        const d = p.pts.map(([x, y], n) => `${n ? "L" : "M"} ${x} ${y}`).join(" ") + " Z";
-        page.drawSvgPath(d, { x: ox, y: oy, scale: k, color: hex(p.fill), borderColor: hex(p.stroke), borderWidth: (p.width ?? 0.7) * Math.max(k, 0.6), borderDashArray: p.dash ? [3, 2] : undefined });
-      }
-      for (const l of scene.lines) page.drawLine({ start: { x: X(l.x1), y: Y(l.y1) }, end: { x: X(l.x2), y: Y(l.y2) }, thickness: (l.width ?? 0.7) * Math.max(k, 0.6), color: hex(l.color), dashArray: l.dash ? [4, 3] : undefined });
-      for (const l of scene.labels) {
-        const size = l.size * Math.max(0.8, Math.min(1, k * 1.1));
-        const opts = (align: "left" | "right" | "center", docRtl: boolean) => ({ size, bold: l.bold, color: hex(l.color), align, docRtl });
-        const numW = l.num ? measure(l.num, kit.fonts, size, l.bold) : 0;
-        const heW = l.he ? measure(l.he, kit.fonts, size, l.bold) : 0;
-        const both = numW && heW ? numW + heW + 3 : numW + heW;
-        const start = l.align === "left" ? X(l.x) : l.align === "right" ? X(l.x) - both : X(l.x) - both / 2;
-        const baseline = Y(l.y);
-        // number first (left), then the Hebrew word, as on the page
-        if (l.num) drawLine(page, kit.fonts, l.num, start, baseline, opts("left", false));
-        if (l.he) drawLine(page, kit.fonts, l.he, start + (numW ? numW + 3 : 0) + heW, baseline, opts("right", true));
-      }
+      drawScene(kit, blindFrameScene(r, spec), left + 10, top - TOP, cellW - 20, CELL_H - TOP - 8);
     });
     kit.y = top - CELL_H - 6;
   }
-  drawLine(kit.page, kit.fonts, "רוחב וגובה בס״מ · משקוף, U, מרחק וסף במ״מ · שרטוט סכמטי", kit.M + kit.contentW, kit.y - 4, { size: 7.5, color: MUTED, align: "right", docRtl: true });
+  drawLine(kit.page, kit.fonts, "רוחב וגובה בס״מ · מידות הפרופילים במ״מ בחתכים למעלה · שרטוט סכמטי", kit.M + kit.contentW, kit.y - 4, { size: 7.5, color: MUTED, align: "right", docRtl: true });
   kit.y -= 14;
 }
 

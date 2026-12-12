@@ -2,9 +2,9 @@
 // form with the four choices and a live 3D drawing, and one card per blind frame.
 import { useState } from "react";
 import { Plus, Ruler, Trash2 } from "lucide-react";
-import { ANCHOR_LABELS, blindFrameMeters, blindTotals, isBlindRowComplete, newBlindFrameRow, type BlindAnchor, type BlindFrameRow, type BlindFrameSpec } from "./blindFrame";
+import { ANCHOR_LABELS, blindFrameMeters, blindSectionScene, blindTotals, isBlindRowComplete, newBlindFrameRow, sillSectionScene, type BlindAnchor, type BlindFrameRow, type BlindFrameSpec } from "./blindFrame";
 import type { PreframeOrder } from "./preframeOrder";
-import { BlindFrame3D } from "./BlindFrame3D";
+import { BlindFrame3D, SceneSvg } from "./BlindFrame3D";
 import { ils, num1 } from "./format";
 import { Kpi, NumberField, TextField } from "./ui";
 
@@ -55,7 +55,7 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
   const setSpec = (patch: Partial<BlindFrameSpec>) => set((o) => ({ ...o, blindSpec: { ...o.blindSpec, ...patch } }));
   const patchRow = (id: string, patch: Partial<BlindFrameRow>) => set((o) => ({ ...o, blindRows: o.blindRows.map((r) => (r.id === id ? { ...r, ...patch } : r)) }));
   const removeRow = (id: string) => set((o) => ({ ...o, blindRows: o.blindRows.filter((r) => r.id !== id) }));
-  const specEmpty = !spec.frameWidthMm && !spec.uWidthMm && !spec.uGapMm && !spec.sillHeightMm;
+  const specEmpty = !spec.frameDepthMm && !spec.uWidthMm && !spec.uGapMm && !spec.sillHeightMm;
   const [specOpen, setSpecOpen] = useState(specEmpty);
 
   // Quick add: the choices stay for the next one (an order is usually all the same kind)
@@ -97,12 +97,12 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
             <span className="font-semibold text-slate-800">מידות קבועות לכל ההזמנה</span>
             <span className="block text-xs text-slate-500">
               {specEmpty
-                ? "מזינים פעם אחת: משקוף, U, המרחק ביניהם וסף תחתון (מ״מ) — חל על כל המשקופים."
+                ? "מזינים פעם אחת: המרחק בין המשקוף ל-U, מידות ה-U והמשקוף, והסף התחתון (מ״מ) — עם חתכים שמראים מה מודדים."
                 : [
-                    spec.frameWidthMm || spec.frameDepthMm ? `משקוף ${spec.frameWidthMm || "?"}×${spec.frameDepthMm || "?"}` : "",
-                    spec.uWidthMm || spec.uDepthMm ? `U ${spec.uWidthMm || "?"}×${spec.uDepthMm || "?"}` : "",
                     spec.uGapMm ? `מרחק ${spec.uGapMm}` : "",
-                    spec.sillHeightMm || spec.sillDepthMm ? `סף ${spec.sillHeightMm || "?"}×${spec.sillDepthMm || "?"}` : "",
+                    spec.uWidthMm || spec.uDepthMm ? `U ${spec.uWidthMm || "?"}×${spec.uDepthMm || "?"}` : "",
+                    spec.frameDepthMm ? `גובה משקוף ${spec.frameDepthMm}` : "",
+                    spec.sillDepthMm || spec.sillHeightMm ? `סף ${spec.sillDepthMm || "?"}×${spec.sillHeightMm || "?"}` : "",
                   ]
                     .filter(Boolean)
                     .join(" · ") + " מ״מ"}
@@ -111,18 +111,37 @@ export function BlindFramesSection({ order, set, unit }: { order: PreframeOrder;
           <span className="text-sm text-sky-700 shrink-0">{specOpen ? "סגירה" : "עריכה"}</span>
         </button>
         {specOpen && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {mmField("frameWidthMm", "משקוף — רוחב (מ״מ)")}
-            {mmField("frameDepthMm", "משקוף — עומק (מ״מ)")}
-            {mmField("uWidthMm", "U — רוחב (מ״מ)")}
-            {mmField("uDepthMm", "U — עומק (מ״מ)")}
-            {mmField("uGapMm", "מרחק משקוף ↔ U (מ״מ)")}
-            {mmField("sillHeightMm", "סף תחתון — גובה (מ״מ)")}
-            {mmField("sillDepthMm", "סף תחתון — עומק (מ״מ)")}
-            <label className="grid gap-0.5 text-xs text-slate-500">
-              ארגז — גובה ({unitLabel})
-              <NumberField value={spec.boxHeightCm ? fromCm(spec.boxHeightCm, unit) : null} onCommit={(v) => setSpec({ boxHeightCm: Math.max(0, toCm(v ?? 0, unit)) })} placeholder="—" className="text-base sm:text-sm py-1.5" ariaLabel="גובה ארגז" />
-            </label>
+          <div className="grid gap-2">
+            <div className="grid lg:grid-cols-[3fr_2fr] gap-3">
+              <fieldset className="rounded-lg border border-slate-200 bg-white p-2 grid gap-2 content-start">
+                <legend className="px-1 text-sm font-medium text-slate-700">חתך צד — משקוף ו-U</legend>
+                <div className="flex justify-center">
+                  <SceneSvg scene={blindSectionScene(spec)} width={400} label="חתך צד של המשקוף ותעלת ה-U עם המידות" />
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  {mmField("uGapMm", "מרחק")}
+                  {mmField("uWidthMm", "רוחב U")}
+                  {mmField("uDepthMm", "עומק U")}
+                  {mmField("frameDepthMm", "גובה")}
+                  {mmField("frameWidthMm", "שפה")}
+                </div>
+              </fieldset>
+              <fieldset className="rounded-lg border border-slate-200 bg-white p-2 grid gap-2 content-start">
+                <legend className="px-1 text-sm font-medium text-slate-700">חתך סף תחתון</legend>
+                <div className="flex justify-center">
+                  <SceneSvg scene={sillSectionScene(spec)} width={210} label="חתך הסף התחתון עם המידות" />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {mmField("sillDepthMm", "רוחב")}
+                  {mmField("sillHeightMm", "גובה")}
+                  <label className="grid gap-0.5 text-xs text-slate-500">
+                    גובה ארגז ({unitLabel})
+                    <NumberField value={spec.boxHeightCm ? fromCm(spec.boxHeightCm, unit) : null} onCommit={(v) => setSpec({ boxHeightCm: Math.max(0, toCm(v ?? 0, unit)) })} placeholder="—" className="text-base sm:text-sm py-1.5" ariaLabel="גובה ארגז" />
+                  </label>
+                </div>
+              </fieldset>
+            </div>
+            <p className="text-xs text-slate-500">כל המידות במ״מ (חוץ מגובה הארגז). כל שדה מסומן בשרטוט שמעליו — המרחק נמדד מהקצה החיצוני של המשקוף עד תעלת ה-U.</p>
           </div>
         )}
       </div>
