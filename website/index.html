@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Alum Simaan Sami</title>
-<meta name="claude:search" content="A modern website for an aluminium windows and doors company, in Hebrew, Arabic and English. It opens with an animated sliding-window intro, then shows a full-bleed photo hero, product range, an interactive window designer where you pick opening type and frame colour and slide it open, the work process, an inspiration gallery and a WhatsApp quote form. Dark charcoal and olive green with aluminium tones, like a premium building-products brand site.">
+<meta name="claude:search" content="Website of an aluminium windows, doors, pergolas and façades workshop established in 1998, in Hebrew, Arabic and English. It opens with an animated sliding-window intro and a slideshow of the workshop's real projects, then presents its story, solutions, a project gallery with a photo viewer, and a showroom where you choose a Klil, Alumil or Eklein series, watch an animated window of that series open and see its real profile drawings and photos. Ends with suppliers, CNC precision and WhatsApp contact.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700&family=Heebo:wght@400;500;700&family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
@@ -29,14 +29,18 @@ button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:3px solid #a3c06e;outline-offset:3px}
 .band{padding-block:clamp(56px,8vw,112px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
 .wrap{max-width:1240px;margin-inline:auto}
+.kick{color:var(--gt);font-weight:700;font-family:var(--hf);font-size:15px;margin-bottom:12px;display:block}
 .lead{color:var(--mute);font-size:17.5px;max-width:62ch;margin-top:14px}
 .btn{display:inline-flex;align-items:center;gap:10px;min-height:50px;padding:0 24px;border-radius:999px;border:0;cursor:pointer;text-decoration:none;font-weight:700;font-family:var(--hf);font-size:16px;transition:transform .25s,background .25s,box-shadow .25s}
 .btn.pri{background:var(--g);color:#fff;box-shadow:0 10px 30px -10px #4c602fcc}
 .btn.pri:hover{background:#5d7539;transform:translateY(-2px)}
 .btn.ghost{background:#ffffff14;color:#fff;border:1.5px solid #ffffff55}
 .btn.ghost:hover{background:#ffffff26}
+.btn.line{background:transparent;border:1.5px solid var(--line);color:var(--ink)}
+.btn.line:hover{border-color:var(--g)}
 .btn svg{width:18px;height:18px;flex:none}
 :root[dir=ltr] .flip{transform:scaleX(-1)}
+.head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:20px;margin-bottom:40px}
 
 /* intro */
 #intro{position:fixed;inset:0;z-index:200;overflow:hidden;cursor:pointer}
@@ -44,16 +48,15 @@ button,input,select,textarea{font:inherit;color:inherit}
 #intro .pane.l{left:0}#intro .pane.r{right:0}
 #intro .glass{position:relative;height:100%;border-radius:3px;overflow:hidden;background:radial-gradient(120% 90% at 50% 40%,#2a3236,#101315);box-shadow:inset 0 0 0 5px #8d949a,inset 0 0 40px #000a}
 #intro .glass::after{content:"";position:absolute;inset:-20% -60%;background:linear-gradient(105deg,transparent 42%,#ffffff1c 47%,#ffffff08 52%,transparent 56%);transform:translateX(-60%);animation:sheen 2.2s .2s var(--ease) forwards}
-#intro .pane.l .glass{margin-inline-end:0}
 #intro .handle{position:absolute;top:50%;width:10px;height:90px;margin-top:-45px;border-radius:6px;background:var(--alu);box-shadow:0 4px 12px #0008}
 #intro .pane.l .handle{right:26px}#intro .pane.r .handle{left:26px}
-#intro .brand{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;z-index:2;transition:opacity .45s,transform .6s var(--ease)}
-#intro .brand .tile{width:132px;height:132px;border-radius:30px;background:#fff;display:grid;place-items:center;box-shadow:0 30px 70px -20px #000;animation:pop .9s var(--ease) both}
-#intro .brand img{width:88px}
-#intro .brand b{font:700 clamp(26px,4vw,38px)/1 'Rubik',sans-serif;color:#fff;letter-spacing:.01em;animation:rise .8s .35s var(--ease) both}
+#intro .brand{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:16px;z-index:2;transition:opacity .45s,transform .6s var(--ease);text-align:center;padding:16px}
+#intro .tile{width:132px;height:132px;border-radius:30px;background:#fff;display:grid;place-items:center;box-shadow:0 30px 70px -20px #000;animation:pop .9s var(--ease) both}
+#intro .tile img{width:88px}
+#intro .brand b{font:700 clamp(26px,4vw,38px)/1 'Rubik',sans-serif;color:#fff;animation:rise .8s .35s var(--ease) both}
 #intro .brand small{color:#c5cbcf;font-size:15px;animation:rise .8s .55s var(--ease) both}
 #intro .bar{width:160px;height:3px;border-radius:3px;background:#ffffff22;overflow:hidden;animation:rise .6s .6s both}
-#intro .bar i{display:block;height:100%;width:100%;background:#a3c06e;transform-origin:left;animation:load 1.3s .6s var(--ease) both}
+#intro .bar i{display:block;height:100%;background:#a3c06e;transform-origin:left;animation:load 1.3s .6s var(--ease) both}
 #intro.open .pane.l{transform:translateX(-101%)}#intro.open .pane.r{transform:translateX(101%)}
 #intro.open .brand{opacity:0;transform:scale(1.08)}
 @keyframes sheen{to{transform:translateX(60%)}}
@@ -63,16 +66,16 @@ button,input,select,textarea{font:inherit;color:inherit}
 
 /* header */
 header{position:fixed;inset-inline:0;top:0;z-index:50;transition:background .3s,box-shadow .3s}
-header .in{display:flex;align-items:center;gap:20px;max-width:1340px;margin-inline:auto;padding:12px max(4vw,16px)}
+header .in{display:flex;align-items:center;gap:18px;max-width:1340px;margin-inline:auto;padding:12px max(4vw,16px)}
 header.solid{background:light-dark(#fffffff2,#121517f2);box-shadow:0 1px 0 var(--line)}
 .logo{display:flex;align-items:center;gap:12px;text-decoration:none;color:#fff;margin-inline-end:auto}
 header.solid .logo,header.solid nav a{color:var(--ink)}
 .logo .tile{width:46px;height:46px;border-radius:12px;background:#fff;display:grid;place-items:center;flex:none;box-shadow:0 4px 14px #0003}
 .logo .tile img{width:30px}
-.logo b{font:700 19px/1 'Rubik',sans-serif;display:block;letter-spacing:.01em}
+.logo b{font:700 18px/1 'Rubik',sans-serif;display:block;white-space:nowrap}
 .logo small{font-size:13px;opacity:.75;display:block;margin-top:4px}
-nav{display:flex;gap:4px}
-nav a{color:#fff;text-decoration:none;font-weight:500;padding:10px 12px;border-radius:10px;font-size:15.5px}
+nav{display:flex;gap:2px}
+nav a{color:#fff;text-decoration:none;font-weight:500;padding:10px 11px;border-radius:10px;font-size:15px;white-space:nowrap}
 nav a:hover{background:#8881}
 .langs{display:flex;background:#00000033;border-radius:999px;padding:3px}
 header.solid .langs{background:light-dark(#eceee9,#22272b)}
@@ -82,155 +85,255 @@ header.solid .langs button{color:var(--ink)}
 #menu{display:none;border:0;background:#00000033;color:#fff;width:46px;height:46px;border-radius:12px;cursor:pointer}
 header.solid #menu{background:light-dark(#eceee9,#22272b);color:var(--ink)}
 header .btn{min-height:44px;padding:0 18px}
-@media(max-width:1060px){nav{display:none}header .btn{display:none}#menu{display:grid;place-items:center}
+@media(max-width:1180px){nav{display:none}header .btn{display:none}#menu{display:grid;place-items:center}
  nav.show{display:flex;flex-direction:column;position:absolute;top:100%;inset-inline:12px;background:var(--card);border-radius:18px;padding:10px;box-shadow:0 20px 50px -10px #0006}
  nav.show a{color:var(--ink)!important;padding:14px}}
-@media(max-width:480px){.logo small{display:none}.logo b{font-size:16px;white-space:nowrap}.logo .tile{width:40px;height:40px}header .in{gap:10px}.langs button{min-width:38px}}
+@media(max-width:480px){.logo small{display:none}.logo b{font-size:16px}.logo .tile{width:40px;height:40px}header .in{gap:10px}.langs button{min-width:38px}}
 
 /* hero */
-#hero{position:relative;min-height:max(600px,min(94vh,900px));display:grid;align-items:end;color:#fff;overflow:hidden;background:var(--coal)}
-#hero .ph{position:absolute;inset:0}
-#hero .ph img{width:100%;height:100%;object-fit:cover;animation:kb 22s ease-out both}
-#hero .ph::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#0e1113f0 4%,#0e111399 38%,#0e111322 70%,#0e111366)}
-:root[dir=rtl] #hero .ph::before,:root[dir=ltr] #hero .ph::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(to left,#0e1113bb,transparent 65%)}
-:root[dir=ltr] #hero .ph::before{background:linear-gradient(to right,#0e1113bb,transparent 65%)}
-@keyframes kb{from{transform:scale(1.14)}to{transform:scale(1)}}
-#hero .wrap{position:relative;z-index:2;width:100%;padding-bottom:clamp(40px,7vw,90px);padding-top:120px}
-#hero h1{font-size:clamp(40px,6.4vw,80px);line-height:1.02;max-width:13ch;letter-spacing:-.015em}
+#hero{position:relative;min-height:max(620px,min(96vh,920px));display:grid;align-items:end;color:#fff;overflow:hidden;background:var(--coal)}
+.slides{position:absolute;inset:0}
+.slides img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.6s ease}
+.slides img.on{opacity:1;animation:kb 9s ease-out both}
+.shade{position:absolute;inset:0;background:linear-gradient(0deg,#0e1113f2 3%,#0e1113a0 40%,#0e111322 72%,#0e111366)}
+.shade::after{content:"";position:absolute;inset:0;background:linear-gradient(to left,#0e1113bb,transparent 62%)}
+:root[dir=ltr] .shade::after{background:linear-gradient(to right,#0e1113bb,transparent 62%)}
+@keyframes kb{from{transform:scale(1.12)}to{transform:scale(1)}}
+#hero .wrap{position:relative;z-index:2;width:100%;padding-bottom:clamp(36px,6vw,80px);padding-top:120px}
+#hero .since{display:inline-flex;align-items:center;gap:10px;font-weight:700;color:#cfe0b0;font-family:var(--hf)}
+#hero .since::before{content:"";width:34px;height:2px;background:#a3c06e}
+#hero h1{font-size:clamp(42px,6.6vw,84px);line-height:1.02;letter-spacing:-.015em;margin-top:16px}
+#hero h1 span{display:block}
 #hero .sub{font-size:clamp(17px,1.6vw,20px);max-width:52ch;color:#dfe3e0;margin-top:22px}
-#hero .cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
-.chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:44px}
-.chip{display:flex;align-items:center;gap:10px;padding:10px 16px 10px 14px;border-radius:14px;background:#ffffff12;border:1px solid #ffffff22;font-size:15px}
-.chip i{width:30px;height:30px;border-radius:9px;background:var(--g);display:grid;place-items:center;flex:none}
-.chip svg{width:17px;height:17px}
-body.ready #hero h1{animation:rise 1s .1s var(--ease) both}
-body.ready #hero .sub{animation:rise 1s .25s var(--ease) both}
-body.ready #hero .cta{animation:rise 1s .4s var(--ease) both}
-body.ready .chip{animation:rise .9s var(--ease) both}
-body.ready .chip:nth-child(1){animation-delay:.55s}body.ready .chip:nth-child(2){animation-delay:.65s}body.ready .chip:nth-child(3){animation-delay:.75s}
-.scrollcue{position:absolute;z-index:2;bottom:28px;inset-inline-end:max(5vw,16px);width:28px;height:46px;border:2px solid #ffffff77;border-radius:20px}
-.scrollcue::after{content:"";position:absolute;left:50%;top:9px;width:4px;height:9px;margin-left:-2px;border-radius:3px;background:#fff;animation:cue 1.8s infinite}
-@keyframes cue{60%{transform:translateY(14px);opacity:0}100%{opacity:0}}
-@media(max-width:700px){.scrollcue{display:none}}
+#hero .cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+.trust{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin-top:30px;border-radius:18px;overflow:hidden;background:#ffffff22;border:1px solid #ffffff22}
+.trust div{background:#0e1113b3;padding:16px 18px;font-size:15px;color:#dfe3e0}
+.trust b{display:block;font:700 26px/1 'Rubik',sans-serif;color:#fff;margin-bottom:6px}
+.trust i{display:block;font-style:normal;color:#a3c06e;font-weight:700;font-family:var(--hf);margin-bottom:6px}
+.cap{position:absolute;z-index:2;top:110px;inset-inline-end:max(5vw,16px);background:#0e1113aa;border:1px solid #ffffff26;color:#fff;border-radius:999px;padding:7px 15px;font-size:14px;display:flex;gap:8px;align-items:center}
+.cap::before{content:"";width:8px;height:8px;border-radius:50%;background:#a3c06e}
+.dots{display:flex;gap:6px;margin-top:18px}
+.dots button{width:30px;height:24px;border:0;background:none;cursor:pointer;padding:0;display:grid;align-items:center}
+.dots button::before{content:"";height:3px;border-radius:3px;background:#ffffff55;transition:background .3s}
+.dots button[aria-current=true]::before{background:#fff}
+body.ready #hero h1 span{animation:rise 1s var(--ease) both}
+body.ready #hero h1 span+span{animation-delay:.15s}
+body.ready #hero .sub{animation:rise 1s .3s var(--ease) both}
+body.ready #hero .cta{animation:rise 1s .42s var(--ease) both}
+body.ready .trust{animation:rise 1s .55s var(--ease) both}
+@media(max-width:860px){.trust{grid-template-columns:repeat(2,minmax(0,1fr))}.cap{display:none}}
 
-/* brands */
-.brands{background:var(--card);border-bottom:1px solid var(--line);padding:22px 0;overflow:hidden;display:flex;align-items:center;gap:28px}
-.brands span{flex:none;padding-inline-start:max(5vw,16px);color:var(--mute);font-weight:500;font-size:15px}
-.track{display:flex;gap:70px;align-items:center;animation:marq 26s linear infinite;flex:none;direction:ltr}
-.track img{height:38px;width:auto;filter:grayscale(1);opacity:.8;transition:filter .3s,opacity .3s}
-.track img:hover{filter:none;opacity:1}
-:root[data-theme=dark] .track img{background:#fff;border-radius:8px;padding:5px 10px}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .track img{background:#fff;border-radius:8px;padding:5px 10px}}
-@keyframes marq{to{transform:translateX(-50%)}}
+/* about */
+.about{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(30px,5vw,80px);align-items:center}
+.about .pic{position:relative;border-radius:26px;overflow:hidden;aspect-ratio:4/5}
+.about .pic img{width:100%;height:100%;object-fit:cover}
+.about .yr{position:absolute;bottom:18px;inset-inline-start:18px;background:var(--g);color:#fff;border-radius:20px;padding:16px 20px;font-family:var(--hf)}
+.about .yr b{display:block;font-size:44px;line-height:1}
+.about .yr span{font-size:14px;opacity:.85}
+.about h2 span{display:block}
+.about .body{margin-top:18px;max-width:62ch}
+.about .note{margin-top:22px;font-family:var(--hf);font-weight:700;color:var(--gt);font-size:19px}
+@media(max-width:900px){.about{grid-template-columns:minmax(0,1fr)}.about .pic{aspect-ratio:16/11}}
 
-/* products */
-.head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:20px;margin-bottom:44px}
-.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
-.grid .p:nth-child(1),.grid .p:nth-child(6),.grid .p:nth-child(7),.grid .p:nth-child(8){grid-column:span 2}
-.p{position:relative;border-radius:22px;overflow:hidden;min-height:330px;color:#fff;background:#222;isolation:isolate;text-decoration:none;display:flex;flex-direction:column;justify-content:end;padding:22px}
-.p img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;transition:transform .9s var(--ease)}
-.p::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#0d1012e6,#0d101244 55%,transparent)}
-.p:hover img{transform:scale(1.07)}
-.p h3{font-size:22px}
-.p p{color:#d9ddd9;font-size:15px;margin-top:8px;max-width:44ch}
-.p .go{position:absolute;top:18px;inset-inline-end:18px;width:44px;height:44px;border-radius:50%;background:#ffffffe6;color:#16191c;display:grid;place-items:center;transform:scale(.7);opacity:0;transition:.35s var(--ease)}
-.p:hover .go,.p:focus-visible .go{transform:none;opacity:1}
-.p .go svg{width:18px}
-@media(max-width:980px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.grid .p:nth-child(7),.grid .p:nth-child(8){grid-column:auto}}
-@media(max-width:560px){.grid{grid-template-columns:minmax(0,1fr)}.grid .p:nth-child(n){grid-column:auto}.p{min-height:280px}}
+/* solutions */
+#services{background:var(--card)}
+.sol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.so{position:relative;border-radius:22px;overflow:hidden;min-height:420px;color:#fff;background:#222;isolation:isolate;display:flex;flex-direction:column;justify-content:end;padding:22px}
+.so>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;transition:transform .9s var(--ease)}
+.so::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#0d1012f0,#0d101255 55%,transparent)}
+.so:hover>img{transform:scale(1.07)}
+.so small{font-weight:700;color:#cfe0b0;font-family:var(--hf)}
+.so h3{font-size:23px;margin-top:6px}
+.so p{color:#d9ddd9;font-size:15px;margin-top:8px}
+.so.cnc{background:#f4f5f2;color:#16191c}
+.so.cnc::before{background:linear-gradient(0deg,#f4f5f2 38%,#f4f5f200 70%)}
+.so.cnc small{color:var(--g)}.so.cnc p{color:#4a5056}
+.so.cnc .draw{position:absolute;inset:16px 16px 45%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;z-index:-2}
+.so.cnc .draw img{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;animation:float 6s ease-in-out infinite}
+.so.cnc .draw img:nth-child(2){animation-delay:-2s}.so.cnc .draw img:nth-child(3){animation-delay:-4s}
+@keyframes float{50%{transform:translateY(-8px)}}
+@media(max-width:1000px){.sol{grid-template-columns:repeat(2,minmax(0,1fr))}.so{min-height:360px}}
+@media(max-width:560px){.sol{grid-template-columns:minmax(0,1fr)}}
 
-/* designer */
-#design{background:var(--coal);color:#eef0ec}
-#design .lead{color:#aab1b5}
-.cfg{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(28px,5vw,70px);align-items:center;margin-top:44px}
-.stage{position:relative;border-radius:28px;background:radial-gradient(90% 80% at 50% 30%,#2c3438,#14181b);padding:clamp(22px,4vw,48px);box-shadow:inset 0 0 0 1px #ffffff12}
-.wall{position:relative;padding:22px;border-radius:6px;background:linear-gradient(135deg,#e9e5dc,#d6d0c3);box-shadow:0 40px 60px -30px #000c}
-.win{--o:.35;--frame:#3b4045;position:relative;aspect-ratio:4/3;border:14px solid var(--frame);border-radius:3px;perspective:1100px;direction:ltr;box-shadow:inset 0 0 0 2px #0003,0 2px 0 #fff8;transition:border-color .4s;background:#9cc8e6}
-.scene{position:absolute;inset:0;width:100%;height:100%}
-.sash{position:absolute;top:0;bottom:0;border:11px solid var(--frame);background:linear-gradient(115deg,#dff1ff38,#ffffff10 40%,#ffffff2e 46%,#ffffff08 60%),#bfe0f520;box-shadow:inset 0 0 0 1.5px #0002,0 6px 14px #0004;transition:transform .55s var(--ease),border-color .4s,opacity .3s;transform-style:preserve-3d}
-.sash::after{content:"";position:absolute;width:6px;height:44px;top:50%;margin-top:-22px;border-radius:4px;background:linear-gradient(90deg,#cfd4d8,#8e959b)}
-.win[data-t=sliding] .a{left:0;width:52%;z-index:2}
-.win[data-t=sliding] .b{right:0;width:52%;z-index:1;transform:translateX(calc(var(--o) * -88%))}
-.win[data-t=sliding] .a::after{right:4px}.win[data-t=sliding] .b::after{left:4px}
-.win[data-t=casement] .a{left:0;width:50%;transform-origin:left center;transform:rotateY(calc(var(--o) * -78deg))}
-.win[data-t=casement] .b{right:0;width:50%;transform-origin:right center;transform:rotateY(calc(var(--o) * 78deg))}
-.win[data-t=casement] .a::after{right:4px}.win[data-t=casement] .b::after{left:4px}
-.win[data-t=tilt] .a{left:0;width:100%;transform-origin:center bottom;transform:rotateX(calc(var(--o) * 24deg))}
-.win[data-t=tilt] .a::after{width:44px;height:6px;top:5px;margin:0;left:50%;margin-left:-22px;background:linear-gradient(#cfd4d8,#8e959b)}
-.win[data-t=tilt] .b{opacity:0;pointer-events:none;left:0;width:0}
-.sill{height:16px;margin:0 -30px;border-radius:3px;background:var(--alu);box-shadow:0 12px 20px -8px #0009}
-.tag{position:absolute;top:18px;inset-inline-start:18px;background:#ffffff14;border:1px solid #ffffff22;border-radius:999px;padding:6px 14px;font-size:14px;color:#dfe4e0}
-.ctl{display:grid;gap:26px}
-.ctl label,.ctl .lab{display:block;font-weight:700;font-family:var(--hf);margin-bottom:12px;font-size:16px}
-.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.seg button{min-height:72px;border-radius:16px;border:1.5px solid #ffffff22;background:#ffffff08;cursor:pointer;display:grid;justify-items:center;gap:6px;padding:10px 6px;font-weight:500;font-size:14.5px;transition:.25s}
-.seg button svg{width:30px;height:24px}
-.seg button[aria-pressed=true]{border-color:#a3c06e;background:#4c602f55}
-.sw{display:flex;flex-wrap:wrap;gap:10px}
-.sw button{width:48px;height:48px;border-radius:50%;border:3px solid transparent;cursor:pointer;box-shadow:inset 0 0 0 1px #0004,0 0 0 1.5px #ffffff30;transition:transform .2s}
-.sw button:hover{transform:scale(1.08)}
+/* work */
+.work{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:clamp(150px,17vw,230px);gap:14px}
+.work button{position:relative;border:0;padding:0;border-radius:18px;overflow:hidden;cursor:zoom-in;background:#222;text-align:start;color:#fff}
+.work button:nth-child(1){grid-column:span 2;grid-row:span 2}
+.work button:nth-child(2),.work button:nth-child(6){grid-row:span 2}
+.work button:nth-child(4){grid-column:span 2}
+.work img{width:100%;height:100%;object-fit:cover;transition:transform .9s var(--ease)}
+.work button:hover img{transform:scale(1.06)}
+.work span{position:absolute;inset:auto 0 0;padding:40px 16px 14px;background:linear-gradient(0deg,#0d1012e6,transparent);display:grid;gap:2px}
+.work b{font-family:var(--hf);font-size:16.5px}
+.work em{font-style:normal;font-size:13.5px;color:#cfe0b0}
+.work .plus{position:absolute;top:12px;inset-inline-end:12px;inset-block-end:auto;left:auto;width:38px;height:38px;padding:0;border-radius:50%;background:#ffffffe0;color:#16191c;display:grid;place-items:center;font-size:22px;transform:scale(.6);opacity:0;transition:.3s var(--ease)}
+:root[dir=rtl] .work .plus{left:12px;right:auto}:root[dir=ltr] .work .plus{right:12px}
+.work button:hover .plus,.work button:focus-visible .plus{opacity:1;transform:none}
+@media(max-width:900px){.work{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:190px}.work button:nth-child(4){grid-column:auto}}
+@media(max-width:520px){.work{grid-auto-rows:150px;gap:10px}}
+
+/* lightbox */
+#lb{position:fixed;inset:0;z-index:150;background:#0b0d0ef2;display:none;align-items:center;justify-content:center;padding:60px 16px 90px}
+#lb.show{display:flex}
+#lb img{max-height:100%;max-width:100%;object-fit:contain;border-radius:10px;background:#fff;animation:zoomin .4s var(--ease)}
+#lb .lc{position:absolute;bottom:22px;inset-inline:16px;text-align:center;color:#fff}
+#lb .lc b{font-family:var(--hf);font-size:18px;display:block}
+#lb .lc span{color:#b9c0c4;font-size:14px}
+#lb button{position:absolute;width:50px;height:50px;border-radius:50%;border:0;background:#ffffff1f;color:#fff;cursor:pointer;display:grid;place-items:center;font-size:24px}
+#lb button:hover{background:#ffffff38}
+#lbx{top:14px;inset-inline-end:14px}#lbp{inset-inline-start:14px;top:50%}#lbn{inset-inline-end:14px;top:50%}
+@keyframes zoomin{from{opacity:0;transform:scale(.94)}}
+
+/* showroom */
+#showroom{background:var(--coal);color:#eef0ec;overflow:hidden}
+#showroom .lead{color:#aab1b5}
+#showroom .kick{color:#a3c06e}
+.brands{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:36px}
+.brands button{border:1.5px solid #ffffff1f;background:#ffffff08;border-radius:18px;padding:14px 16px;cursor:pointer;display:flex;gap:14px;align-items:center;text-align:start;min-height:76px;transition:.25s}
+.brands button[aria-pressed=true]{border-color:#a3c06e;background:#4c602f40}
+.brands .lg{width:84px;height:44px;border-radius:10px;background:#fff;display:grid;place-items:center;padding:6px 8px;flex:none}
+.brands .lg img{max-height:32px;width:auto}
+.brands b{display:block;font-family:var(--hf);font-size:17px}
+.brands small{color:#aab1b5;font-size:13.5px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:16px 2px 6px;scrollbar-width:thin}
+.chips button{flex:none;min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid #ffffff22;background:none;cursor:pointer;font-weight:700;font-family:var(--hf);font-size:15px;transition:.2s}
+.chips button span{font-weight:400;font-size:13px;color:#aab1b5;margin-inline-start:6px}
+.chips button[aria-pressed=true]{background:#eef0ec;color:#14181b;border-color:#eef0ec}
+.chips button[aria-pressed=true] span{color:#4a5056}
+.room{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);margin-top:18px;align-items:start}
+.stagebox{position:relative;border-radius:26px;overflow:hidden;box-shadow:0 40px 80px -40px #000}
+.stage{position:relative;aspect-ratio:5/4;background:linear-gradient(180deg,#e9e4da 0 72%,#cfc6b6 72% 100%)}
+.stage::before{content:"";position:absolute;inset:72% 0 0;background:linear-gradient(90deg,#00000014,transparent 30%,transparent 70%,#00000014),repeating-linear-gradient(90deg,#0000 0 120px,#0000000d 120px 122px)}
+.light{position:absolute;left:20%;right:20%;top:72%;height:24%;background:linear-gradient(180deg,#fff7e0aa,#fff7e000);clip-path:polygon(18% 0,82% 0,100% 100%,0 100%);opacity:calc(.35 + var(--o,0) * .6);pointer-events:none}
+.win{--o:0;--frame:#1d1d1d;--fw:12px;--sw:9px;position:absolute;left:50%;top:9%;width:62%;aspect-ratio:4/3;transform:translateX(-50%);border:var(--fw) solid var(--frame);border-radius:2px;perspective:1200px;direction:ltr;background:#9cc8e6;box-shadow:0 0 0 6px #f4f1ea,0 0 0 7px #0001,0 30px 40px -24px #000a;transition:border-color .4s,width .5s var(--ease)}
+.win.tall{width:48%;top:5%;aspect-ratio:5/6}
+.win.wide{width:78%;aspect-ratio:16/9;top:10%}
+#sashes{position:absolute;inset:0;perspective:1100px;perspective-origin:50% 45%}
+.scene{position:absolute;inset:0;width:100%;height:100%;transform:scale(calc(1.06 - var(--o) * .06))}
+.s{position:absolute;top:0;bottom:0;border:var(--sw) solid var(--frame);background:linear-gradient(115deg,#dff1ff40,#ffffff10 38%,#ffffff36 44%,#ffffff08 58%),#bfe0f526;box-shadow:inset 0 0 0 1.5px #0002,0 6px 14px #0005;transition:transform .7s var(--ease),border-color .4s;transform-style:preserve-3d}
+.s .mu{position:absolute;inset:0;pointer-events:none;background:linear-gradient(var(--frame),var(--frame)) 50% 0/3px 100% no-repeat,linear-gradient(var(--frame),var(--frame)) 0 33.3%/100% 3px no-repeat,linear-gradient(var(--frame),var(--frame)) 0 66.6%/100% 3px no-repeat}
+.s .tr{position:absolute;left:0;right:0;bottom:26%;height:var(--sw);background:var(--frame)}
+.s .h{position:absolute;width:6px;height:40px;top:50%;margin-top:-20px;border-radius:4px;background:linear-gradient(90deg,#d9dde0,#8e959b);box-shadow:0 2px 4px #0005;transition:transform .35s}
+.win.dirty .s,.win.dirty .s .h{transition:none}
+.win[data-op=sliding] .s1,.win[data-op=lift-slide] .s1{left:0;width:52%;z-index:2}
+.win[data-op=sliding] .s2,.win[data-op=lift-slide] .s2{right:0;width:52%;z-index:1;transform:translateX(calc(var(--o) * -88%))}
+.win[data-op=lift-slide] .s2{transform:translate(calc(var(--o) * -88%),calc(min(var(--o) * 12,1) * -5px))}
+.win[data-op=lift-slide] .s2 .h{transform:rotate(calc(min(var(--o) * 12,1) * 90deg))}
+.win[data-op=sliding] .s1 .h,.win[data-op=lift-slide] .s1 .h{right:5px}.win[data-op=sliding] .s2 .h,.win[data-op=lift-slide] .s2 .h{left:5px}
+.win[data-op=casement] .s1{left:0;width:50%;transform-origin:left center;transform:rotateY(calc(var(--o) * -76deg))}
+.win[data-op=casement] .s2{right:0;width:50%;transform-origin:right center;transform:rotateY(calc(var(--o) * 76deg))}
+.win[data-op=casement] .s1 .h{right:5px}.win[data-op=casement] .s2 .h{left:5px}
+.win[data-op=tilt] .s1{left:0;width:100%;transform-origin:center bottom;transform:rotateX(calc(var(--o) * 22deg))}
+.win[data-op=tilt] .s1 .h{right:6px;transform:rotate(calc(var(--o) * 180deg))}
+.win[data-op=lift] .s1{left:0;right:0;top:0;bottom:auto;height:52%;z-index:2}
+.win[data-op=lift] .s2{left:0;right:0;top:auto;bottom:0;height:52%;z-index:1;transform:translateY(calc(var(--o) * -88%))}
+.win[data-op=lift] .s .h{width:40px;height:6px;left:50%;margin-left:-20px;top:auto;bottom:6px;margin-top:0}
+.win[data-op=folding] .s{width:25%}
+.win[data-op=folding]{--a:calc(var(--o) * 78deg)}
+.win[data-op=folding] .s{transform-origin:left center}
+.win[data-op=folding] .s1{left:0;transform:rotateY(calc(var(--a) * -1))}
+.win[data-op=folding] .s2{left:25%;transform:translateX(calc(-100% * (1 - cos(var(--a))))) rotateY(var(--a))}
+.win[data-op=folding] .s3{left:50%;transform:translateX(calc(-200% * (1 - cos(var(--a))))) rotateY(calc(var(--a) * -1))}
+.win[data-op=folding] .s4{left:75%;transform:translateX(calc(-300% * (1 - cos(var(--a))))) rotateY(var(--a))}
+.win[data-op=folding] .s .h{display:none}.win[data-op=folding] .s4 .h{display:block;right:5px}
+.win[data-op=fixed] .s{width:33.4%;box-shadow:inset 0 0 0 1.5px #0002}
+.win[data-op=fixed] .s1{left:0}.win[data-op=fixed] .s2{left:33.3%}.win[data-op=fixed] .s3{left:66.6%}
+.win[data-op=fixed] .s .tr{bottom:50%}.win[data-op=fixed] .s .h{display:none}
+.win[data-op=fixed]::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 40%,#ffffff40 47%,transparent 54%);background-size:250% 100%;animation:sweep 5s ease-in-out infinite;pointer-events:none}
+@keyframes sweep{from{background-position:120% 0}to{background-position:-120% 0}}
+.photo{position:absolute;inset:0;opacity:0;transition:opacity .6s;background:#111;pointer-events:none;cursor:zoom-in}
+.photo img{width:100%;height:100%;object-fit:cover}
+.stagebox.ph .photo{opacity:1;pointer-events:auto}
+.pcred{position:absolute;bottom:12px;inset-inline-start:12px;background:#0e1113cc;color:#e4e7e4;font-size:13px;padding:6px 12px;border-radius:999px}
+.lens{position:absolute;top:16px;inset-inline-end:16px;width:clamp(110px,27%,190px);aspect-ratio:1;border-radius:50%;background:#fff;border:4px solid #fff;box-shadow:0 0 0 2px #a3c06e,0 18px 40px -12px #000a;overflow:hidden;cursor:zoom-in;padding:0;transition:opacity .4s}
+.lens img{width:100%;height:100%;object-fit:contain;padding:12%;animation:lensin .55s var(--ease)}
+.lens.full img{object-fit:cover;padding:0}
+.stagebox.ph .lens,.stagebox.ph .lenscap{opacity:0;pointer-events:none}
+@keyframes lensin{from{transform:scale(.6) rotate(-10deg);opacity:0}}
+.lenscap{position:absolute;top:calc(28px + clamp(110px,27%,190px));inset-inline-end:16px;width:clamp(110px,27%,190px);text-align:center;font-size:13px;color:#3d4247;background:#ffffffe0;border-radius:10px;padding:5px 8px;line-height:1.35;transition:opacity .4s}
+.views{display:flex;gap:10px;margin-top:14px;overflow-x:auto;padding-bottom:6px}
+.views button{flex:none;width:100px;border:2px solid #ffffff1f;border-radius:14px;background:#ffffff0a;cursor:pointer;padding:6px;display:grid;gap:6px;color:#cfd5d0;font-size:12.5px;line-height:1.25;text-align:center}
+.views button img{width:100%;aspect-ratio:1;object-fit:contain;background:#fff;border-radius:8px}
+.views button.ph img{object-fit:cover}
+.views button[aria-pressed=true]{border-color:#a3c06e;color:#fff}
+.info .blogo{height:46px;border-radius:12px;background:#fff;display:inline-grid;place-items:center;padding:6px 14px}
+.info .blogo img{max-height:32px;width:auto}
+.info h3{font-size:clamp(28px,3.2vw,40px);margin-top:16px;unicode-bidi:isolate}
+.info .fam{color:#a3c06e;font-weight:700;font-family:var(--hf);margin-top:6px}
+.info .use{color:#cfd5d0;margin-top:14px;font-size:16.5px}
+.specs{display:grid;gap:8px;margin:18px 0 0}
+.specs div{display:flex;gap:12px;align-items:baseline;border-top:1px solid #ffffff18;padding-top:8px;font-size:15px}
+.specs dt{color:#8f979c;min-width:6.5em}
+.specs dd{margin:0;color:#eef0ec}
+.ctl{display:grid;gap:18px;margin-top:22px;background:#ffffff08;border:1px solid #ffffff14;border-radius:20px;padding:18px}
+.ctl .lab{display:block;font-weight:700;font-family:var(--hf);margin-bottom:10px;font-size:15px}
+.sw{display:flex;flex-wrap:wrap;gap:9px}
+.sw button{width:44px;height:44px;border-radius:50%;border:3px solid transparent;cursor:pointer;box-shadow:inset 0 0 0 1px #0004,0 0 0 1.5px #ffffff30}
 .sw button[aria-pressed=true]{border-color:#14181b;box-shadow:0 0 0 2.5px #a3c06e}
-.pick{color:#aab1b5;font-size:15px;margin-top:10px}
-input[type=range]{width:100%;height:44px;accent-color:#7f9d4b;cursor:pointer}
-.note{background:#ffffff0a;border:1px solid #ffffff18;border-radius:16px;padding:16px 18px;color:#cfd5d0;font-size:15.5px}
-@media(max-width:900px){.cfg{grid-template-columns:minmax(0,1fr)}}
+.pick{color:#aab1b5;font-size:14px;margin-top:8px}
+.op{display:flex;gap:12px;align-items:center}
+.op input{flex:1;height:44px;accent-color:#7f9d4b;cursor:pointer}
+#play{width:48px;height:48px;border-radius:50%;border:0;background:#eef0ec;color:#14181b;cursor:pointer;display:grid;place-items:center;flex:none}
+#play:disabled,.op input:disabled{opacity:.35;cursor:default}
+#play svg{width:20px;height:20px}
+.credit{font-size:13px;color:#8f979c;margin-top:18px}
+@media(max-width:960px){.room{grid-template-columns:minmax(0,1fr)}.brands{grid-template-columns:minmax(0,1fr)}}
 
-/* why */
-.why{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:clamp(30px,5vw,80px);align-items:center}
-.why .pic{position:relative;border-radius:26px;overflow:hidden;aspect-ratio:4/5}
-.why .pic img{width:100%;height:100%;object-fit:cover}
-.why .pic .badge{position:absolute;bottom:18px;inset-inline:18px;background:var(--card);color:var(--ink);border-radius:18px;padding:16px 18px;display:flex;gap:14px;align-items:center;box-shadow:0 20px 40px -18px #000a}
-.why .pic .badge i{width:46px;height:46px;border-radius:13px;background:var(--g);display:grid;place-items:center;flex:none;color:#fff}
-.why .pic .badge b{display:block;font-family:var(--hf)}
-.why .pic .badge span{font-size:14px;color:var(--mute)}
-.feats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:34px}
-.f{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px;transition:transform .35s var(--ease),box-shadow .35s}
-.f:hover{transform:translateY(-4px);box-shadow:0 22px 40px -24px #0006}
-.f i{width:48px;height:48px;border-radius:14px;background:var(--gl);color:var(--gt);display:grid;place-items:center;margin-bottom:16px}
-.f svg{width:24px;height:24px}
-.f p{color:var(--mute);font-size:15.5px;margin-top:6px}
-@media(max-width:900px){.why{grid-template-columns:minmax(0,1fr)}.why .pic{aspect-ratio:16/10}}
-@media(max-width:560px){.feats{grid-template-columns:minmax(0,1fr)}}
-
-/* process */
-#process{background:var(--g);color:#fff}
-#process .lead{color:#dfe8d2}
-.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:50px;position:relative;counter-reset:s}
-.steps::before{content:"";position:absolute;top:31px;inset-inline:6%;height:2px;background:#ffffff40}
-.st{position:relative;counter-increment:s}
-.st .n{width:64px;height:64px;border-radius:50%;background:#fff;color:var(--g);display:grid;place-items:center;font:700 24px/1 'Rubik',sans-serif;position:relative;box-shadow:0 0 0 8px #4c602f}
-.st .n::before{content:counter(s)}
-.st h3{margin-top:22px;font-size:21px}
-.st p{color:#e2eadb;margin-top:8px;font-size:15.5px}
-@media(max-width:860px){.steps{grid-template-columns:minmax(0,1fr)}.steps::before{top:0;bottom:0;inset-inline:31px auto;width:2px;height:auto}.st{display:grid;grid-template-columns:64px minmax(0,1fr);column-gap:20px}.st .n{grid-row:span 2}.st h3{margin-top:14px}}
-
-/* gallery */
-.gnav{display:flex;gap:10px}
-.gnav button{width:52px;height:52px;border-radius:50%;border:1.5px solid var(--line);background:var(--card);cursor:pointer;display:grid;place-items:center;transition:.25s}
-.gnav button:hover{background:var(--g);color:#fff;border-color:var(--g)}
-.gnav svg{width:20px}
-.gal{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding-bottom:6px}
-.gal::-webkit-scrollbar{display:none}
-.gal figure{flex:0 0 min(78%,520px);margin:0;scroll-snap-align:start;border-radius:22px;overflow:hidden;aspect-ratio:4/3;position:relative}
-.gal figure:nth-child(even){flex-basis:min(62%,400px)}
-.gal img{width:100%;height:100%;object-fit:cover;transition:transform .9s var(--ease)}
-.gal figure:hover img{transform:scale(1.05)}
-.gal figcaption{position:absolute;bottom:14px;inset-inline-start:14px;background:#0e1113cc;color:#fff;padding:7px 14px;border-radius:999px;font-size:14px}
+/* suppliers */
+.sup{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.sp{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:26px;display:flex;flex-direction:column;gap:14px;transition:transform .35s var(--ease),box-shadow .35s}
+.sp:hover{transform:translateY(-4px);box-shadow:0 26px 50px -30px #0007}
+.sp .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.sp .top .lg{height:52px;background:#fff;border-radius:12px;display:grid;place-items:center;padding:8px 12px;border:1px solid var(--line)}
+.sp .top .lg img{max-height:36px;width:auto}
+.badge{font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;background:var(--gl);color:var(--gt);white-space:nowrap}
+.badge.imp{background:light-dark(#fff0dc,#3a2a14);color:light-dark(#8a5300,#f0b36a)}
+.sp p{color:var(--mute);font-size:15.5px}
+.sp ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.sp li{display:flex;gap:10px;font-size:15px}
+.sp li::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--g);margin-top:8px;flex:none}
+.sp .ser{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:14px}
+.sp .ser div{font-size:14.5px;color:var(--mute)}
+.sp .ser b{color:var(--ink);font-family:var(--hf);direction:ltr;unicode-bidi:isolate;margin-inline-end:8px}
+.sp .act{margin-top:auto;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.sp .act a{font-size:14px;color:var(--gt)}
 .small{font-size:13.5px;color:var(--mute);margin-top:16px}
+@media(max-width:1000px){.sup{grid-template-columns:minmax(0,1fr)}}
+
+/* precision */
+#precision{background:var(--g);color:#fff;overflow:hidden}
+.prec{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(30px,5vw,70px);align-items:center}
+.prec h2 span{display:block}
+.prec .lead{color:#e2eadb}
+.prec .kick{color:#d8e8bf}
+.pts{display:grid;gap:14px;margin-top:28px}
+.pts div{background:#ffffff14;border:1px solid #ffffff22;border-radius:18px;padding:18px}
+.pts b{font-family:var(--hf);font-size:18px;display:block}
+.pts p{color:#e2eadb;font-size:15.5px;margin-top:4px}
+.prec .pic{position:relative;border-radius:26px;overflow:hidden;aspect-ratio:3/4}
+.prec .pic img{width:100%;height:100%;object-fit:cover}
+.prec .pic span{position:absolute;bottom:16px;inset-inline:16px;background:#0e1113cc;border-radius:14px;padding:12px 16px;font-family:var(--hf);font-weight:700}
+.reel{display:flex;gap:16px;margin-top:50px;animation:marq 50s linear infinite;width:max-content;direction:ltr}
+.reel img{width:130px;height:130px;object-fit:contain;background:#fff;border-radius:18px;padding:12px;flex:none}
+@keyframes marq{to{transform:translateX(-50%)}}
+@media(max-width:900px){.prec{grid-template-columns:minmax(0,1fr)}.prec .pic{aspect-ratio:16/11}}
 
 /* contact */
 #contact{background:var(--card)}
 .ct{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(30px,5vw,70px)}
-.info{display:grid;gap:14px;margin-top:30px}
-.info a,.info div{display:flex;gap:14px;align-items:center;padding:16px;border-radius:18px;background:var(--bg);text-decoration:none}
-.info i{width:46px;height:46px;border-radius:13px;background:var(--g);color:#fff;display:grid;place-items:center;flex:none}
-.info svg{width:22px;height:22px}
-.info b{display:block;font-family:var(--hf)}
-.info span{color:var(--mute);font-size:15px;direction:ltr;unicode-bidi:isolate}
-form{background:var(--bg);border-radius:26px;padding:clamp(20px,3.5vw,36px);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.ct h2 span{display:block}
+.info2{display:grid;gap:12px;margin-top:28px}
+.info2 a{display:flex;gap:14px;align-items:center;padding:14px 16px;border-radius:18px;background:var(--bg);text-decoration:none;transition:transform .25s}
+.info2 a:hover{transform:translateY(-2px)}
+.info2 i{width:46px;height:46px;border-radius:13px;background:var(--g);color:#fff;display:grid;place-items:center;flex:none}
+.info2 svg{width:22px;height:22px}
+.info2 small{display:block;color:var(--mute);font-size:13.5px}
+.info2 b{display:block;font-family:var(--hf);font-size:18px;direction:ltr;unicode-bidi:isolate;text-align:start;overflow-wrap:anywhere}
+.info2 a.wa2 i{background:#25d366}
+form{background:var(--bg);border-radius:26px;padding:clamp(20px,3.5vw,36px);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-content:start}
 form .full{grid-column:1/-1}
 form label{display:block;font-weight:500;font-size:15px;margin-bottom:7px}
-form input,form select,form textarea{width:100%;min-height:50px;padding:12px 14px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);font-size:16px;transition:border-color .2s}
+form input,form select,form textarea{width:100%;min-height:50px;padding:12px 14px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);font-size:16px}
 form textarea{min-height:110px;resize:vertical}
 form input:focus,form select:focus,form textarea:focus{border-color:var(--g);outline:none;box-shadow:0 0 0 4px #4c602f33}
 #done{display:none;grid-column:1/-1;background:var(--gl);border-radius:16px;padding:16px;gap:12px;flex-wrap:wrap;align-items:center}
@@ -245,14 +348,12 @@ footer .logo{color:#fff;margin:0}
 footer nav{display:flex;flex-wrap:wrap}
 footer nav a{color:#c3c9cc}
 .copy{border-top:1px solid #ffffff1a;margin-top:40px;padding-top:22px;font-size:14px;display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}
-
+.copy a{color:#c3c9cc}
 .wa{position:fixed;z-index:60;bottom:20px;inset-inline-end:20px;width:60px;height:60px;border-radius:50%;background:#25d366;color:#fff;display:grid;place-items:center;box-shadow:0 14px 30px -8px #0008;transition:transform .25s}
 .wa:hover{transform:scale(1.08)}
 .wa svg{width:30px;height:30px}
 .wa::before{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid #25d366;animation:ping 2.4s infinite}
 @keyframes ping{to{transform:scale(1.6);opacity:0}}
-
-/* scroll motion (transform only, content is always visible) */
 @supports (animation-timeline:view()){
  .rv{animation:up linear both;animation-timeline:view();animation-range:entry 0% entry 70%}
  @keyframes up{from{transform:translateY(46px) scale(.97)}}
@@ -265,111 +366,182 @@ footer nav a{color:#c3c9cc}
 <div id="intro" aria-hidden="true">
  <div class="pane l"><div class="glass"></div><span class="handle"></span></div>
  <div class="pane r"><div class="glass"></div><span class="handle"></span></div>
- <div class="brand"><div class="tile"><img src="img/mark.png" alt=""></div><b>Alum Simaan Sami</b><small data-t="tagline">אלום סמעאן סאמי · חלונות ודלתות אלומיניום</small><div class="bar"><i></i></div></div>
+ <div class="brand"><div class="tile"><img src="img/mark.png" alt=""></div><b>Alum Simaan Sami</b><small>EST. 1998 · <span data-t="introSub">חלונות · פרגולות · חזיתות · CNC</span></small><div class="bar"><i></i></div></div>
 </div>
 
 <header id="top">
  <div class="in">
-  <a class="logo" href="#hero"><span class="tile"><img src="img/mark.png" alt="Alum Simaan Sami"></span><span><b>Alum Simaan Sami</b><small data-t="brandsub">אלום סמעאן סאמי</small></span></a>
+  <a class="logo" href="#hero"><span class="tile"><img src="img/mark.png" alt="Alum Simaan Sami"></span><span><b>ALUM SIMAAN SAMI</b><small data-t="brandSub">אלום סמעאן סאמי</small></span></a>
   <nav id="nav">
-   <a href="#products" data-t="n1">מוצרים</a><a href="#design" data-t="n2">עצבו חלון</a><a href="#why" data-t="n3">למה אנחנו</a><a href="#process" data-t="n4">תהליך העבודה</a><a href="#gallery" data-t="n5">השראה</a><a href="#contact" data-t="n6">צור קשר</a>
+   <a href="#about" data-t="navAbout">הסיפור שלנו</a><a href="#services" data-t="navServices">פתרונות</a><a href="#projects" data-t="navProjects">העבודות שלנו</a><a href="#showroom" data-t="navShow">אולם תצוגה</a><a href="#suppliers" data-t="navSuppliers">הספקים שלנו</a><a href="#contact" data-t="navContact">יצירת קשר</a>
   </nav>
   <div class="langs" role="group" aria-label="Language"><button data-l="he" aria-pressed="true">עב</button><button data-l="ar" aria-pressed="false">عر</button><button data-l="en" aria-pressed="false">EN</button></div>
-  <a class="btn pri" href="#contact" data-t="cta">הצעת מחיר</a>
+  <a class="btn pri" href="https://wa.me/972526475531" target="_blank" rel="noopener" data-t="heroContact">בואו נדבר על הפרויקט</a>
   <button id="menu" aria-label="Menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
  </div>
 </header>
 
 <main>
 <section id="hero">
- <div class="ph"><img src="img/hero.webp" alt="" fetchpriority="high"></div>
+ <div class="slides" id="slides">
+  <img class="on" src="img/work/facade.webp" alt="" fetchpriority="high">
+  <img src="img/work/pergola-wood.webp" alt="">
+  <img src="img/work/arched-window-interior.webp" alt="">
+  <img src="img/work/pergola-lounge.webp" alt="">
+  <img src="img/work/entrance.webp" alt="">
+ </div>
+ <div class="shade"></div>
+ <span class="cap" id="slidecap"></span>
  <div class="wrap band" style="padding-block:0">
-  <h1 data-t="h1">פותחים את הבית לאור ולנוף</h1>
-  <p class="sub" data-t="hsub">חלונות, דלתות ומערכות הזזה מאלומיניום — בתכנון אישי, ייצור לפי מידה והתקנה מקצועית. לבתים פרטיים, לדירות ולעסקים.</p>
+  <span class="since" data-t="heroEyebrow">עבודות אלומיניום מאז 1998</span>
+  <h1><span data-t="heroLine1">דיוק שרואים.</span><span data-t="heroLine2">איכות שמרגישים.</span></h1>
+  <p class="sub" data-t="heroDescription">חלונות, דלתות, פרגולות וחזיתות — מתוכננים לבית שלכם ומיוצרים בהקפדה על כל פרט.</p>
   <div class="cta">
-   <a class="btn pri" href="#contact"><span data-t="hb1">קבלו הצעת מחיר</span><svg class="flip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>
-   <a class="btn ghost" href="#design" data-t="hb2">עצבו חלון בעצמכם</a>
+   <a class="btn pri" href="#showroom"><span data-t="showroomCta">מתחילים לתכנן</span><svg class="flip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>
+   <a class="btn ghost" href="#projects" data-t="heroGallery">לגלריית העבודות</a>
   </div>
-  <div class="chips">
-   <span class="chip"><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M12 3v18M5 7l7 5 7-5M5 17l7-5 7 5"/></svg></i><span data-t="c1">בידוד תרמי ואקוסטי</span></span>
-   <span class="chip"><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M12 3v18"/></svg></i><span data-t="c2">זכוכית בידודית כפולה</span></span>
-   <span class="chip"><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><circle cx="12" cy="16" r="3"/></svg></i><span data-t="c3">מגוון גוונים לפי RAL</span></span>
+  <div class="dots" id="dots"></div>
+  <div class="trust">
+   <div><b>1998</b><span data-t="trustExperience">ניסיון שעושה את ההבדל</span></div>
+   <div><i>01</i><span data-t="trustCustom">עבודות מיוחדות לפי מידה</span></div>
+   <div><i>02</i><span data-t="trustTime">מחויבות לעמידה בזמנים</span></div>
+   <div><i>03</i><span data-t="trustService">שירות אישי, אמין ומהיר</span></div>
   </div>
  </div>
- <span class="scrollcue" aria-hidden="true"></span>
 </section>
 
-<div class="brands"><span data-t="brands">עובדים עם פרופילים של</span>
- <div class="track" aria-hidden="true"><img src="img/klil-logo.png" alt=""><img src="img/alumil-logo.png" alt=""><img src="img/eklein-logo.png" alt=""><img src="img/klil-logo.png" alt=""><img src="img/alumil-logo.png" alt=""><img src="img/eklein-logo.png" alt=""><img src="img/klil-logo.png" alt=""><img src="img/alumil-logo.png" alt=""><img src="img/eklein-logo.png" alt=""><img src="img/klil-logo.png" alt=""><img src="img/alumil-logo.png" alt=""><img src="img/eklein-logo.png" alt=""></div>
-</div>
-
-<section id="products" class="band"><div class="wrap">
- <div class="head rv"><div><h2 data-t="ph">כל פתח, הפתרון המדויק</h2><p class="lead" data-t="ps">מחלון חדר שינה ועד חזית זכוכית שלמה — מערכות אלומיניום מתקדמות שנבחרות לפי הפתח, הנוף והתקציב.</p></div><a class="btn pri" href="#contact" data-t="cta">הצעת מחיר</a></div>
- <div class="grid" id="grid"></div>
-</div></section>
-
-<section id="design" class="band"><div class="wrap">
- <div class="rv"><h2 data-t="dh">עצבו את החלון שלכם</h2><p class="lead" data-t="ds">בחרו סוג פתיחה וגוון מסגרת, וגררו כדי לפתוח. כשתהיו מרוצים — שלחו לנו את הבחירה ונחזור עם הצעת מחיר.</p></div>
- <div class="cfg">
-  <div class="stage rv">
-   <span class="tag" id="tag"></span>
-   <div class="wall"><div class="win" id="win" data-t="sliding">
-    <svg class="scene" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-     <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fb3e0"/><stop offset="1" stop-color="#d6ecf7"/></linearGradient><linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f9cc8"/><stop offset="1" stop-color="#2f78a6"/></linearGradient></defs>
-     <rect width="400" height="300" fill="url(#sky)"/>
-     <circle cx="300" cy="78" r="30" fill="#fff6d8"/><circle cx="300" cy="78" r="46" fill="#fff6d8" opacity=".25"/>
-     <path d="M0 175 Q70 130 140 160 T290 150 T400 160 V300 H0Z" fill="#a8c3cf"/>
-     <rect y="190" width="400" height="110" fill="url(#sea)"/>
-     <path d="M0 196 H400" stroke="#ffffff70" stroke-width="2"/>
-     <path d="M0 250 Q90 215 190 236 T400 222 V300 H0Z" fill="#6f8f3a"/>
-     <path d="M0 268 Q120 246 230 262 T400 252 V300 H0Z" fill="#4c602f"/>
-     <g fill="#3d4f25"><path d="M62 262 Q70 190 78 262Z"/><path d="M84 262 Q90 210 96 262Z"/><path d="M332 254 Q342 176 352 254Z"/></g>
-    </svg>
-    <div class="sash a"></div><div class="sash b"></div>
-   </div><div class="sill"></div></div>
-  </div>
-  <div class="ctl">
-   <div><span class="lab" data-t="dtype">סוג פתיחה</span><div class="seg" id="types"></div></div>
-   <div><span class="lab" data-t="dcol">גוון מסגרת</span><div class="sw" id="sw"></div><p class="pick" id="pick"></p></div>
-   <div><label for="open" data-t="dopen">פתיחה</label><input type="range" id="open" min="0" max="100" value="35"></div>
-   <p class="note" id="tnote"></p>
-   <div><button class="btn pri" id="send" type="button" data-t="dsend">שלחו את הבחירה לקבלת הצעה</button></div>
-  </div>
- </div>
-</div></section>
-
-<section id="why" class="band"><div class="wrap why">
- <div class="pic rv"><img src="img/g1.webp" alt="" loading="lazy"><div class="badge"><i><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3h7v7M21 3l-9 9M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg></i><div><b data-t="wb">מהמדידה ועד ההתקנה</b><span data-t="wbs">כתובת אחת לכל הפרויקט</span></div></div></div>
+<section id="about" class="band"><div class="wrap about">
+ <div class="pic rv"><img src="img/work/arched-window-stone.webp" alt="" loading="lazy"><div class="yr"><span data-t="sinceLabel">מאז</span><b>1998</b></div></div>
  <div>
-  <h2 class="rv" data-t="wh">עבודה מדויקת, מהמפעל שלנו לבית שלכם</h2>
-  <p class="lead rv" data-t="ws">אנחנו מתכננים, חותכים, מרכיבים ומתקינים בעצמנו — כך שכל פרט נשאר בשליטה, וכל חלון יוצא בדיוק לפי המידה.</p>
-  <div class="feats" id="feats"></div>
+  <span class="kick" data-t="aboutEyebrow">מסורת של מקצועיות</span>
+  <h2><span data-t="aboutLine1">הבית שלכם.</span><span data-t="aboutLine2">ההקפדה שלנו.</span></h2>
+  <p class="lead" data-t="aboutLead">מאז 1998, אנחנו הופכים חומר, תכנון וניסיון לעבודות אלומיניום שנעים לחיות איתן.</p>
+  <p class="body" data-t="aboutBody">באלום סמעאן סאמי, כל פרויקט מתחיל בהקשבה לצרכים שלכם. הניסיון שצברנו לאורך השנים מלווה את בחירת הפרופילים, המדידה, העיבוד והגימור. מחלון מקושת ועד חזית שלמה — המטרה היא בית נוח, עבודה מוקפדת ותוצאה שמתאימה לכם.</p>
+  <p class="note" data-t="aboutNote">דיוק בביצוע. אכפתיות לאורך הדרך.</p>
  </div>
 </div></section>
 
-<section id="process" class="band"><div class="wrap">
- <h2 class="rv" data-t="prh">ארבעה צעדים לחלונות חדשים</h2>
- <p class="lead rv" data-t="prs">תהליך ברור, בלי הפתעות — אתם יודעים בכל שלב מה קורה ומתי.</p>
- <div class="steps" id="steps"></div>
+<section id="services" class="band"><div class="wrap">
+ <div class="head"><div><span class="kick" data-t="servicesEyebrow">הפתרונות שלנו</span><h2 data-t="servicesTitle">לכל פתח. לכל מרחב.</h2><p class="lead" data-t="servicesIntro">עבודות אלומיניום בתכנון אישי, עם מחשבה על השימוש היומיומי ועל המראה הכולל של הבית.</p></div></div>
+ <div class="sol">
+  <article class="so rv"><img src="img/work/arched-window-interior.webp" alt="" loading="lazy"><small>WINDOWS &amp; DOORS</small><h3 data-t="service1Title">חלונות ודלתות</h3><p data-t="service1Body">חלונות ודלתות אלומיניום במידות ובצורות שונות, כולל קשתות ופרטים אדריכליים מיוחדים.</p></article>
+  <article class="so rv"><img src="img/work/pergola-rooftop.webp" alt="" loading="lazy"><small>PERGOLAS</small><h3 data-t="service2Title">פרגולות והצללה</h3><p data-t="service2Body">פתרונות הצללה למרפסות, לגגות ולגינות, במגוון גימורים ועם אפשרות לשילוב תאורה.</p></article>
+  <article class="so rv"><img src="img/work/facade.webp" alt="" loading="lazy"><small>CUSTOM ALUMINIUM</small><h3 data-t="service3Title">חזיתות ועבודות מיוחדות</h3><p data-t="service3Body">חיפוי חזיתות וכניסות שמשתלב בעיצוב הבית, ועבודות מיוחדות לפי צורכי הפרויקט.</p></article>
+  <article class="so cnc rv"><div class="draw"><img src="img/p/6968.webp" alt=""><img src="img/p/7704.webp" alt=""><img src="img/p/4909.webp" alt=""><img src="img/p/6119.webp" alt=""></div><small>PROFILES &amp; CNC</small><h3 data-t="service4Title">פרופילים וחיתוך CNC</h3><p data-t="service4Body">בחירת פרופילים מבית קליל ו־ALUMIL, וחיתוך ועיבוד CNC מדויקים בהתאם למידות ולדרישות הפרויקט.</p></article>
+ </div>
 </div></section>
 
-<section id="gallery" class="band"><div class="wrap">
- <div class="head"><div><h2 data-t="gh">השראה לבית הבא שלכם</h2><p class="lead" data-t="gs">חזיתות פתוחות, פינות אוכל מוצפות אור ונוף שנכנס לסלון.</p></div>
-  <div class="gnav"><button id="prev" aria-label="Previous"><svg class="flip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button><button id="next" aria-label="Next"><svg class="flip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button></div></div>
- <div class="gal" id="gal" tabindex="0"></div>
- <p class="small" data-t="gnote">התמונות להמחשה, מתוך קטלוגי יצרני הפרופילים.</p>
+<section id="projects" class="band"><div class="wrap">
+ <div class="head"><div><span class="kick" data-t="projectsEyebrow">פרויקטים מהשטח</span><h2 data-t="projectsTitle">רואים את ההבדל.</h2><p class="lead" data-t="projectsIntro">מבחר תמונות מהעבודות שלנו. לחצו על כל תמונה כדי לראות את הפרטים מקרוב.</p></div></div>
+ <div class="work" id="work"></div>
+</div></section>
+
+<section id="showroom" class="band"><div class="wrap">
+ <span class="kick" data-t="showroom">אולם תצוגה ותכנון</span>
+ <h2 data-t="srTitle">בחרו סדרה. ראו את הפרופיל בתוך החלון.</h2>
+ <p class="lead" data-t="srIntro">כל סדרה מוצגת עם סוג הפתיחה שלה, שרטוטי הפרופילים האמיתיים של היצרן ותמונה של המוצר המותקן. גררו כדי לפתוח, ולחצו על פרופיל כדי לראות אותו מקרוב.</p>
+ <div class="brands" id="brands"></div>
+ <div class="chips" id="chips"></div>
+ <div class="room">
+  <div>
+   <div class="stagebox" id="stagebox">
+    <div class="stage" id="stage">
+     <div class="light"></div>
+     <div class="win" id="win">
+      <svg class="scene" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+       <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fb3e0"/><stop offset="1" stop-color="#d6ecf7"/></linearGradient></defs>
+       <rect width="400" height="300" fill="url(#sky)"/>
+       <circle cx="300" cy="74" r="28" fill="#fff6d8"/><circle cx="300" cy="74" r="44" fill="#fff6d8" opacity=".25"/>
+       <path d="M0 170 Q70 128 140 156 T290 146 T400 156 V300 H0Z" fill="#b2c6cf"/>
+       <path d="M0 200 Q100 168 200 190 T400 178 V300 H0Z" fill="#8fa86a"/>
+       <path d="M0 236 Q120 214 230 230 T400 222 V300 H0Z" fill="#6f8f3a"/>
+       <path d="M0 262 H400 V300 H0Z" fill="#d9d2c3"/><path d="M0 262 H400" stroke="#bdb5a4" stroke-width="3"/>
+       <g fill="#3d4f25"><path d="M58 262 Q66 184 74 262Z"/><path d="M80 262 Q86 206 92 262Z"/><path d="M330 262 Q340 170 350 262Z"/></g>
+       <g fill="#e9e3d6"><rect x="150" y="196" width="60" height="40"/><path d="M146 198 L180 176 L214 198Z" fill="#b5623f"/><rect x="172" y="214" width="14" height="22" fill="#8a6a4a"/></g>
+      </svg>
+      <div id="sashes"></div>
+     </div>
+    </div>
+    <div class="photo" id="photobox"><img id="photo" alt=""><span class="pcred" id="pcred"></span></div>
+    <button class="lens" id="lens" type="button" aria-label="Zoom"><img id="lensimg" alt=""></button>
+    <span class="lenscap" id="lenscap"></span>
+   </div>
+   <div class="views" id="views"></div>
+  </div>
+  <div class="info">
+   <span class="blogo"><img id="blogo" alt=""></span>
+   <h3 id="sname" dir="ltr"></h3>
+   <div class="fam" id="sfam"></div>
+   <p class="use" id="suse"></p>
+   <dl class="specs" id="specs"></dl>
+   <div class="ctl">
+    <div class="op"><button id="play" type="button" aria-label="Open / close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4zM12 4v16M15 12h3M16.5 10.5 18 12l-1.5 1.5"/></svg></button><input type="range" id="open" min="0" max="100" value="0" aria-label="Open"></div>
+    <div><span class="lab" data-t="frameColor">גוון מסגרת</span><div class="sw" id="sw"></div><p class="pick" id="pick"></p></div>
+    <div><button class="btn pri" id="ask" type="button" data-t="askSeries">בקשת הצעה לסדרה הזו</button></div>
+   </div>
+  </div>
+ </div>
+ <p class="credit" data-t="credit">תמונות הסדרות ושרטוטי הפרופילים: קליל תעשיות, ALUMIL S.A. ו־Klein (EKLEIN), מתוך אתרי היצרנים — להמחשה. ההדמיה החיה מציגה את סוג הפתיחה של הסדרה.</p>
+</div></section>
+
+<section id="suppliers" class="band"><div class="wrap">
+ <div class="head"><div><span class="kick" data-t="suppliersEyebrow">הבסיס לעבודה טובה</span><h2 data-t="suppliersTitle">מותגים מובילים. בחירה מדויקת.</h2><p class="lead" data-t="suppliersIntro">אנחנו עובדים עם פרופילי קליל ו־ALUMIL ומתאימים את המערכת לעיצוב, למידות ולצרכים של הפרויקט.</p></div></div>
+ <div class="sup">
+  <article class="sp rv">
+   <div class="top"><span class="lg"><img src="img/klil-logo.svg" alt="KLIL"></span><span class="badge" data-t="badgeLead">מוביל · מתקדם</span></div>
+   <h3 data-t="kalilCardTitle">פרופילים שמתאימים לבית שלכם</h3>
+   <p data-t="kalilCardBody">מגוון פרופילי אלומיניום לחלונות ולדלתות, עם התאמה של המידות, אופן הפתיחה והגימור לפרויקט.</p>
+   <ul><li data-t="kalilFeature1">חלונות ודלתות</li><li data-t="kalilFeature2">התאמה לפי מידה</li><li data-t="kalilFeature3">אפשרויות פתיחה וגימור</li></ul>
+   <div class="ser"><div><b>1700 / 7300</b><span data-t="klilProfile0">חלונות הזזה בסגנון בלגי; 7300 מתאימה גם לדלתות הזזה.</span></div><div><b>4300</b><span data-t="klilProfile1">חלונות ודלתות ציר בסגנון בלגי.</span></div><div><b>5600</b><span data-t="klilProfile2">חלונות ודלתות ציר בסגנון באוהאוס.</span></div><div><b>7600</b><span data-t="klilProfile3">חלונות ודלתות הזזה בסגנון באוהאוס.</span></div></div>
+   <div class="act"><button class="btn line" type="button" data-go="klil" data-t="seeShow">לצפייה באולם התצוגה</button><a href="https://www.klil.co.il/כל-הסגנונות/" target="_blank" rel="noopener" data-t="profileSource">מידע על הסדרות באתר היצרן</a></div>
+  </article>
+  <article class="sp rv">
+   <div class="top"><span class="lg"><img src="img/alumil-logo.svg" alt="ALUMIL"></span><span class="badge" data-t="badgeLead">מוביל · מתקדם</span></div>
+   <h3 data-t="alumilCardTitle">מערכות עם מחשבה אדריכלית</h3>
+   <p data-t="alumilCardBody">מערכות אלומיניום לחלונות ולדלתות, הכוללות בסדרות נבחרות פתרונות לבידוד תרמי ולעיצוב מינימליסטי.</p>
+   <ul><li data-t="alumilFeature1">אפשרויות לבידוד תרמי</li><li data-t="alumilFeature2">קווי פרופיל צרים בסדרות נבחרות</li><li data-t="alumilFeature3">פתרונות פתיחה והזזה</li></ul>
+   <div class="ser"><div><b>SMARTIA S350</b><span data-t="alumilProfile0">מערכת הזזה עם בידוד תרמי לחלונות ולדלתות.</span></div><div><b>SMARTIA S560</b><span data-t="alumilProfile1">הזזה והרם־הזז מבודדת לדלתות גדולות.</span></div><div><b>SMARTIA M9660</b><span data-t="alumilProfile2">חלונות ציר ודריי־קיפ מבודדים.</span></div></div>
+   <p class="small" style="margin:0" data-t="alumilNote">המאפיינים תלויים בסדרה, בזיגוג ובמפרט. התאמה וזמינות בתיאום לפי הפרויקט.</p>
+   <div class="act"><button class="btn line" type="button" data-go="alumil" data-t="seeShow">לצפייה באולם התצוגה</button><a href="https://www.alumil.com/international/aluminium-systems/all-architectural-aluminium-systems/sliding-insulated-system-smartia-s350" target="_blank" rel="noopener" data-t="thermalSource">על הבידוד התרמי</a><a href="https://www.alumil.com/uk/blog/detail/archi-stories/2024/02/12/minimal-aluminium-frames-high-aesthetics-and-top-performance" target="_blank" rel="noopener" data-t="designSource">על העיצוב המינימליסטי</a></div>
+  </article>
+  <article class="sp rv">
+   <div class="top"><span class="lg"><img src="img/eklein.png" alt="EKLEIN"></span><span class="badge imp" data-t="badgeImport">יבוא מסין</span></div>
+   <h3 data-t="ekTitle">אפשרות נוספת: חלונות ודלתות ביבוא</h3>
+   <p data-t="ekBody">מערכות חלונות ודלתות של KLEIN (EKLEIN), ביבוא מסין — אפשרות נוספת לצד קליל ו־ALUMIL, עם מגוון רחב של סוגי פתיחה וגימורים.</p>
+   <ul><li data-t="ekF1">אלומיניום 6063-T5, עם או בלי נתק תרמי</li><li data-t="ekF2">16 גימורי מסגרת — גוונים אחידים ודמוי עץ</li><li data-t="ekF3">הזזה, ציר, דריי־קיפ, מתקפלת, חלון הרמה וקיר מסך</li></ul>
+   <p class="small" style="margin:0" data-t="ekNote">אנחנו מתאימים את המערכת לחלל ולשימוש; היצרן מאשר את הפרופילים, הזכוכית והמנגנונים לכל פתח.</p>
+   <div class="act"><button class="btn line" type="button" data-go="eklein" data-t="seeShow">לצפייה באולם התצוגה</button><a href="https://ekleindoor.com/" target="_blank" rel="noopener" data-t="ekSite">אתר היצרן</a></div>
+  </article>
+ </div>
+</div></section>
+
+<section id="precision" class="band"><div class="wrap">
+ <div class="prec">
+  <div>
+   <span class="kick" data-t="precisionEyebrow">מקצועיות פוגשת טכנולוגיה</span>
+   <h2><span data-t="precisionLine1">ההבדל נמצא</span><span data-t="precisionLine2">במילימטרים.</span></h2>
+   <p class="lead" data-t="precisionIntro">מדידה מוקפדת, חיתוך ועיבוד CNC וגימור מדויק. כל שלב נועד לחבר בין הרעיון שלכם לבין ביצוע נקי ומסודר.</p>
+   <div class="pts">
+    <div><b data-t="cncTitle">חיתוך ועיבוד CNC</b><p data-t="cncBody">עיבוד פרופילי אלומיניום בהתאם למידות ולפרטי התכנון של הפרויקט.</p></div>
+    <div><b data-t="precisionSecondTitle">עבודות מיוחדות, בהתאמה אישית</b><p data-t="precisionSecondBody">מענה לקשתות, לפתחים ולפרטים אדריכליים שדורשים תשומת לב מיוחדת.</p></div>
+   </div>
+  </div>
+  <div class="pic rv"><img src="img/work/entrance.webp" alt="" loading="lazy"><span data-t="precisionCaption">האיכות מורגשת בפרטים.</span></div>
+ </div>
+ <div class="reel" aria-hidden="true" id="reel"></div>
 </div></section>
 
 <section id="contact" class="band"><div class="wrap ct">
  <div>
-  <h2 data-t="ch">בואו נדבר על הפרויקט שלכם</h2>
-  <p class="lead" data-t="cs">ספרו לנו מה אתם מתכננים — נחזור אליכם לתיאום מדידה והצעת מחיר מפורטת עם שרטוט לכל פריט.</p>
-  <div class="info">
-   <a href="tel:+97245550000"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg></i><div style="all:unset"><b data-t="iph">טלפון</b><span>04-555-0000</span></div></a>
-   <a href="https://wa.me/972505550000" target="_blank" rel="noopener"><i><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.6.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.2-.2-.5-.3z"/></svg></i><div style="all:unset"><b>WhatsApp</b><span>050-555-0000</span></div></a>
-   <a href="mailto:info@alumsimaan.com"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/></svg></i><div style="all:unset"><b data-t="iem">אימייל</b><span>info@alumsimaan.com</span></div></a>
+  <span class="kick" data-t="contactEyebrow">מתחילים בשיחה</span>
+  <h2><span data-t="contactLine1">יש לכם רעיון לבית?</span><span data-t="contactLine2">בואו ניתן לו צורה.</span></h2>
+  <p class="lead" data-t="contactBody">ספרו לנו על החלון, הפרגולה או הפרויקט שאתם מתכננים. נשמח לחשוב איתכם על הפתרון המתאים.</p>
+  <div class="info2">
+   <a class="wa2" href="https://wa.me/972526475531" target="_blank" rel="noopener"><i><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm4.5 12.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.6.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.2-.2-.5-.3z"/></svg></i><span><small data-t="whatsapp">דברו איתנו ב־WhatsApp</small><b>052-647-5531</b></span></a>
+   <a href="tel:+972526475531"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg></i><span><small data-t="phoneLabel">נייד / WhatsApp</small><b>052-647-5531</b></span></a>
+   <a href="tel:+97249870933"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg></i><span><small data-t="faxLabel">טלפון / פקס</small><b>04-987-0933</b></span></a>
+   <a href="mailto:Alum.sami67@gmail.com"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/></svg></i><span><small data-t="emailLabel">דוא״ל</small><b>Alum.sami67@gmail.com</b></span></a>
   </div>
-  <p class="small" data-t="sample">פרטי הקשר בעמוד הם לדוגמה ויוחלפו בפרטים האמיתיים.</p>
  </div>
  <form id="form" novalidate>
   <div><label for="fname" data-t="fn">שם מלא</label><input id="fname" required autocomplete="name"></div>
@@ -377,150 +549,271 @@ footer nav a{color:#c3c9cc}
   <div><label for="fcity" data-t="fc">יישוב</label><input id="fcity" autocomplete="address-level2"></div>
   <div><label for="fprod" data-t="fpr">מה מעניין אתכם?</label><select id="fprod"></select></div>
   <div class="full"><label for="fmsg" data-t="fm">פרטים נוספים</label><textarea id="fmsg"></textarea></div>
-  <div class="full"><button class="btn pri" type="submit" style="width:100%;justify-content:center" data-t="fs">שליחה בוואטסאפ</button></div>
-  <div id="done" role="status"><p data-t="fok">ההודעה מוכנה. לחצו כדי לפתוח את וואטסאפ ולשלוח.</p><a class="btn pri" id="walink" href="#" target="_blank" rel="noopener" data-t="fwa">פתיחת וואטסאפ</a></div>
+  <div class="full"><button class="btn pri" type="submit" style="width:100%;justify-content:center" data-t="fs">שליחה ב־WhatsApp</button></div>
+  <div id="done" role="status"><p></p><a class="btn pri" id="walink" href="#" target="_blank" rel="noopener" data-t="fwa">פתיחת WhatsApp</a></div>
  </form>
 </div></section>
 </main>
 
 <footer class="band" style="padding-bottom:30px"><div class="wrap">
  <div class="fg">
-  <div><a class="logo" href="#hero"><span class="tile"><img src="img/mark.png" alt=""></span><span><b>Alum Simaan Sami</b><small data-t="brandsub">אלום סמעאן סאמי</small></span></a><p style="margin-top:16px;max-width:40ch" data-t="fabout">חלונות, דלתות ומערכות אלומיניום — תכנון, ייצור והתקנה.</p></div>
-  <nav><a href="#products" data-t="n1">מוצרים</a><a href="#design" data-t="n2">עצבו חלון</a><a href="#process" data-t="n4">תהליך העבודה</a><a href="#gallery" data-t="n5">השראה</a><a href="#contact" data-t="n6">צור קשר</a></nav>
+  <div><a class="logo" href="#hero"><span class="tile"><img src="img/mark.png" alt=""></span><span><b>ALUM SIMAAN SAMI</b><small>EST. 1998</small></span></a><p style="margin-top:16px" data-t="footerDescription">חלונות · פרגולות · חזיתות · CNC</p></div>
+  <nav><a href="#about" data-t="navAbout">הסיפור שלנו</a><a href="#services" data-t="navServices">פתרונות</a><a href="#projects" data-t="navProjects">העבודות שלנו</a><a href="#showroom" data-t="navShow">אולם תצוגה</a><a href="#suppliers" data-t="navSuppliers">הספקים שלנו</a><a href="#contact" data-t="navContact">יצירת קשר</a></nav>
  </div>
- <div class="copy"><span>© <span id="yr"></span> Alum Simaan Sami</span><span>alumsimaan.com</span></div>
+ <div class="copy"><span>© <span id="yr"></span> Alum Simaan Sami</span><a href="#hero" data-t="footerTop">חזרה למעלה</a></div>
 </div></footer>
 
-<a class="wa" href="https://wa.me/972505550000" target="_blank" rel="noopener" aria-label="WhatsApp"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.6.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.2-.2-.5-.3z"/></svg></a>
+<div id="lb" role="dialog" aria-modal="true" aria-label="Photo"><img id="lbimg" alt=""><div class="lc"><b id="lbt"></b><span id="lbs"></span></div><button id="lbx" aria-label="Close">×</button><button id="lbp" aria-label="Previous"><span class="flip">›</span></button><button id="lbn" aria-label="Next"><span class="flip">‹</span></button></div>
+
+<a class="wa" href="https://wa.me/972526475531" target="_blank" rel="noopener" aria-label="WhatsApp"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.6.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.2-.2-.5-.3z"/></svg></a>
 
 <script>
 {
-const WA='972505550000';
+const WA='972526475531';
+// Hebrew and English keep the original site's wording; Arabic is a translation of it.
 const T={
-he:{tagline:'אלום סמעאן סאמי · חלונות ודלתות אלומיניום',brandsub:'אלום סמעאן סאמי',n1:'מוצרים',n2:'עצבו חלון',n3:'למה אנחנו',n4:'תהליך העבודה',n5:'השראה',n6:'צור קשר',cta:'הצעת מחיר',
-h1:'פותחים את הבית לאור ולנוף',hsub:'חלונות, דלתות ומערכות הזזה מאלומיניום — בתכנון אישי, ייצור לפי מידה והתקנה מקצועית. לבתים פרטיים, לדירות ולעסקים.',hb1:'קבלו הצעת מחיר',hb2:'עצבו חלון בעצמכם',c1:'בידוד תרמי ואקוסטי',c2:'זכוכית בידודית כפולה',c3:'מגוון גוונים לפי RAL',brands:'עובדים עם פרופילים של',
-ph:'כל פתח, הפתרון המדויק',ps:'מחלון חדר שינה ועד חזית זכוכית שלמה — מערכות אלומיניום מתקדמות שנבחרות לפי הפתח, הנוף והתקציב.',
-P:{sliding:['חלונות ודלתות הזזה','פרופילים דקים, מסילות שקטות ופתחים רחבים שלא תופסים מקום.'],lift:['הרמה-הזזה פנורמית','כנפיים ענקיות שנעות בקלות, לסלון שנפתח כולו אל החוץ.'],folding:['דלתות מתקפלות','החזית כולה נאספת לצד אחד — מעבר חלק בין הבית למרפסת.'],tilt:['חלונות דריי-קיפ','פתיחה הפוכה לאוורור בטוח, ופתיחה מלאה לניקוי.'],door:['דלתות כניסה','עיצוב מרשים עם נעילה רב-בריחית ובידוד מלא.'],facade:['קירות מסך וחזיתות','חזיתות זכוכית לבניינים, וילות ומבני משרדים.'],store:['חזיתות לחנויות ועסקים','ויטרינות ודלתות מסחריות שמזמינות להיכנס.'],louver:['תריסים ורפפות','תריסי גלילה חשמליים ורפפות להצללה ופרטיות.']},
-dh:'עצבו את החלון שלכם',ds:'בחרו סוג פתיחה וגוון מסגרת, וגררו כדי לפתוח. כשתהיו מרוצים — שלחו לנו את הבחירה ונחזור עם הצעת מחיר.',dtype:'סוג פתיחה',dcol:'גוון מסגרת',dopen:'פתיחה',dsend:'שלחו את הבחירה לקבלת הצעה',
-TY:{sliding:['הזזה','מושלם לפתחים רחבים ולמרפסות — הכנף נעה על מסילה ולא תופסת מקום בחדר.'],casement:['ציר','שתי כנפיים שנפתחות לרווחה, לאוורור מלא ולמראה קלאסי.'],tilt:['דריי-קיפ','הטיה עליונה לאוורור בטוח גם בגשם, וסיבוב מלא לניקוי.']},
-CO:['לבן','שחור','אנתרציט','כסוף','ברונזה','דמוי עץ'],sel:'נבחר',
-wb:'מהמדידה ועד ההתקנה',wbs:'כתובת אחת לכל הפרויקט',wh:'עבודה מדויקת, מהמפעל שלנו לבית שלכם',ws:'אנחנו מתכננים, חותכים, מרכיבים ומתקינים בעצמנו — כך שכל פרט נשאר בשליטה, וכל חלון יוצא בדיוק לפי המידה.',
-F:[['ייצור עצמי לפי מידה','חיתוך והרכבה בסדנה שלנו, לכל פתח בנפרד.'],['פרופילים מובילים','מערכות של קליל, אלומיל ו-Eklein — איכות שעומדת לאורך שנים.'],['הצעה עם שרטוט','הצעת מחיר מפורטת עם שרטוט לכל פריט, ישר לוואטסאפ.'],['התקנה נקייה','צוות מקצועי, איטום קפדני ושמירה על הבית.']],
-prh:'ארבעה צעדים לחלונות חדשים',prs:'תהליך ברור, בלי הפתעות — אתם יודעים בכל שלב מה קורה ומתי.',
-S:[['ייעוץ ומדידה','מגיעים אליכם, מודדים כל פתח ומתאימים את המערכת.'],['תכנון והצעת מחיר','מקבלים הצעה מפורטת עם שרטוטים, גוונים וזכוכית.'],['ייצור','חיתוך והרכבה במפעל לפי המידות המדויקות.'],['התקנה ושירות','התקנה מקצועית, איטום, ניקיון וליווי גם אחרי.']],
-gh:'השראה לבית הבא שלכם',gs:'חזיתות פתוחות, פינות אוכל מוצפות אור ונוף שנכנס לסלון.',gnote:'התמונות להמחשה, מתוך קטלוגי יצרני הפרופילים.',G:['וילה מודרנית','פינת אוכל','נוף מהסלון','מטבח פתוח','סלון מואר','מגדל מגורים','פטיו','חלל כפול'],
-ch:'בואו נדבר על הפרויקט שלכם',cs:'ספרו לנו מה אתם מתכננים — נחזור אליכם לתיאום מדידה והצעת מחיר מפורטת עם שרטוט לכל פריט.',iph:'טלפון',iem:'אימייל',sample:'פרטי הקשר בעמוד הם לדוגמה ויוחלפו בפרטים האמיתיים.',
-fn:'שם מלא',fp:'טלפון',fc:'יישוב',fpr:'מה מעניין אתכם?',fm:'פרטים נוספים',fs:'שליחה בוואטסאפ',fok:'ההודעה מוכנה. לחצו כדי לפתוח את וואטסאפ ולשלוח.',fwa:'פתיחת וואטסאפ',req:'נא למלא שם וטלפון',
-fabout:'חלונות, דלתות ומערכות אלומיניום — תכנון, ייצור והתקנה.',
-msg:(n,p,c,pr,m)=>`שלום, אני ${n}${c?' מ'+c:''}. אשמח להצעת מחיר עבור: ${pr}.${m?'\n'+m:''}\nטלפון: ${p}`,
-cfgmsg:(t,c)=>`חלון ${t}, גוון ${c}`},
-ar:{tagline:'ألوم سمعان سامي · شبابيك وأبواب ألمنيوم',brandsub:'ألوم سمعان سامي',n1:'المنتجات',n2:'صمّم نافذتك',n3:'لماذا نحن',n4:'مراحل العمل',n5:'إلهام',n6:'اتصل بنا',cta:'عرض سعر',
-h1:'نفتح بيتك على الضوء والمنظر',hsub:'شبابيك وأبواب وأنظمة جرّار من الألمنيوم — تصميم شخصي، تصنيع حسب المقاس وتركيب احترافي. للبيوت الخاصة والشقق والمصالح التجارية.',hb1:'اطلب عرض سعر',hb2:'صمّم نافذتك بنفسك',c1:'عزل حراري وصوتي',c2:'زجاج عازل مزدوج',c3:'تشكيلة ألوان حسب RAL',brands:'نعمل مع بروفيلات',
-ph:'لكل فتحة، الحل الدقيق',ps:'من شبّاك غرفة النوم حتى واجهة زجاجية كاملة — أنظمة ألمنيوم متطورة تُختار حسب الفتحة والمنظر والميزانية.',
-P:{sliding:['شبابيك وأبواب جرّار','بروفيلات رفيعة، سكك هادئة وفتحات واسعة لا تأخذ مساحة.'],lift:['رفع وجرّ بانورامي','ضلفات ضخمة تتحرك بسهولة، لصالون ينفتح بالكامل على الخارج.'],folding:['أبواب قابلة للطي','الواجهة كلها تنطوي إلى جانب واحد — انتقال سلس بين البيت والشرفة.'],tilt:['شبابيك قلّاب ودوّار','فتح علوي لتهوية آمنة، وفتح كامل للتنظيف.'],door:['أبواب مداخل','تصميم فاخر مع قفل متعدد النقاط وعزل كامل.'],facade:['واجهات زجاجية','واجهات زجاج للمباني والفلل والمكاتب.'],store:['واجهات محلات ومصالح','فترينات وأبواب تجارية تدعو للدخول.'],louver:['أباجورات وشفرات','أباجورات كهربائية وشفرات للتظليل والخصوصية.']},
-dh:'صمّم نافذتك',ds:'اختر نوع الفتح ولون الإطار، واسحب لفتح النافذة. عندما تكون راضيًا — أرسل لنا اختيارك ونعود إليك بعرض سعر.',dtype:'نوع الفتح',dcol:'لون الإطار',dopen:'الفتح',dsend:'أرسل اختيارك لعرض سعر',
-TY:{sliding:['جرّار','مثالي للفتحات الواسعة والشرفات — الضلفة تتحرك على سكة ولا تأخذ مساحة من الغرفة.'],casement:['مفصلي','ضلفتان تُفتحان بالكامل، لتهوية تامة ومظهر كلاسيكي.'],tilt:['قلّاب ودوّار','إمالة علوية لتهوية آمنة حتى في المطر، ودوران كامل للتنظيف.']},
-CO:['أبيض','أسود','أنتراسيت','فضي','برونزي','خشبي'],sel:'المختار',
-wb:'من القياس حتى التركيب',wbs:'عنوان واحد لكل المشروع',wh:'عمل دقيق، من مصنعنا إلى بيتك',ws:'نحن نصمّم ونقصّ ونجمّع ونركّب بأنفسنا — فيبقى كل تفصيل تحت السيطرة، ويخرج كل شبّاك بالمقاس الدقيق.',
-F:[['تصنيع ذاتي حسب المقاس','قص وتجميع في ورشتنا، لكل فتحة على حدة.'],['بروفيلات رائدة','أنظمة كليل وألوميل وEklein — جودة تدوم سنوات.'],['عرض سعر مع رسم','عرض سعر مفصّل مع رسم لكل قطعة، مباشرة على واتساب.'],['تركيب نظيف','طاقم محترف، عزل دقيق وحفاظ على البيت.']],
-prh:'أربع خطوات لشبابيك جديدة',prs:'مسار واضح بلا مفاجآت — تعرف في كل مرحلة ماذا يحدث ومتى.',
-S:[['استشارة وقياس','نصل إليك، نقيس كل فتحة ونلائم النظام.'],['تصميم وعرض سعر','تحصل على عرض مفصّل مع رسومات وألوان وزجاج.'],['تصنيع','قص وتجميع في المصنع حسب المقاسات الدقيقة.'],['تركيب وخدمة','تركيب احترافي، عزل، تنظيف ومرافقة بعد التركيب.']],
-gh:'إلهام لبيتك القادم',gs:'واجهات مفتوحة، زوايا طعام مليئة بالضوء ومنظر يدخل الصالون.',gnote:'الصور للتوضيح، من كتالوجات مصنّعي البروفيلات.',G:['فيلا عصرية','زاوية طعام','منظر من الصالون','مطبخ مفتوح','صالون مضيء','برج سكني','باحة','فراغ مزدوج'],
-ch:'لنتحدث عن مشروعك',cs:'أخبرنا بما تخطط له — نعود إليك لتنسيق القياس وعرض سعر مفصّل مع رسم لكل قطعة.',iph:'هاتف',iem:'بريد إلكتروني',sample:'تفاصيل الاتصال في الصفحة للتوضيح وسيتم استبدالها بالتفاصيل الحقيقية.',
-fn:'الاسم الكامل',fp:'الهاتف',fc:'البلد',fpr:'ما الذي يهمك؟',fm:'تفاصيل إضافية',fs:'إرسال عبر واتساب',fok:'الرسالة جاهزة. اضغط لفتح واتساب والإرسال.',fwa:'فتح واتساب',req:'الرجاء تعبئة الاسم والهاتف',
-fabout:'شبابيك وأبواب وأنظمة ألمنيوم — تصميم، تصنيع وتركيب.',
-msg:(n,p,c,pr,m)=>`مرحبًا، أنا ${n}${c?' من '+c:''}. أرغب بعرض سعر لـ: ${pr}.${m?'\n'+m:''}\nهاتف: ${p}`,
-cfgmsg:(t,c)=>`نافذة ${t}، لون ${c}`},
-en:{tagline:'Aluminium windows & doors',brandsub:'Aluminium windows & doors',n1:'Products',n2:'Design a window',n3:'Why us',n4:'How we work',n5:'Inspiration',n6:'Contact',cta:'Get a quote',
-h1:'Open your home to light and view',hsub:'Aluminium windows, doors and sliding systems — personally designed, made to measure and professionally installed. For homes, apartments and businesses.',hb1:'Get a quote',hb2:'Design your window',c1:'Thermal & acoustic insulation',c2:'Double insulated glass',c3:'Full RAL colour range',brands:'We work with profiles by',
-ph:'The right system for every opening',ps:'From a bedroom window to a full glass façade — advanced aluminium systems chosen for the opening, the view and the budget.',
-P:{sliding:['Sliding windows & doors','Slim frames, quiet tracks and wide openings that take no room.'],lift:['Panoramic lift & slide','Huge sashes that glide with ease, for a living room that opens completely.'],folding:['Folding doors','The whole façade stacks to one side — a seamless step onto the terrace.'],tilt:['Tilt & turn windows','Tilt for safe ventilation, turn fully open for cleaning.'],door:['Entrance doors','A striking entrance with multi-point locking and full insulation.'],facade:['Curtain walls & façades','Glass façades for buildings, villas and offices.'],store:['Storefronts','Shop windows and commercial doors that invite people in.'],louver:['Shutters & louvres','Motorised roller shutters and louvres for shade and privacy.']},
-dh:'Design your window',ds:'Pick an opening type and frame colour, then drag to open it. When you like it, send us your choice and we will come back with a quote.',dtype:'Opening type',dcol:'Frame colour',dopen:'Open',dsend:'Send my choice for a quote',
-TY:{sliding:['Sliding','Ideal for wide openings and balconies — the sash runs on a track and takes no room space.'],casement:['Casement','Two sashes that swing wide open, for full airflow and a classic look.'],tilt:['Tilt & turn','Tilts at the top for safe airflow even in rain, turns fully for cleaning.']},
-CO:['White','Black','Anthracite','Silver','Bronze','Wood effect'],sel:'Selected',
-wb:'From measuring to installation',wbs:'One address for the whole project',wh:'Precise work, from our workshop to your home',ws:'We design, cut, assemble and install ourselves — so every detail stays under control and every window fits exactly.',
-F:[['Made to measure in-house','Cut and assembled in our workshop, for each opening separately.'],['Leading profile systems','Systems by Klil, Alumil and Eklein — quality that lasts for years.'],['Quotes with drawings','A detailed quote with a drawing of every item, straight to WhatsApp.'],['Clean installation','A professional crew, careful sealing and respect for your home.']],
-prh:'Four steps to new windows',prs:'A clear process with no surprises — you know what happens and when, at every stage.',
-S:[['Consultation & measuring','We visit, measure every opening and match the right system.'],['Design & quote','You receive a detailed quote with drawings, colours and glass.'],['Production','Cut and assembled in the workshop to the exact measurements.'],['Installation & service','Professional installation, sealing, clean-up and after-care.']],
-gh:'Inspiration for your next home',gs:'Open façades, light-filled dining corners and views that come into the living room.',gnote:'Images are illustrative, from the profile manufacturers’ catalogues.',G:['Modern villa','Dining corner','Living-room view','Open kitchen','Bright living room','Residential tower','Patio','Double-height space'],
-ch:'Let’s talk about your project',cs:'Tell us what you are planning — we will get back to you to book a measuring visit and a detailed quote with a drawing of every item.',iph:'Phone',iem:'Email',sample:'Contact details on this page are samples and will be replaced with the real ones.',
-fn:'Full name',fp:'Phone',fc:'Town',fpr:'What are you interested in?',fm:'More details',fs:'Send on WhatsApp',fok:'Your message is ready. Tap to open WhatsApp and send it.',fwa:'Open WhatsApp',req:'Please fill in your name and phone',
-fabout:'Aluminium windows, doors and systems — design, production and installation.',
-msg:(n,p,c,pr,m)=>`Hello, I am ${n}${c?' from '+c:''}. I would like a quote for: ${pr}.${m?'\n'+m:''}\nPhone: ${p}`,
-cfgmsg:(t,c)=>`${t} window, ${c} frame`}
+he:{introSub:'חלונות · פרגולות · חזיתות · CNC',brandSub:'אלום סמעאן סאמי',navAbout:'הסיפור שלנו',navServices:'פתרונות',navProjects:'העבודות שלנו',navShow:'אולם תצוגה',navSuppliers:'הספקים שלנו',navContact:'יצירת קשר',
+heroEyebrow:'עבודות אלומיניום מאז 1998',heroLine1:'דיוק שרואים.',heroLine2:'איכות שמרגישים.',heroDescription:'חלונות, דלתות, פרגולות וחזיתות — מתוכננים לבית שלכם ומיוצרים בהקפדה על כל פרט.',showroomCta:'מתחילים לתכנן',heroContact:'בואו נדבר על הפרויקט',heroGallery:'לגלריית העבודות',
+trustExperience:'ניסיון שעושה את ההבדל',trustCustom:'עבודות מיוחדות לפי מידה',trustTime:'מחויבות לעמידה בזמנים',trustService:'שירות אישי, אמין ומהיר',sinceLabel:'מאז',
+aboutEyebrow:'מסורת של מקצועיות',aboutLine1:'הבית שלכם.',aboutLine2:'ההקפדה שלנו.',aboutLead:'מאז 1998, אנחנו הופכים חומר, תכנון וניסיון לעבודות אלומיניום שנעים לחיות איתן.',aboutBody:'באלום סמעאן סאמי, כל פרויקט מתחיל בהקשבה לצרכים שלכם. הניסיון שצברנו לאורך השנים מלווה את בחירת הפרופילים, המדידה, העיבוד והגימור. מחלון מקושת ועד חזית שלמה — המטרה היא בית נוח, עבודה מוקפדת ותוצאה שמתאימה לכם.',aboutNote:'דיוק בביצוע. אכפתיות לאורך הדרך.',
+servicesEyebrow:'הפתרונות שלנו',servicesTitle:'לכל פתח. לכל מרחב.',servicesIntro:'עבודות אלומיניום בתכנון אישי, עם מחשבה על השימוש היומיומי ועל המראה הכולל של הבית.',
+service1Title:'חלונות ודלתות',service1Body:'חלונות ודלתות אלומיניום במידות ובצורות שונות, כולל קשתות ופרטים אדריכליים מיוחדים.',service2Title:'פרגולות והצללה',service2Body:'פתרונות הצללה למרפסות, לגגות ולגינות, במגוון גימורים ועם אפשרות לשילוב תאורה.',service3Title:'חזיתות ועבודות מיוחדות',service3Body:'חיפוי חזיתות וכניסות שמשתלב בעיצוב הבית, ועבודות מיוחדות לפי צורכי הפרויקט.',service4Title:'פרופילים וחיתוך CNC',service4Body:'בחירת פרופילים מבית קליל ו־ALUMIL, וחיתוך ועיבוד CNC מדויקים בהתאם למידות ולדרישות הפרויקט.',
+projectsEyebrow:'פרויקטים מהשטח',projectsTitle:'רואים את ההבדל.',projectsIntro:'מבחר תמונות מהעבודות שלנו. לחצו על כל תמונה כדי לראות את הפרטים מקרוב.',
+W:[['חזית עם פרטים שמשתלבים','חזיתות ועבודות מיוחדות'],['כבר מהכניסה לבית','דלתות וכניסות'],['מקום חדש בצל','פרגולות והצללה'],['מראה של עץ, ביצוע באלומיניום','פרגולות עם תאורה משולבת'],['מרפסת לרגעים שקטים','פרגולות והצללה'],['קשת שמשמרת את אופי הבית','חלונות בעיצוב מיוחד'],['אור טבעי, פרטים מתוכננים','חלונות בעיצוב מיוחד'],['נוכחות מיוחדת גם בלילה','פרגולות עם תאורה משולבת'],['המשך נעים לבית','פרגולות והצללה'],['כל זווית מחושבת','פרגולות והצללה']],
+showroom:'אולם תצוגה ותכנון',srTitle:'בחרו סדרה. ראו את הפרופיל בתוך החלון.',srIntro:'כל סדרה מוצגת עם סוג הפתיחה שלה, שרטוטי הפרופילים האמיתיים של היצרן ותמונה של המוצר המותקן. גררו כדי לפתוח, ולחצו על פרופיל כדי לראות אותו מקרוב.',
+frameColor:'גוון מסגרת',askSeries:'בקשת הצעה לסדרה הזו',credit:'תמונות הסדרות ושרטוטי הפרופילים: קליל תעשיות, ALUMIL S.A. ו־Klein (EKLEIN), מתוך אתרי היצרנים — להמחשה. ההדמיה החיה מציגה את סוג הפתיחה של הסדרה.',
+B:{klil:['קליל','מוביל · מתקדם · ייצור ישראלי'],alumil:['ALUMIL','מוביל · מתקדם · מערכות מבודדות'],eklein:['EKLEIN','יבוא מסין · אפשרות נוספת']},
+OP:{sliding:'הזזה','lift-slide':'הרם־הזז',casement:'ציר',tilt:'דריי־קיפ',folding:'מתקפלת',lift:'הרמה אנכית',fixed:'קיר מסך'},
+F:{bel:'בלגי',bau:'באוהאוס',bas:'BASIC',sma:'SMARTIA',imp:'יבוא מסין'},
+PL:{fr:'משקוף / מזוזה',ss:'כנף צד',stb:'כנף עליון / תחתון',sa:'כנף',sec:'חתך הפרופיל',cut:'פרופיל בתוך החלון',meet:'מפגש כנפיים',corner:'פינת הכנף',close:'תקריב המוצר',photo:'תמונת המוצר'},
+sOpen:'פתיחה',sGlass:'זיגוג',sFam:'סגנון',sNum:'מק״ט',photoBy:'צילום',sel:'נבחר',
+CO:['שחור','אנתרציט','לבן','כסוף','ברונזה','דמוי עץ'],
+suppliersEyebrow:'הבסיס לעבודה טובה',suppliersTitle:'מותגים מובילים. בחירה מדויקת.',suppliersIntro:'אנחנו עובדים עם פרופילי קליל ו־ALUMIL ומתאימים את המערכת לעיצוב, למידות ולצרכים של הפרויקט.',badgeLead:'מוביל · מתקדם',badgeImport:'יבוא מסין',
+kalilCardTitle:'פרופילים שמתאימים לבית שלכם',kalilCardBody:'מגוון פרופילי אלומיניום לחלונות ולדלתות, עם התאמה של המידות, אופן הפתיחה והגימור לפרויקט.',kalilFeature1:'חלונות ודלתות',kalilFeature2:'התאמה לפי מידה',kalilFeature3:'אפשרויות פתיחה וגימור',
+klilProfile0:'חלונות הזזה בסגנון בלגי; 7300 מתאימה גם לדלתות הזזה.',klilProfile1:'חלונות ודלתות ציר בסגנון בלגי.',klilProfile2:'חלונות ודלתות ציר בסגנון באוהאוס.',klilProfile3:'חלונות ודלתות הזזה בסגנון באוהאוס.',seeShow:'לצפייה באולם התצוגה',profileSource:'מידע על הסדרות באתר היצרן',
+alumilCardTitle:'מערכות עם מחשבה אדריכלית',alumilCardBody:'מערכות אלומיניום לחלונות ולדלתות, הכוללות בסדרות נבחרות פתרונות לבידוד תרמי ולעיצוב מינימליסטי.',alumilFeature1:'אפשרויות לבידוד תרמי',alumilFeature2:'קווי פרופיל צרים בסדרות נבחרות',alumilFeature3:'פתרונות פתיחה והזזה',alumilProfile0:'מערכת הזזה עם בידוד תרמי לחלונות ולדלתות.',alumilProfile1:'הזזה והרם־הזז מבודדת לדלתות גדולות.',alumilProfile2:'חלונות ציר ודריי־קיפ מבודדים.',alumilNote:'המאפיינים תלויים בסדרה, בזיגוג ובמפרט. התאמה וזמינות בתיאום לפי הפרויקט.',thermalSource:'על הבידוד התרמי',designSource:'על העיצוב המינימליסטי',
+ekTitle:'אפשרות נוספת: חלונות ודלתות ביבוא',ekBody:'מערכות חלונות ודלתות של KLEIN (EKLEIN), ביבוא מסין — אפשרות נוספת לצד קליל ו־ALUMIL, עם מגוון רחב של סוגי פתיחה וגימורים.',ekF1:'אלומיניום 6063-T5, עם או בלי נתק תרמי',ekF2:'16 גימורי מסגרת — גוונים אחידים ודמוי עץ',ekF3:'הזזה, ציר, דריי־קיפ, מתקפלת, חלון הרמה וקיר מסך',ekNote:'אנחנו מתאימים את המערכת לחלל ולשימוש; היצרן מאשר את הפרופילים, הזכוכית והמנגנונים לכל פתח.',ekSite:'אתר היצרן',
+precisionEyebrow:'מקצועיות פוגשת טכנולוגיה',precisionLine1:'ההבדל נמצא',precisionLine2:'במילימטרים.',precisionIntro:'מדידה מוקפדת, חיתוך ועיבוד CNC וגימור מדויק. כל שלב נועד לחבר בין הרעיון שלכם לבין ביצוע נקי ומסודר.',cncTitle:'חיתוך ועיבוד CNC',cncBody:'עיבוד פרופילי אלומיניום בהתאם למידות ולפרטי התכנון של הפרויקט.',precisionSecondTitle:'עבודות מיוחדות, בהתאמה אישית',precisionSecondBody:'מענה לקשתות, לפתחים ולפרטים אדריכליים שדורשים תשומת לב מיוחדת.',precisionCaption:'האיכות מורגשת בפרטים.',
+contactEyebrow:'מתחילים בשיחה',contactLine1:'יש לכם רעיון לבית?',contactLine2:'בואו ניתן לו צורה.',contactBody:'ספרו לנו על החלון, הפרגולה או הפרויקט שאתם מתכננים. נשמח לחשוב איתכם על הפתרון המתאים.',whatsapp:'דברו איתנו ב־WhatsApp',phoneLabel:'נייד / WhatsApp',faxLabel:'טלפון / פקס',emailLabel:'דוא״ל',
+fn:'שם מלא',fp:'טלפון',fc:'יישוב',fpr:'מה מעניין אתכם?',fm:'פרטים נוספים',fs:'שליחה ב־WhatsApp',fwa:'פתיחת WhatsApp',fok:'ההודעה מוכנה. לחצו כדי לפתוח את WhatsApp ולשלוח.',req:'נא למלא שם וטלפון',
+PR:['חלונות ודלתות','פרגולות והצללה','חזיתות ועבודות מיוחדות','פרופילים וחיתוך CNC'],
+footerDescription:'חלונות · פרגולות · חזיתות · CNC',footerTop:'חזרה למעלה',
+msg:(n,p,c,pr,m)=>`שלום, אני ${n}${c?' מ'+c:''}. אשמח לשיחה על: ${pr}.${m?'\n'+m:''}\nטלפון: ${p}`,
+ser:(s,c)=>`אשמח להצעת מחיר לסדרה ${s}, גוון ${c}.`},
+en:{introSub:'Windows · Pergolas · Façades · CNC',brandSub:'Aluminium craftsmanship since 1998',navAbout:'Our story',navServices:'Solutions',navProjects:'Our work',navShow:'Showroom',navSuppliers:'Our suppliers',navContact:'Contact us',
+heroEyebrow:'Aluminium craftsmanship since 1998',heroLine1:'Every detail.',heroLine2:'Made to last.',heroDescription:'Windows, doors, pergolas and façades. Designed for your home and made with care, down to the final detail.',showroomCta:'Start designing',heroContact:'Let’s talk about your project',heroGallery:'Explore our work',
+trustExperience:'Experience that makes a difference',trustCustom:'Custom work, made to measure',trustTime:'A commitment to your schedule',trustService:'Personal, reliable and prompt service',sinceLabel:'Since',
+aboutEyebrow:'A tradition of craft',aboutLine1:'Your home.',aboutLine2:'Our attention to detail.',aboutLead:'Since 1998, we have brought material, design and experience together to create aluminium work that feels at home.',aboutBody:'At Alum Simaan Sami, every project starts with listening. Years of hands-on experience guide our choice of profiles, measurements, machining and finishes. From an arched window to an entire façade, our focus is a comfortable home, careful workmanship and a result that fits you.',aboutNote:'Precision in the work. Care throughout.',
+servicesEyebrow:'Our solutions',servicesTitle:'For every opening. Every space.',servicesIntro:'Bespoke aluminium work, designed around everyday living and the character of your home.',
+service1Title:'Windows & doors',service1Body:'Aluminium windows and doors in a range of sizes and shapes, including arches and distinctive architectural details.',service2Title:'Pergolas & shade',service2Body:'Shading for terraces, rooftops and gardens, with a choice of finishes and options for integrated lighting.',service3Title:'Façades & custom work',service3Body:'Façade and entrance cladding that complements your home, with custom fabrication for your project.',service4Title:'Profiles & CNC',service4Body:'Profile selection from Klil and ALUMIL, with precise CNC cutting and machining to suit your project’s dimensions and requirements.',
+projectsEyebrow:'From our projects',projectsTitle:'See the difference.',projectsIntro:'A selection of our completed work. Open any photograph for a closer look at the details.',
+W:[['A façade, thoughtfully finished','Façades & custom work'],['A considered first impression','Doors & entrances'],['A new space in the shade','Pergolas & shade'],['The warmth of wood. The craft of aluminium.','Pergolas with integrated lighting'],['A terrace for quieter moments','Pergolas & shade'],['An arch with character','Custom windows'],['Natural light, carefully framed','Custom windows'],['A presence after dark','Pergolas with integrated lighting'],['An easy extension of home','Pergolas & shade'],['Every angle considered','Pergolas & shade']],
+showroom:'Showroom & configurator',srTitle:'Choose a series. See the profile inside the window.',srIntro:'Each series is shown with its own opening type, the manufacturer’s real profile drawings and a photo of the installed product. Drag to open it, and tap a profile for a closer look.',
+frameColor:'Frame colour',askSeries:'Ask for a quote on this series',credit:'Series photos and profile drawings: Klil Industries, ALUMIL S.A. and Klein (EKLEIN), from the manufacturers’ websites — for illustration. The live view shows the series’ opening type.',
+B:{klil:['KLIL','Leading · advanced · made in Israel'],alumil:['ALUMIL','Leading · advanced · insulated systems'],eklein:['EKLEIN','Imported from China · an extra option']},
+OP:{sliding:'Sliding','lift-slide':'Lift & slide',casement:'Casement',tilt:'Tilt & turn',folding:'Folding',lift:'Vertical lift',fixed:'Curtain wall'},
+F:{bel:'Belgian',bau:'Bauhaus',bas:'BASIC',sma:'SMARTIA',imp:'Imported from China'},
+PL:{fr:'Frame / jamb',ss:'Sash side',stb:'Sash top / bottom',sa:'Sash',sec:'Profile section',cut:'Profile inside the window',meet:'Sash interlock',corner:'Sash corner',close:'Product close-up',photo:'Product photo'},
+sOpen:'Opening',sGlass:'Glazing',sFam:'Style',sNum:'Part no.',photoBy:'Photo',sel:'Selected',
+CO:['Black','Anthracite','White','Silver','Bronze','Wood effect'],
+suppliersEyebrow:'The foundation of good work',suppliersTitle:'Leading brands. Considered choices.',suppliersIntro:'We work with Klil and ALUMIL profiles, matching the system to the design, dimensions and needs of your project.',badgeLead:'Leading · advanced',badgeImport:'Imported from China',
+kalilCardTitle:'Profiles selected for your home',kalilCardBody:'A range of aluminium profiles for windows and doors, with dimensions, opening styles and finishes chosen to suit the project.',kalilFeature1:'Windows & doors',kalilFeature2:'Made-to-measure choices',kalilFeature3:'Opening & finish options',
+klilProfile0:'Belgian-style sliding windows; 7300 also suits sliding doors.',klilProfile1:'Belgian-style hinged windows and doors.',klilProfile2:'Bauhaus-style hinged windows and doors.',klilProfile3:'Bauhaus-style sliding windows and doors.',seeShow:'View in the showroom',profileSource:'Series details from the manufacturer',
+alumilCardTitle:'Systems with an architectural approach',alumilCardBody:'Aluminium window and door systems, with selected ranges offering thermal insulation and minimalist design.',alumilFeature1:'Thermal insulation options',alumilFeature2:'Slim sightlines in selected ranges',alumilFeature3:'Hinged & sliding solutions',alumilProfile0:'Thermally insulated sliding system for windows and doors.',alumilProfile1:'Insulated sliding and lift-and-slide system for large doors.',alumilProfile2:'Insulated casement and tilt-and-turn windows.',alumilNote:'Features depend on the series, glazing and specification. Suitability and availability are confirmed for each project.',thermalSource:'Thermal performance details',designSource:'Minimal design details',
+ekTitle:'An extra option: imported windows and doors',ekBody:'Window and door systems by KLEIN (EKLEIN), imported from China — an extra option alongside Klil and ALUMIL, with a wide range of opening types and finishes.',ekF1:'6063-T5 aluminium, with or without a thermal break',ekF2:'16 frame finishes — solid colours and wood effects',ekF3:'Sliding, casement, tilt & turn, folding, lift windows and curtain walls',ekNote:'We match the system to the space and its use; the manufacturer confirms the profiles, glass and hardware for each opening.',ekSite:'Manufacturer’s website',
+precisionEyebrow:'Craft meets technology',precisionLine1:'The difference is',precisionLine2:'in the millimetres.',precisionIntro:'Careful measurement, CNC cutting and machining, and a precise finish. Each stage connects your idea to clean, considered workmanship.',cncTitle:'CNC cutting & machining',cncBody:'Aluminium profiles machined to the dimensions and design details of your project.',precisionSecondTitle:'Special details. Custom solutions.',precisionSecondBody:'Careful work for arches, openings and architectural details that need a more individual approach.',precisionCaption:'Quality is in the details.',
+contactEyebrow:'Let’s start a conversation',contactLine1:'An idea for your home?',contactLine2:'Let’s give it shape.',contactBody:'Tell us about the window, pergola or project you have in mind. We’ll help you find a suitable solution.',whatsapp:'Chat with us on WhatsApp',phoneLabel:'Mobile / WhatsApp',faxLabel:'Telephone / fax',emailLabel:'Email',
+fn:'Full name',fp:'Phone',fc:'Town',fpr:'What are you interested in?',fm:'More details',fs:'Send on WhatsApp',fwa:'Open WhatsApp',fok:'Your message is ready. Tap to open WhatsApp and send it.',req:'Please fill in your name and phone',
+PR:['Windows & doors','Pergolas & shade','Façades & custom work','Profiles & CNC'],
+footerDescription:'Windows · Pergolas · Façades · CNC',footerTop:'Back to top',
+msg:(n,p,c,pr,m)=>`Hello, I am ${n}${c?' from '+c:''}. I would like to talk about: ${pr}.${m?'\n'+m:''}\nPhone: ${p}`,
+ser:(s,c)=>`I would like a quote for the ${s} series, ${c} frame.`},
+ar:{introSub:'شبابيك · برجولات · واجهات · CNC',brandSub:'ألوم سمعان سامي',navAbout:'قصتنا',navServices:'الحلول',navProjects:'أعمالنا',navShow:'صالة العرض',navSuppliers:'مورّدونا',navContact:'تواصل معنا',
+heroEyebrow:'أعمال ألمنيوم منذ 1998',heroLine1:'دقّة تراها.',heroLine2:'جودة تشعر بها.',heroDescription:'شبابيك وأبواب وبرجولات وواجهات — مصمّمة لبيتك ومصنوعة بعناية في كل تفصيل.',showroomCta:'لنبدأ التصميم',heroContact:'لنتحدث عن مشروعك',heroGallery:'إلى معرض الأعمال',
+trustExperience:'خبرة تصنع الفرق',trustCustom:'أعمال خاصة حسب المقاس',trustTime:'التزام بالمواعيد',trustService:'خدمة شخصية، موثوقة وسريعة',sinceLabel:'منذ',
+aboutEyebrow:'تقليد من الحرفية',aboutLine1:'بيتك.',aboutLine2:'دقّتنا.',aboutLead:'منذ 1998 نحوّل المادة والتصميم والخبرة إلى أعمال ألمنيوم يحلو العيش معها.',aboutBody:'في ألوم سمعان سامي، يبدأ كل مشروع بالإصغاء لاحتياجاتك. الخبرة التي جمعناها على مرّ السنين ترافق اختيار البروفيلات والقياس والتشغيل والتشطيب. من شبّاك مقوّس حتى واجهة كاملة — الهدف بيت مريح، عمل متقن ونتيجة تناسبك.',aboutNote:'دقّة في التنفيذ. اهتمام على طول الطريق.',
+servicesEyebrow:'حلولنا',servicesTitle:'لكل فتحة. لكل مساحة.',servicesIntro:'أعمال ألمنيوم بتصميم شخصي، مع تفكير في الاستعمال اليومي وفي المظهر العام للبيت.',
+service1Title:'شبابيك وأبواب',service1Body:'شبابيك وأبواب ألمنيوم بمقاسات وأشكال مختلفة، بما في ذلك الأقواس والتفاصيل المعمارية الخاصة.',service2Title:'برجولات وتظليل',service2Body:'حلول تظليل للشرفات والأسطح والحدائق، بتشطيبات متنوعة مع إمكانية دمج الإضاءة.',service3Title:'واجهات وأعمال خاصة',service3Body:'تكسية واجهات ومداخل تنسجم مع تصميم البيت، وأعمال خاصة حسب احتياجات المشروع.',service4Title:'بروفيلات وقص CNC',service4Body:'اختيار بروفيلات من كليل وALUMIL، وقص وتشغيل CNC دقيق حسب مقاسات المشروع ومتطلباته.',
+projectsEyebrow:'مشاريع من الميدان',projectsTitle:'ترى الفرق.',projectsIntro:'مختارات من أعمالنا. اضغط على أي صورة لرؤية التفاصيل عن قرب.',
+W:[['واجهة بتفاصيل منسجمة','واجهات وأعمال خاصة'],['من مدخل البيت','أبواب ومداخل'],['مكان جديد في الظل','برجولات وتظليل'],['مظهر الخشب، تنفيذ بالألمنيوم','برجولات بإضاءة مدمجة'],['شرفة للحظات الهدوء','برجولات وتظليل'],['قوس يحفظ طابع البيت','شبابيك بتصميم خاص'],['ضوء طبيعي وتفاصيل مدروسة','شبابيك بتصميم خاص'],['حضور مميّز حتى في الليل','برجولات بإضاءة مدمجة'],['امتداد لطيف للبيت','برجولات وتظليل'],['كل زاوية محسوبة','برجولات وتظليل']],
+showroom:'صالة العرض والتصميم',srTitle:'اختر سلسلة. شاهد البروفيل داخل النافذة.',srIntro:'كل سلسلة تُعرض بنوع الفتح الخاص بها، مع رسومات البروفيلات الحقيقية من المصنّع وصورة للمنتج المركّب. اسحب لفتح النافذة، واضغط على بروفيل لرؤيته عن قرب.',
+frameColor:'لون الإطار',askSeries:'اطلب عرض سعر لهذه السلسلة',credit:'صور السلاسل ورسومات البروفيلات: كليل للصناعات، ALUMIL S.A. وKlein (EKLEIN)، من مواقع المصنّعين — للتوضيح. العرض الحي يُظهر نوع الفتح للسلسلة.',
+B:{klil:['كليل','رائدة · متطورة · صناعة إسرائيلية'],alumil:['ALUMIL','رائدة · متطورة · أنظمة معزولة'],eklein:['EKLEIN','استيراد من الصين · خيار إضافي']},
+OP:{sliding:'جرّار','lift-slide':'رفع وجرّ',casement:'مفصلي',tilt:'قلّاب ودوّار',folding:'قابل للطي',lift:'رفع عمودي',fixed:'جدار ستائري'},
+F:{bel:'بلجيكي',bau:'باوهاوس',bas:'BASIC',sma:'SMARTIA',imp:'استيراد من الصين'},
+PL:{fr:'إطار / قائم',ss:'جانب الضلفة',stb:'أعلى / أسفل الضلفة',sa:'ضلفة',sec:'مقطع البروفيل',cut:'البروفيل داخل النافذة',meet:'التقاء الضلفتين',corner:'زاوية الضلفة',close:'المنتج عن قرب',photo:'صورة المنتج'},
+sOpen:'الفتح',sGlass:'الزجاج',sFam:'الطراز',sNum:'رقم القطعة',photoBy:'تصوير',sel:'المختار',
+CO:['أسود','أنتراسيت','أبيض','فضي','برونزي','خشبي'],
+suppliersEyebrow:'أساس العمل الجيد',suppliersTitle:'علامات رائدة. اختيار دقيق.',suppliersIntro:'نعمل مع بروفيلات كليل وALUMIL ونلائم النظام للتصميم والمقاسات واحتياجات المشروع.',badgeLead:'رائد · متطور',badgeImport:'استيراد من الصين',
+kalilCardTitle:'بروفيلات تناسب بيتك',kalilCardBody:'تشكيلة من بروفيلات الألمنيوم للشبابيك والأبواب، مع ملاءمة المقاسات وطريقة الفتح والتشطيب للمشروع.',kalilFeature1:'شبابيك وأبواب',kalilFeature2:'ملاءمة حسب المقاس',kalilFeature3:'خيارات فتح وتشطيب',
+klilProfile0:'شبابيك جرّارة بالطراز البلجيكي؛ 7300 تناسب أيضًا الأبواب الجرّارة.',klilProfile1:'شبابيك وأبواب مفصلية بالطراز البلجيكي.',klilProfile2:'شبابيك وأبواب مفصلية بطراز باوهاوس.',klilProfile3:'شبابيك وأبواب جرّارة بطراز باوهاوس.',seeShow:'شاهد في صالة العرض',profileSource:'معلومات السلاسل في موقع المصنّع',
+alumilCardTitle:'أنظمة بتفكير معماري',alumilCardBody:'أنظمة ألمنيوم للشبابيك والأبواب، تشمل في سلاسل مختارة حلولًا للعزل الحراري والتصميم البسيط.',alumilFeature1:'خيارات عزل حراري',alumilFeature2:'خطوط بروفيل رفيعة في سلاسل مختارة',alumilFeature3:'حلول فتح وجرّ',alumilProfile0:'نظام جرّار معزول حراريًا للشبابيك والأبواب.',alumilProfile1:'نظام جرّار ورفع وجرّ معزول للأبواب الكبيرة.',alumilProfile2:'شبابيك مفصلية وقلّاب ودوّار معزولة.',alumilNote:'المواصفات تتعلق بالسلسلة والزجاج والمواصفة. الملاءمة والتوفر بالتنسيق حسب المشروع.',thermalSource:'عن العزل الحراري',designSource:'عن التصميم البسيط',
+ekTitle:'خيار إضافي: شبابيك وأبواب مستوردة',ekBody:'أنظمة شبابيك وأبواب من KLEIN (EKLEIN)، باستيراد من الصين — خيار إضافي إلى جانب كليل وALUMIL، مع تشكيلة واسعة من أنواع الفتح والتشطيبات.',ekF1:'ألمنيوم 6063-T5، مع أو بدون عازل حراري',ekF2:'16 تشطيبًا للإطار — ألوان سادة ومظهر خشبي',ekF3:'جرّار، مفصلي، قلّاب ودوّار، قابل للطي، رفع عمودي وجدار ستائري',ekNote:'نلائم النظام للمساحة والاستعمال؛ والمصنّع يصادق على البروفيلات والزجاج والآليات لكل فتحة.',ekSite:'موقع المصنّع',
+precisionEyebrow:'الحرفية تلتقي بالتكنولوجيا',precisionLine1:'الفرق يكمن',precisionLine2:'في المليمترات.',precisionIntro:'قياس دقيق، قص وتشغيل CNC وتشطيب متقن. كل مرحلة تربط بين فكرتك وتنفيذ نظيف ومرتّب.',cncTitle:'قص وتشغيل CNC',cncBody:'تشغيل بروفيلات الألمنيوم حسب مقاسات المشروع وتفاصيل تصميمه.',precisionSecondTitle:'أعمال خاصة، حسب الطلب',precisionSecondBody:'حلول للأقواس والفتحات والتفاصيل المعمارية التي تحتاج اهتمامًا خاصًا.',precisionCaption:'الجودة تُلمس في التفاصيل.',
+contactEyebrow:'نبدأ بمحادثة',contactLine1:'لديك فكرة للبيت؟',contactLine2:'لنمنحها شكلًا.',contactBody:'أخبرنا عن الشبّاك أو البرجولة أو المشروع الذي تخطط له. يسعدنا أن نفكر معك في الحل المناسب.',whatsapp:'تحدّث معنا عبر WhatsApp',phoneLabel:'نقّال / WhatsApp',faxLabel:'هاتف / فاكس',emailLabel:'البريد الإلكتروني',
+fn:'الاسم الكامل',fp:'الهاتف',fc:'البلد',fpr:'ما الذي يهمك؟',fm:'تفاصيل إضافية',fs:'إرسال عبر WhatsApp',fwa:'فتح WhatsApp',fok:'الرسالة جاهزة. اضغط لفتح WhatsApp والإرسال.',req:'الرجاء تعبئة الاسم والهاتف',
+PR:['شبابيك وأبواب','برجولات وتظليل','واجهات وأعمال خاصة','بروفيلات وقص CNC'],
+footerDescription:'شبابيك · برجولات · واجهات · CNC',footerTop:'العودة للأعلى',
+msg:(n,p,c,pr,m)=>`مرحبًا، أنا ${n}${c?' من '+c:''}. أودّ التحدث عن: ${pr}.${m?'\n'+m:''}\nهاتف: ${p}`,
+ser:(s,c)=>`أرغب بعرض سعر لسلسلة ${s}، لون ${c}.`}
 };
-const PROD=[['sliding','sliding'],['lift','lift'],['folding','folding'],['tilt','tilt'],['door','door'],['facade','facade'],['store','store'],['louver','louver']];
-const COL=[['#f3f3f0','RAL 9016'],['#1d1d1d','RAL 9005'],['#3a3f44','RAL 7016'],['#b4b9be','RAL 9006'],['#6a4e38','RAL 8019'],['#8a5a33','']];
-const TYPES=['sliding','casement','tilt'];
-const TICON={sliding:'<rect x="1" y="1" width="28" height="22" rx="1"/><path d="M15 1v22M19 12h6M22 9l3 3-3 3"/>',casement:'<rect x="1" y="1" width="28" height="22" rx="1"/><path d="M15 1v22M1 1l12 11L1 23M29 1 17 12l12 11"/>',tilt:'<rect x="1" y="1" width="28" height="22" rx="1"/><path d="M1 23 15 3l14 20"/>'};
-const FICON=['<path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/>','<path d="M12 2 3 7l9 5 9-5-9-5zM3 17l9 5 9-5M3 12l9 5 9-5"/>','<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5"/>','<path d="m9 12 2 2 4-4M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>'];
-const GAL=['g1','g7','g3','g4','g5','g6','g2','g8'];
+const WORK=['facade','entrance','pergola-rooftop','pergola-wood','pergola-lounge','arched-window-stone','arched-window-interior','pergola-exterior','pergola-patio','pergola-evening'];
+const HERO=[0,3,6,4,1];
+const P=(img,k,num)=>({img,k,num});
+const S=[
+{id:'k1700',b:'klil',n:'KLIL 1700',f:'bel',op:'sliding',st:'bel',col:0,ph:'k1700',pr:[P('4909','fr','4909'),P('4901','ss','4901')],
+ u:{he:'חלון הזזה בסגנון בלגי — מסגרת צרה וחלוקות עדינות. מתאים לפתח קטן במטבח או בחדר שינה.',en:'Belgian-style sliding window — a slim frame with fine glazing bars, for smaller openings in kitchens and bedrooms.',ar:'شبّاك جرّار بالطراز البلجيكي — إطار رفيع وتقسيمات ناعمة، للفتحات الصغيرة في المطبخ وغرفة النوم.'},g:{he:'3–10 מ״מ · בידודית 14 מ״מ',en:'3–10 mm · insulated 14 mm',ar:'3–10 ملم · عازل 14 ملم'}},
+{id:'k7300',b:'klil',n:'KLIL 7300',f:'bel',op:'sliding',st:'bel',col:0,ph:'k7300',tall:1,pr:[],
+ u:{he:'חלונות ודלתות הזזה בסגנון בלגי לפתחים בינוניים וגדולים — יציאה לגינה במראה בלגי.',en:'Belgian-style sliding windows and doors for medium and large openings — a garden exit with the Belgian look.',ar:'شبابيك وأبواب جرّارة بالطراز البلجيكي للفتحات المتوسطة والكبيرة — مخرج إلى الحديقة بمظهر بلجيكي.'},g:{he:'כנף 4–22 מ״מ · קבוע 4–34 מ״מ',en:'Sash 4–22 mm · fixed 4–34 mm',ar:'ضلفة 4–22 ملم · ثابت 4–34 ملم'}},
+{id:'k4300',b:'klil',n:'KLIL 4300',f:'bel',op:'casement',st:'bel',col:0,ph:'k4300',pr:[],
+ u:{he:'חלונות ודלתות ציר בסגנון בלגי — חלוקות דקות שמעניקות מראה של עבודת ברזל.',en:'Belgian-style hinged windows and doors — slender bars with a wrought-iron look.',ar:'شبابيك وأبواب مفصلية بالطراز البلجيكي — تقسيمات رفيعة بمظهر الحديد المشغول.'},g:{he:'חלון 4–14 מ״מ · דלת 4–16 מ״מ',en:'Window 4–14 mm · door 4–16 mm',ar:'شبّاك 4–14 ملم · باب 4–16 ملم'}},
+{id:'k5600',b:'klil',n:'KLIL 5600',f:'bau',op:'casement',st:'bau',col:0,ph:'k5600',pr:[P('6966','fr','6966'),P('6968','sa','6968')],
+ u:{he:'חלונות ודלתות ציר בסגנון באוהאוס, עם אפשרות לשדות קבועים בצדדים או מתחת לחלון.',en:'Bauhaus-style hinged windows and doors, with optional fixed panes at the sides or below.',ar:'شبابيك وأبواب مفصلية بطراز باوهاوس، مع إمكانية أجزاء ثابتة على الجانبين أو أسفل الشبّاك.'},g:{he:'4–24 מ״מ',en:'4–24 mm',ar:'4–24 ملم'}},
+{id:'k7600',b:'klil',n:'KLIL 7600',f:'bau',op:'sliding',st:'bau',col:0,ph:'k7600',tall:1,pr:[P('7516','sa','7516'),P('7483','sa','7483')],
+ u:{he:'חלונות ודלתות הזזה בסגנון באוהאוס — ויטרינה לסלון בקווים ישרים, בהמשך לחלונות 5600.',en:'Bauhaus-style sliding windows and doors — a straight-lined living-room glazing that matches the 5600.',ar:'شبابيك وأبواب جرّارة بطراز باوهاوس — واجهة زجاجية للصالون بخطوط مستقيمة تنسجم مع 5600.'},g:{he:'6–12 מ״מ · בידודית 14–28 מ״מ',en:'6–12 mm · insulated 14–28 mm',ar:'6–12 ملم · عازل 14–28 ملم'}},
+{id:'k1600',b:'klil',n:'KLIL 1600',f:'bau',op:'sliding',st:'bau',col:0,ph:'k1600',pr:[P('k1600-sec','sec'),P('7574','ss','7574'),P('7587','stb','7587')],
+ u:{he:'חלון הזזה באוהאוס — קווים ישרים וגימור מוקפד משני צדי החלון, לחדרים ולמטבח.',en:'Bauhaus sliding window — straight lines and a careful finish on both sides, for rooms and kitchens.',ar:'شبّاك جرّار باوهاوس — خطوط مستقيمة وتشطيب متقن من الجهتين، للغرف والمطبخ.'},g:{he:'6–18 מ״מ',en:'6–18 mm',ar:'6–18 ملم'}},
+{id:'k2600',b:'klil',n:'KLIL 2600',f:'bau',op:'lift-slide',st:'bau',col:0,ph:'k2600',tall:1,pr:[P('k2600-sec','sec'),P('7704','sa','7704')],
+ u:{he:'דלת הרם־הזז למפתח רחב במיוחד: סיבוב הידית מרים מעט את הכנף והיא גולשת בקלות על המסילה.',en:'Lift-and-slide door for extra-wide openings: turning the handle lifts the sash so it glides easily on the track.',ar:'باب رفع وجرّ للفتحات الواسعة جدًا: تدوير المقبض يرفع الضلفة قليلًا فتنزلق بسهولة على السكة.'},g:{he:'6–47 מ״מ',en:'6–47 mm',ar:'6–47 ملم'}},
+{id:'k9200',b:'klil',n:'KLIL 9200',f:'bas',op:'sliding',st:'bas',col:1,ph:'k9200',tall:1,pr:[P('5897','ss','5897'),P('5932','stb','5932')],
+ u:{he:'הזזה לפתחים גדולים עם דגש על איטום מפני רוח וגשם, גם עם זכוכית בידודית עבה.',en:'Sliding for large openings with an emphasis on sealing against wind and rain, even with thick insulated glass.',ar:'نظام جرّار للفتحات الكبيرة مع تركيز على العزل من الرياح والمطر، حتى مع زجاج عازل سميك.'},g:{he:'6–12 מ״מ · בידודית 14–45 מ״מ',en:'6–12 mm · insulated 14–45 mm',ar:'6–12 ملم · عازل 14–45 ملم'}},
+{id:'k9000',b:'klil',n:'KLIL 9000',f:'bas',op:'sliding',st:'bas',col:1,ph:'k9000',pr:[P('3438','ss','3438'),P('3437','stb','3437')],
+ u:{he:'הזזה קלאסית לחלונות ולדלתות רחבים. מספר הכנפיים והמסילות קובע כמה מהפתח נפתח.',en:'Classic sliding for wide windows and doors. The number of sashes and tracks sets how much of the opening clears.',ar:'جرّار كلاسيكي للشبابيك والأبواب الواسعة. عدد الضلفات والسكك يحدد كم ينفتح من الفتحة.'},g:{he:'4–12 מ״מ · בידודית 14–24 מ״מ',en:'4–12 mm · insulated 14–24 mm',ar:'4–12 ملم · عازل 14–24 ملم'}},
+{id:'k4500',b:'klil',n:'KLIL 4500',f:'bas',op:'casement',st:'bas',col:0,ph:'k4500',pr:[P('3403','fr','3403'),P('3847','sa','3847')],
+ u:{he:'חלונות ציר וויטרינות גבוהות — שילוב דלת או חלון נפתח בתוך חזית מזוגגת מהרצפה לתקרה.',en:'Casement windows and tall glazing — a door or opening window within floor-to-ceiling glass.',ar:'شبابيك مفصلية وواجهات عالية — دمج باب أو شبّاك يُفتح ضمن واجهة زجاجية من الأرض حتى السقف.'},g:{he:'4–40 מ״מ',en:'4–40 mm',ar:'4–40 ملم'}},
+{id:'k5500',b:'klil',n:'KLIL 5500',f:'bas',op:'tilt',st:'bas',col:2,ph:'k5500',pr:[P('6119','fr','6119'),P('6120','sa','6120')],
+ u:{he:'חלון ציר במראה מעודן, עם פתיחת ציר והטיה לאוורור.',en:'A refined casement window that opens on hinges or tilts for ventilation.',ar:'شبّاك مفصلي بمظهر أنيق، يُفتح على مفصلات أو يميل للتهوية.'},g:{he:'4–13 מ״מ · בידודית 14–32 מ״מ',en:'4–13 mm · insulated 14–32 mm',ar:'4–13 ملم · عازل 14–32 ملم'}},
+{id:'as350',b:'alumil',n:'SMARTIA S350',f:'sma',op:'sliding',st:'sma',col:3,ph:'as350',tall:1,pr:[P('as350-1','cut'),P('as350-2','corner'),P('as350-3','meet')],
+ u:{he:'מערכת הזזה מבודדת לחלונות ולדלתות, בקווי מסגרת שטוחים. רכיב פוליאמיד מפריד בין חלקי האלומיניום ומפחית מעבר חום.',en:'Insulated sliding system for windows and doors with flat frame lines. A polyamide bar separates the aluminium parts and cuts heat transfer.',ar:'نظام جرّار معزول للشبابيك والأبواب بخطوط إطار مسطّحة. عنصر بولي أميد يفصل بين أجزاء الألمنيوم ويقلّل انتقال الحرارة.'},g:{he:'עד 24 מ״מ',en:'Up to 24 mm',ar:'حتى 24 ملم'}},
+{id:'as560',b:'alumil',n:'SMARTIA S560',f:'sma',op:'lift-slide',st:'sma',col:3,ph:'as560',tall:1,pr:[P('as560-1','cut'),P('as560-2','corner'),P('as560-3','meet')],
+ u:{he:'מערכת הזזה והרם־הזז מבודדת לדלתות גדולות וכבדות, עם נתק תרמי.',en:'Insulated sliding and lift-and-slide system for large, heavy doors, with a thermal break.',ar:'نظام جرّار ورفع وجرّ معزول للأبواب الكبيرة والثقيلة، مع عازل حراري.'},g:{he:'22–45 מ״מ',en:'22–45 mm',ar:'22–45 ملم'}},
+{id:'am9660',b:'alumil',n:'SMARTIA M9660',f:'sma',op:'tilt',st:'sma',col:2,ph:'am9660',pr:[P('am9660-1','cut'),P('am9660-2','corner')],
+ u:{he:'מערכת חלונות ציר ודריי־קיפ מבודדת — הטיה לאוורור ופתיחה מלאה.',en:'Insulated casement and tilt-and-turn window system — tilt to ventilate, turn to open fully.',ar:'نظام شبابيك مفصلية وقلّاب ودوّار معزول — إمالة للتهوية وفتح كامل.'},g:null},
+{id:'eSD',b:'eklein',n:'EKLEIN SD',f:'imp',op:'sliding',st:'imp',col:0,ph:'eSD',tall:1,pr:[P('eSD','close')],full:1,
+ u:{he:'דלת הזזה לפתחים רחבים — הכנף נעה לאורך הקיר וחוסכת שטח לעומת דלת ציר.',en:'Sliding door for wide openings — the sash runs along the wall and saves space compared with a hinged door.',ar:'باب جرّار للفتحات الواسعة — الضلفة تتحرك بمحاذاة الجدار وتوفّر مساحة مقارنة بالباب المفصلي.'},g:null},
+{id:'eFD',b:'eklein',n:'EKLEIN FD',f:'imp',op:'folding',st:'imp',col:0,ph:'eFD',tall:1,pr:[P('eFD','close')],full:1,
+ u:{he:'דלת מתקפלת שכנפיה נאספות לצד ומשחררות עד כ־95% מרוחב הפתח.',en:'A folding door whose sashes stack to the side, clearing up to about 95% of the opening.',ar:'باب قابل للطي تتجمع ضلفاته إلى الجانب وتحرّر حتى نحو 95% من عرض الفتحة.'},g:null},
+{id:'eTT',b:'eklein',n:'EKLEIN TT',f:'imp',op:'tilt',st:'imp',col:1,ph:'eTT',pr:[P('eTT','close')],full:1,
+ u:{he:'חלון דריי־קיפ: נפתח פנימה לניקוי או נוטה מלמעלה לאוורור, עם נעילה רב־נקודתית.',en:'Tilt-and-turn window: opens inwards for cleaning or tilts at the top for airflow, with multi-point locking.',ar:'شبّاك قلّاب ودوّار: يُفتح للداخل للتنظيف أو يميل من الأعلى للتهوية، مع قفل متعدد النقاط.'},g:null},
+{id:'eCS',b:'eklein',n:'EKLEIN CS',f:'imp',op:'casement',st:'imp',col:1,ph:'eCS',pr:[P('eCS','close')],full:1,
+ u:{he:'חלון ציר — כנף על צירים, עם אפשרות לשלב חלק קבוע ולבחור את כיוון הפתיחה.',en:'Casement window — a hinged sash, with an optional fixed pane and a choice of opening direction.',ar:'شبّاك مفصلي — ضلفة على مفصلات، مع إمكانية جزء ثابت واختيار اتجاه الفتح.'},g:null},
+{id:'eLW',b:'eklein',n:'EKLEIN LW',f:'imp',op:'lift',st:'imp',col:1,ph:'eLW',pr:[P('eLW','close')],full:1,
+ u:{he:'חלון הרמה — הכנף עולה ויורדת אנכית ואינה בולטת לתוך החדר.',en:'Lift window — the sash moves vertically and never swings into the room.',ar:'شبّاك رفع — الضلفة تصعد وتنزل عموديًا ولا تبرز داخل الغرفة.'},g:null},
+{id:'eCW',b:'eklein',n:'EKLEIN CW',f:'imp',op:'fixed',st:'imp',col:1,ph:'eCW',wide:1,pr:[P('eCW','close')],full:1,
+ u:{he:'קיר מסך — חזית זכוכית רציפה על שלד אלומיניום, לבניינים ולחזיתות מסחריות.',en:'Curtain wall — a continuous glass façade on an aluminium frame, for buildings and shopfronts.',ar:'جدار ستائري — واجهة زجاجية متصلة على هيكل ألمنيوم، للمباني والواجهات التجارية.'},g:null}
+];
+const BR=['klil','alumil','eklein'],BLOGO={klil:'img/klil-logo.svg',alumil:'img/alumil-logo.svg',eklein:'img/eklein.png'};
+const CR={klil:'Klil',alumil:'ALUMIL S.A.',eklein:'Klein (EKLEIN)'};
+const STY={bel:['10px','7px',1],bau:['11px','8px',0],bas:['14px','10px',0],sma:['16px','12px',0],imp:['12px','9px',0]};
+const COL=['#1d1d1d','#3a3f44','#f1f1ee','#b4b9be','#6a4e38','#8a5a33'],RAL=['RAL 9005','RAL 7016','RAL 9016','RAL 9006','RAL 8019',''];
 const $=s=>document.querySelector(s);
-const arrow='<svg class="flip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>';
-const svgI=(p,sw=2)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
-let lang='he',type='sliding',col=2;
-const win=$('#win'),range=$('#open');
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let lang='he',brand='klil',cur=S[0],view=1,col=0,slide=0,raf=0;
+const win=$('#win'),range=$('#open'),box=$('#stagebox'),stage=$('#stage');
+const L=()=>T[lang];
 
-function render(){
- const L=T[lang];
+function renderStatic(){
+ const t=L();
  document.documentElement.lang=lang;document.documentElement.dir=lang==='en'?'ltr':'rtl';
- document.querySelectorAll('[data-t]').forEach(e=>{const k=e.dataset.t;if(typeof L[k]==='string')e.textContent=L[k]});
+ document.querySelectorAll('[data-t]').forEach(e=>{const v=t[e.dataset.t];if(typeof v==='string')e.textContent=v});
  document.querySelectorAll('.langs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===lang));
- $('#grid').innerHTML=PROD.map(([k,img])=>`<a class="p rv" href="#contact" data-p="${k}"><img src="img/${img}.webp" alt="" loading="lazy"><span class="go">${arrow}</span><h3>${L.P[k][0]}</h3><p>${L.P[k][1]}</p></a>`).join('');
- $('#feats').innerHTML=L.F.map((f,i)=>`<div class="f rv"><i>${svgI(FICON[i])}</i><h3>${f[0]}</h3><p>${f[1]}</p></div>`).join('');
- $('#steps').innerHTML=L.S.map(s=>`<div class="st rv"><span class="n"></span><h3>${s[0]}</h3><p>${s[1]}</p></div>`).join('');
- $('#gal').innerHTML=GAL.map((g,i)=>`<figure><img src="img/${g}.webp" alt="${L.G[i]}"><figcaption>${L.G[i]}</figcaption></figure>`).join('');
- $('#types').innerHTML=TYPES.map(t=>`<button type="button" data-ty="${t}" aria-pressed="${t===type}"><svg viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">${TICON[t]}</svg>${L.TY[t][0]}</button>`).join('');
- $('#sw').innerHTML=COL.map((c,i)=>`<button type="button" data-c="${i}" aria-pressed="${i===col}" aria-label="${L.CO[i]}" title="${L.CO[i]}" style="background:${i===5?'repeating-linear-gradient(100deg,#8a5a33 0 5px,#9b6a40 5px 9px,#7a4d2b 9px 12px)':c[0]}"></button>`).join('');
+ $('#work').innerHTML=WORK.map((w,i)=>`<button type="button" data-i="${i}"><img src="img/work/${w}.webp" alt="${esc(t.W[i][0])}" loading="lazy"><i class="plus">+</i><span><b>${esc(t.W[i][0])}</b><em>${esc(t.W[i][1])}</em></span></button>`).join('');
+ $('#dots').innerHTML=HERO.map((h,i)=>`<button type="button" data-s="${i}" aria-label="${esc(t.W[h][0])}" aria-current="${i===slide}"></button>`).join('');
+ $('#slidecap').textContent=t.W[HERO[slide]][0];
+ $('#brands').innerHTML=BR.map(b=>`<button type="button" data-b="${b}" aria-pressed="${b===brand}"><span class="lg"><img src="${BLOGO[b]}" alt=""></span><span><b>${esc(t.B[b][0])}</b><small>${esc(t.B[b][1])}</small></span></button>`).join('');
  const sel=$('#fprod'),v=sel.selectedIndex;
- sel.innerHTML=PROD.map(([k])=>`<option value="${k}">${L.P[k][0]}</option>`).join('');if(v>0)sel.selectedIndex=v;
- updCfg();
+ sel.innerHTML=t.PR.map((p,i)=>`<option value="${i}">${esc(p)}</option>`).join('');if(v>0)sel.selectedIndex=v;
+ renderChips();renderSeries(false);
 }
-function updCfg(){
- const L=T[lang];
- win.dataset.t=type;
- win.style.setProperty('--frame',col===5?'#8a5a33':COL[col][0]);
- win.style.setProperty('--o',range.value/100);
- $('#pick').textContent=`${L.sel}: ${L.CO[col]}${COL[col][1]?' · '+COL[col][1]:''}`;
- $('#tnote').textContent=L.TY[type][1];
- $('#tag').textContent=`${L.TY[type][0]} · ${L.CO[col]}`;
+function renderChips(){
+ const t=L();
+ $('#chips').innerHTML=S.filter(s=>s.b===brand).map(s=>`<button type="button" data-id="${s.id}" aria-pressed="${s===cur}"><bdi>${esc(s.n.replace(/^(KLIL|EKLEIN|SMARTIA) /,''))}</bdi><span>${esc(t.OP[s.op])}</span></button>`).join('');
 }
-function setLang(l){lang=l;try{localStorage.setItem('as-lang',l)}catch(e){}render()}
+function renderSeries(animate=true){
+ const t=L(),s=cur;
+ $('#blogo').src=BLOGO[s.b];
+ $('#sname').textContent=s.n;
+ $('#sfam').textContent=`${t.F[s.f]} · ${t.OP[s.op]}`;
+ $('#suse').textContent=s.u[lang];
+ $('#specs').innerHTML=[[t.sOpen,t.OP[s.op]],[t.sFam,t.F[s.f]],s.g?[t.sGlass,s.g[lang]]:null].filter(Boolean).map(r=>`<div><dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd></div>`).join('');
+ const [fw,sw,mu]=STY[s.st],n={folding:4,fixed:3,tilt:1}[s.op]||2;
+ win.dataset.op=s.op;win.classList.toggle('tall',!!s.tall);win.classList.toggle('wide',!!s.wide);
+ win.style.setProperty('--fw',fw);win.style.setProperty('--sw',sw);
+ const bar=(s.st==='bau'&&s.op==='casement')||s.op==='fixed';
+ $('#sashes').innerHTML=Array.from({length:n},(_,i)=>`<div class="s s${i+1}">${mu?'<i class="mu"></i>':''}${bar?'<i class="tr"></i>':''}<i class="h"></i></div>`).join('');
+ $('#views').innerHTML=`<button type="button" class="ph" data-v="0" aria-pressed="${view===0}"><img src="img/s/${s.ph}.webp" alt="">${esc(t.PL.photo)}</button>`+
+  s.pr.map((p,i)=>`<button type="button" data-v="${i+1}" aria-pressed="${view===i+1}"${s.full?' class="ph"':''}><img src="img/p/${p.img}.webp" alt="">${esc(t.PL[p.k])}${p.num?' · '+p.num:''}</button>`).join('');
+ $('#photo').src=`img/s/${s.ph}.webp`;$('#photo').alt=s.n;
+ $('#pcred').textContent=`${t.photoBy}: ${CR[s.b]} · ${s.n}`;
+ setView(view,false);
+ $('#sw').innerHTML=COL.map((c,i)=>`<button type="button" data-c="${i}" aria-pressed="${i===col}" aria-label="${esc(t.CO[i])}" title="${esc(t.CO[i])}" style="background:${i===5?'repeating-linear-gradient(100deg,#8a5a33 0 5px,#9b6a40 5px 9px,#7a4d2b 9px 12px)':c}"></button>`).join('');
+ setColor(col);
+ range.disabled=s.op==='fixed';$('#play').disabled=s.op==='fixed';
+ if(animate){cancelAnimationFrame(raf);setOpen(0,true);clearTimeout(renderSeries.t);if(s.op!=='fixed')renderSeries.t=setTimeout(()=>tween(s.op==='tilt'?1:.62),450)}
+ else setOpen(+range.value/100,true);
+}
+function setView(v,anim=true){
+ const s=cur,t=L();
+ if(v>s.pr.length)v=s.pr.length?1:0;
+ view=v;box.classList.toggle('ph',v===0);
+ document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===v));
+ const p=s.pr[Math.max(0,v-1)],lens=$('#lens'),cap=$('#lenscap');
+ if(p){const im=$('#lensimg');im.src=`img/p/${p.img}.webp`;im.alt=t.PL[p.k];lens.classList.toggle('full',!!s.full||p.k==='sec');
+  if(anim){im.style.animation='none';void im.offsetWidth;im.style.animation=''}
+  cap.textContent=`${t.PL[p.k]}${p.num?' · '+t.sNum+' '+p.num:''}`;lens.hidden=cap.hidden=false}
+ else lens.hidden=cap.hidden=true;
+}
+function setColor(i){col=i;win.style.setProperty('--frame',COL[i]);const t=L();$('#pick').textContent=`${t.sel}: ${t.CO[i]}${RAL[i]?' · '+RAL[i]:''}`;document.querySelectorAll('#sw button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.c===i))}
+function setOpen(o,instant){win.style.setProperty('--o',o);stage.style.setProperty('--o',o);range.value=Math.round(o*100);if(instant){win.classList.add('dirty');requestAnimationFrame(()=>requestAnimationFrame(()=>win.classList.remove('dirty')))}}
+function tween(to){cancelAnimationFrame(raf);const from=+range.value/100,t0=performance.now(),d=1500;win.classList.add('dirty');
+ const step=n=>{let k=Math.min(1,(n-t0)/d);k=k<.5?4*k*k*k:1-((-2*k+2)**3)/2;win.style.setProperty('--o',from+(to-from)*k);stage.style.setProperty('--o',from+(to-from)*k);range.value=Math.round((from+(to-from)*k)*100);if(k<1)raf=requestAnimationFrame(step);else win.classList.remove('dirty')};
+ raf=requestAnimationFrame(step)}
+function pick(id){cur=S.find(s=>s.id===id);view=cur.pr.length?1:0;col=cur.col;renderChips();renderSeries()}
+function setBrand(b){brand=b;document.querySelectorAll('#brands button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.b===b));pick(S.find(s=>s.b===b).id)}
+
+let lbList=[],lbI=0;
+function lbShow(){const it=lbList[lbI];$('#lbimg').src=it.src;$('#lbimg').alt=it.t;$('#lbt').textContent=it.t;$('#lbs').textContent=it.s||'';$('#lbp').hidden=$('#lbn').hidden=lbList.length<2}
+function lbOpen(list,i){lbList=list;lbI=i;lbShow();$('#lb').classList.add('show');$('#lbx').focus()}
+function lbClose(){$('#lb').classList.remove('show')}
+const lbGo=d=>{lbI=(lbI+d+lbList.length)%lbList.length;lbShow()};
+
 try{const s=localStorage.getItem('as-lang');if(T[s])lang=s}catch(e){}
-render();
-document.querySelector('.langs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setLang(b.dataset.l)});
-$('#types').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;type=b.dataset.ty;
- document.querySelectorAll('#types button').forEach(x=>x.setAttribute('aria-pressed',x===b));
- range.value=0;updCfg();setTimeout(()=>{range.value=type==='tilt'?100:60;updCfg()},120)});
-$('#sw').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;col=+b.dataset.c;
- document.querySelectorAll('#sw button').forEach(x=>x.setAttribute('aria-pressed',x===b));updCfg()});
-range.addEventListener('input',updCfg);
-$('#send').addEventListener('click',()=>{const L=T[lang];
- const map={sliding:'sliding',casement:'sliding',tilt:'tilt'};$('#fprod').value=map[type];
- $('#fmsg').value=L.cfgmsg(L.TY[type][0],L.CO[col]+(COL[col][1]?' ('+COL[col][1]+')':''));
- $('#contact').scrollIntoView({behavior:'smooth'});setTimeout(()=>$('#fname').focus({preventScroll:true}),700)});
-$('#grid').addEventListener('click',e=>{const a=e.target.closest('[data-p]');if(a)$('#fprod').value=a.dataset.p});
-$('#form').addEventListener('submit',e=>{e.preventDefault();const L=T[lang];
- const n=$('#fname').value.trim(),p=$('#fphone').value.trim();
- if(!n||!p){(n?$('#fphone'):$('#fname')).focus();$('#done').classList.add('show');$('#done p').textContent=L.req;$('#walink').hidden=true;return}
- const pr=$('#fprod').selectedOptions[0]?.textContent||'';
- const text=L.msg(n,p,$('#fcity').value.trim(),pr,$('#fmsg').value.trim());
- const a=$('#walink');a.hidden=false;a.href=`https://wa.me/${WA}?text=${encodeURIComponent(text)}`;
- $('#done p').textContent=L.fok;$('#done').classList.add('show');a.focus()});
-const gal=$('#gal');
-const step=d=>{const f=gal.querySelector('figure');const w=f?f.getBoundingClientRect().width+18:300;const rtl=getComputedStyle(gal).direction==='rtl';gal.scrollBy({left:(rtl?-d:d)*w,behavior:'smooth'})};
-$('#next').addEventListener('click',()=>step(1));$('#prev').addEventListener('click',()=>step(-1));
-gal.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){e.preventDefault();step(document.dir==='rtl'?-1:1)}if(e.key==='ArrowLeft'){e.preventDefault();step(document.dir==='rtl'?1:-1)}});
+renderStatic();
+
+document.querySelector('.langs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;lang=b.dataset.l;try{localStorage.setItem('as-lang',lang)}catch(_){}renderStatic()});
+$('#brands').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setBrand(b.dataset.b)});
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('button');if(b)pick(b.dataset.id)});
+$('#views').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setView(+b.dataset.v)});
+$('#sw').addEventListener('click',e=>{const b=e.target.closest('button');if(b){setColor(+b.dataset.c);if(view===0)setView(cur.pr.length?1:0)}});
+range.addEventListener('input',()=>{cancelAnimationFrame(raf);if(view===0)setView(cur.pr.length?1:0);win.classList.add('dirty');win.style.setProperty('--o',range.value/100);stage.style.setProperty('--o',range.value/100);clearTimeout(range.t);range.t=setTimeout(()=>win.classList.remove('dirty'),150)});
+$('#play').addEventListener('click',()=>{if(view===0&&cur.pr.length)setView(1);box.classList.remove('ph');tween(+range.value>50?0:(cur.op==='tilt'?1:.9))});
+$('#lens').addEventListener('click',()=>{const t=L();lbOpen(cur.pr.map(p=>({src:`img/p/${p.img}.webp`,t:`${cur.n} · ${t.PL[p.k]}${p.num?' · '+p.num:''}`,s:CR[cur.b]})),Math.max(0,view-1))});
+$('#photobox').addEventListener('click',()=>lbOpen([{src:`img/s/${cur.ph}.webp`,t:cur.n,s:CR[cur.b]}],0));
+$('#ask').addEventListener('click',()=>{const t=L();$('#fprod').selectedIndex=0;$('#fmsg').value=t.ser(cur.n,t.CO[col]+(RAL[col]?' ('+RAL[col]+')':''));$('#contact').scrollIntoView({behavior:'smooth'});setTimeout(()=>$('#fname').focus({preventScroll:true}),700)});
+document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>{setBrand(b.dataset.go);$('#showroom').scrollIntoView({behavior:'smooth'})}));
+$('#work').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const t=L();lbOpen(WORK.map((w,i)=>({src:`img/work/${w}.webp`,t:t.W[i][0],s:t.W[i][1]})),+b.dataset.i)});
+$('#lbx').addEventListener('click',lbClose);$('#lbp').addEventListener('click',()=>lbGo(-1));$('#lbn').addEventListener('click',()=>lbGo(1));
+$('#lb').addEventListener('click',e=>{if(e.target.id==='lb')lbClose()});
+addEventListener('keydown',e=>{if(!$('#lb').classList.contains('show'))return;if(e.key==='Escape')lbClose();const rtl=document.documentElement.dir==='rtl';if(e.key==='ArrowRight')lbGo(rtl?-1:1);if(e.key==='ArrowLeft')lbGo(rtl?1:-1)});
+$('#form').addEventListener('submit',e=>{e.preventDefault();const t=L();const n=$('#fname').value.trim(),p=$('#fphone').value.trim();const done=$('#done'),a=$('#walink');
+ if(!n||!p){(n?$('#fphone'):$('#fname')).focus();done.classList.add('show');done.querySelector('p').textContent=t.req;a.hidden=true;return}
+ const text=t.msg(n,p,$('#fcity').value.trim(),$('#fprod').selectedOptions[0]?.textContent||'',$('#fmsg').value.trim());
+ a.hidden=false;a.href=`https://wa.me/${WA}?text=${encodeURIComponent(text)}`;done.querySelector('p').textContent=t.fok;done.classList.add('show');a.focus()});
+const imgs=[...document.querySelectorAll('#slides img')];
+function show(i){slide=i;imgs.forEach((im,k)=>im.classList.toggle('on',k===i));document.querySelectorAll('#dots button').forEach((b,k)=>b.setAttribute('aria-current',k===i));$('#slidecap').textContent=L().W[HERO[i]][0]}
+let timer=setInterval(()=>show((slide+1)%imgs.length),6000);
+$('#dots').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;clearInterval(timer);show(+b.dataset.s);timer=setInterval(()=>show((slide+1)%imgs.length),6000)});
+const REEL='6966 6968 4909 4901 7704 7516 5897 3403 3847 6119 6120 3438'.split(' ');
+$('#reel').innerHTML=REEL.concat(REEL).map(m=>`<img src="img/p/${m}.webp" alt="">`).join('');
 const hdr=$('#top'),onS=()=>hdr.classList.toggle('solid',scrollY>40);addEventListener('scroll',onS,{passive:true});onS();
 const nav=$('#nav'),mb=$('#menu');
 mb.addEventListener('click',()=>{const o=nav.classList.toggle('show');mb.setAttribute('aria-expanded',o)});
 nav.addEventListener('click',e=>{if(e.target.closest('a')){nav.classList.remove('show');mb.setAttribute('aria-expanded',false)}});
 $('#yr').textContent=new Date().getFullYear();
-// intro: logo, then the sliding panes open onto the page
-const intro=$('#intro'),reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let gone=false;
+const io=new IntersectionObserver(es=>{if(es[0].isIntersecting){tween(.62);io.disconnect()}},{threshold:.5});io.observe(stage);
+const intro=$('#intro'),reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;let gone=false;
 const open=()=>{if(gone)return;gone=true;intro.classList.add('open');document.body.classList.add('ready');setTimeout(()=>intro.remove(),1300)};
-if(reduce){intro.remove();document.body.classList.add('ready')}else{intro.addEventListener('click',open);setTimeout(open,2100)}
+if(reduce){intro.remove();document.body.classList.add('ready');clearInterval(timer)}else{intro.addEventListener('click',open);setTimeout(open,2100)}
 }
 </script>
 </body>
