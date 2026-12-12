@@ -361,6 +361,52 @@ h3 { font-size: 1.1rem; font-weight: 700; }
 .mobile-tab-active { color: rgb(3 105 161); }
 .mobile-tab-active svg { stroke-width: 2.5; }
 
+/* The raised "＋ new" button in the middle of the phone tab bar */
+.mobile-fab {
+  margin-top: -18px;
+  width: 56px;
+  height: 56px;
+  border-radius: 9999px;
+  display: grid;
+  place-items: center;
+  color: white;
+  background: rgb(2 132 199);
+  box-shadow: 0 6px 16px rgb(2 132 199 / 0.35), 0 0 0 5px white;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.mobile-fab:active { transform: scale(0.94); }
+.mobile-fab-open { background: rgb(3 105 161); transform: rotate(45deg); }
+
+/* Tiles of the phone "עוד" sheet and rows of the "＋" sheet */
+.mobile-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 78px;
+  padding: 10px 4px;
+  border-radius: 16px;
+  border: 1px solid rgb(226 232 240);
+  background: rgb(248 250 252);
+  color: rgb(51 65 85);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.15;
+}
+.mobile-tile:active { background: rgb(241 245 249); }
+.mobile-tile-active { border-color: rgb(125 211 252); background: rgb(240 249 255); color: rgb(3 105 161); }
+.mobile-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 16px;
+  font-weight: 600;
+}
+
 /* Totals bar of the open document: above the phone tab bar */
 .quote-totals-bar { bottom: var(--tabbar-h); }
 @media (min-width: 1024px) { .quote-totals-bar { bottom: 0; } }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Boxes,
+  Calculator,
   ChevronDown,
   Factory,
   FilePlus2,
@@ -8,6 +9,7 @@ import {
   Layers,
   Menu,
   Package,
+  Plus,
   Scissors,
   Settings,
   SquareDashed,
@@ -17,7 +19,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import CompanyLogo from "../brand/CompanyLogo";
 import type { AppState } from "../types";
 import { useIsDevBuild } from "./devBuild";
@@ -61,11 +63,16 @@ const TOOLS_NAV: NavEntry[] = [
 ];
 const SETTINGS_NAV: NavEntry = { key: "settings", label: "הגדרות", icon: Settings };
 
-/** Bottom bar on phones: the four daily places + "more". */
-const MOBILE_TABS: NavEntry[] = [
+/** Bottom bar on phones: two places on each side of the raised "＋ new" button; "עוד" opens everything else. */
+const MOBILE_TABS_START: NavEntry[] = [
   { key: "customers", label: "לקוחות", icon: Users, also: ["quotes", "dashboard", "customer", "quote"] },
+  { key: "catalog", label: "קטלוג", icon: Boxes },
+];
+const MOBILE_TABS_END: NavEntry[] = [
   { key: "production", label: "ייצור", icon: Factory, also: ["costCatalog", "glassOrders", "profileOrders", "hardwareOrders", "motorOrders", "preframeOrders", "cuttingJobs"] },
 ];
+/** Short names for the tiles of the "עוד" sheet. */
+const TILE_LABELS: Partial<Record<AppTab, string>> = { production: "ייצור ועלויות", hardwareOrders: "פרזול", cuttingJobs: "חיתוך", catalog: "קטלוג ומחירון", rfq: "בקשות לספק" };
 
 /** Pages without their own menu entry still get a title in the top bar. */
 const PAGE_TITLES: Partial<Record<AppTab, string>> = { customer: "כרטיס לקוח", costCatalog: "מחירון ייצור", dashboard: "לקוחות", quotes: "לקוחות", quote: "מסמך" };
@@ -123,17 +130,58 @@ export default function AppSidebar({
     if (ordersActive) setOrdersOpen(true);
   }, [ordersActive]);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [newOpen, setNewOpen] = useState(false);
   useEffect(() => {
-    if (!sheetOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSheetOpen(false);
+    if (!sheetOpen && !newOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && (setSheetOpen(false), setNewOpen(false));
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [sheetOpen]);
+  }, [sheetOpen, newOpen]);
 
   const go = (key: AppTab) => {
     setSheetOpen(false);
+    setNewOpen(false);
     onNavigate(key);
   };
+  const tabButton = ({ key, label, icon: Icon, also }: NavEntry) => {
+    const active = !sheetOpen && !newOpen && isActive({ key, label, icon: Icon, also }, tab);
+    return (
+      <button key={key} type="button" className={`mobile-tab ${active ? "mobile-tab-active" : ""}`} aria-current={active ? "page" : undefined} onClick={() => go(key)}>
+        <Icon className="w-5 h-5" aria-hidden />
+        <span>{label}</span>
+      </button>
+    );
+  };
+  const tile = (entry: NavEntry) => {
+    const Icon = entry.icon;
+    const active = isActive(entry, tab);
+    return (
+      <button
+        key={entry.key}
+        type="button"
+        onClick={() => go(entry.key)}
+        aria-current={active ? "page" : undefined}
+        className={`mobile-tile ${active ? "mobile-tile-active" : ""}`}
+      >
+        <Icon className="w-6 h-6" aria-hidden />
+        <span>{TILE_LABELS[entry.key] ?? entry.label}</span>
+      </button>
+    );
+  };
+  const sheetFrame = (label: string, onClose: () => void, body: ReactNode) => (
+    <div className="lg:hidden fixed inset-0 z-[44] bg-slate-900/50 flex items-end" onClick={onClose}>
+      <div
+        className="w-full max-h-[85dvh] overflow-y-auto bg-white rounded-t-3xl shadow-xl px-3 pt-2 pb-[calc(env(safe-area-inset-bottom)+var(--tabbar-h)+0.5rem)]"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+      >
+        <div className="mx-auto mb-2 h-1.5 w-12 rounded-full bg-slate-200" aria-hidden />
+        {body}
+      </div>
+    </div>
+  );
 
   const item = (entry: NavEntry) => {
     const Icon = entry.icon;
@@ -243,42 +291,68 @@ export default function AppSidebar({
             )}
           </div>
           {cloudBadge(true)}
-          <button type="button" className="btn btn-primary px-3" onClick={onNewQuote} aria-label="הצעה חדשה">
-            <FilePlus2 className="w-4 h-4" aria-hidden />
-            <span className="hidden sm:inline">הצעה חדשה</span>
-          </button>
         </div>
       </header>
 
-      {/* Phones and tablets: bottom tab bar */}
+      {/* Phones and tablets: bottom tab bar — לקוחות, קטלוג, ＋ חדש, ייצור, עוד */}
       <nav className="mobile-tabbar lg:hidden" aria-label="ניווט ראשי">
-        {MOBILE_TABS.map(({ key, label, icon: Icon, also }) => {
-          const active = isActive({ key, label, icon: Icon, also }, tab);
-          return (
-            <button key={key} type="button" className={`mobile-tab ${active ? "mobile-tab-active" : ""}`} aria-current={active ? "page" : undefined} onClick={() => go(key)}>
-              <Icon className="w-5 h-5" aria-hidden />
-              <span>{label}</span>
-            </button>
-          );
-        })}
-        <button type="button" className={`mobile-tab ${sheetOpen ? "mobile-tab-active" : ""}`} onClick={() => setSheetOpen(true)} aria-expanded={sheetOpen}>
+        {MOBILE_TABS_START.map(tabButton)}
+        <div className="flex items-start justify-center">
+          <button
+            type="button"
+            className={`mobile-fab ${newOpen ? "mobile-fab-open" : ""}`}
+            onClick={() => (setSheetOpen(false), setNewOpen((v) => !v))}
+            aria-expanded={newOpen}
+            aria-label="חדש: הצעה, לקוח או בקשה לספק"
+          >
+            <Plus className="w-7 h-7" aria-hidden />
+          </button>
+        </div>
+        {MOBILE_TABS_END.map(tabButton)}
+        <button type="button" className={`mobile-tab ${sheetOpen ? "mobile-tab-active" : ""}`} onClick={() => (setNewOpen(false), setSheetOpen((v) => !v))} aria-expanded={sheetOpen}>
           <Menu className="w-5 h-5" aria-hidden />
           <span>עוד</span>
         </button>
       </nav>
 
-      {/* Phones and tablets: "more" sheet with the whole menu */}
-      {sheetOpen && (
-        <div className="lg:hidden fixed inset-0 z-[55] bg-slate-900/50 flex items-end" onClick={() => setSheetOpen(false)}>
-          <div
-            className="w-full max-h-[85dvh] overflow-y-auto bg-white rounded-t-3xl shadow-xl px-3 pt-2 pb-[calc(env(safe-area-inset-bottom)+1rem)]"
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-label="תפריט"
-          >
-            <div className="mx-auto mb-2 h-1.5 w-12 rounded-full bg-slate-200" aria-hidden />
-            <div className="flex items-center justify-between px-1 pb-2">
+      {/* "＋": what can be started from anywhere */}
+      {newOpen &&
+        sheetFrame(
+          "חדש",
+          () => setNewOpen(false),
+          <div className="grid gap-2">
+            <div className="font-bold px-1">חדש</div>
+            <button type="button" className="mobile-action bg-sky-600 text-white" onClick={() => (setNewOpen(false), onNewQuote())}>
+              <FilePlus2 className="w-5 h-5" aria-hidden />
+              <span className="grid text-start">
+                <span>הצעת מחיר חדשה</span>
+                <span className="text-xs font-normal opacity-80">{customer ? `ל${customer.name}` : "ללקוח חדש או קיים"}</span>
+              </span>
+            </button>
+            <button type="button" className="mobile-action bg-slate-100 text-slate-800" onClick={() => (setNewOpen(false), onNewCustomer())}>
+              <UserPlus className="w-5 h-5" aria-hidden />
+              <span className="grid text-start">
+                <span>לקוח חדש</span>
+                <span className="text-xs font-normal text-slate-500">שם, טלפון וכתובת</span>
+              </span>
+            </button>
+            <button type="button" className="mobile-action bg-slate-100 text-slate-800" onClick={() => go("rfq")}>
+              <Truck className="w-5 h-5" aria-hidden />
+              <span className="grid text-start">
+                <span>בקשת מחיר מספק</span>
+                <span className="text-xs font-normal text-slate-500">שליחת רשימה לספק וקבלת הצעה</span>
+              </span>
+            </button>
+          </div>
+        )}
+
+      {/* "עוד": every page as tiles */}
+      {sheetOpen &&
+        sheetFrame(
+          "תפריט",
+          () => setSheetOpen(false),
+          <div className="grid gap-3">
+            <div className="flex items-center justify-between px-1">
               <div>
                 <div className="font-bold">תפריט</div>
                 {devBadge}
@@ -287,26 +361,33 @@ export default function AppSidebar({
                 <X className="w-5 h-5" aria-hidden />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2 mb-2">
-              <button type="button" className="btn btn-primary justify-center py-2.5" onClick={() => (setSheetOpen(false), onNewQuote())}>
-                <FilePlus2 className="w-4 h-4" aria-hidden />
-                הצעה חדשה
+            {customer && (
+              <button
+                type="button"
+                className="flex items-center gap-3 rounded-2xl border border-sky-100 bg-sky-50 px-3 py-2.5 text-start"
+                onClick={() => (setSheetOpen(false), onOpenCustomer(customer.id))}
+              >
+                <span className="grid place-items-center w-9 h-9 rounded-full bg-sky-600 text-white text-xs font-bold shrink-0">{customerInitials(customer.name)}</span>
+                <span className="grid min-w-0">
+                  <span className="text-xs text-sky-700">הלקוח הפתוח</span>
+                  <span className="font-semibold truncate">{customer.name}</span>
+                </span>
               </button>
-              <button type="button" className="btn btn-secondary justify-center py-2.5" onClick={() => (setSheetOpen(false), onNewCustomer())}>
-                <UserPlus className="w-4 h-4" aria-hidden />
-                לקוח חדש
-              </button>
-            </div>
-            <nav className="grid gap-1 mobile-sheet-nav">
-              {navBody}
-              <div className="pt-2 mt-1 border-t border-slate-200 grid gap-1">
-                {cloudBadge(false)}
-                {item(SETTINGS_NAV)}
+            )}
+            <section className="grid gap-1.5">
+              <div className="text-xs font-semibold text-slate-500 px-1">הזמנות לספקים</div>
+              <div className="grid grid-cols-3 gap-2">{ORDERS_NAV.filter((e) => e.key !== "production").map(tile)}</div>
+            </section>
+            <section className="grid gap-1.5">
+              <div className="text-xs font-semibold text-slate-500 px-1">כלים</div>
+              <div className="grid grid-cols-3 gap-2">
+                {/* לקוחות, קטלוג and ייצור are on the bar itself */}
+                {[{ key: "costCatalog" as AppTab, label: "מחירון ייצור", icon: Calculator }, ...TOOLS_NAV.filter((e) => e.key !== "catalog"), SETTINGS_NAV].map(tile)}
               </div>
-            </nav>
+            </section>
+            {cloudBadge(false) && <div className="pt-2 border-t border-slate-200">{cloudBadge(false)}</div>}
           </div>
-        </div>
-      )}
+        )}
     </>
   );
 }
