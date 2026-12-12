@@ -409,6 +409,10 @@ h3 { font-size: 1.1rem; font-weight: 700; }
   font-weight: 600;
 }
 
+/* An order's pinned actions (add / print / WhatsApp): above the phone tab bar and clear of its raised ＋ */
+.order-action-bar { bottom: calc(var(--tabbar-h) + 24px); }
+@media (min-width: 1024px) { .order-action-bar { bottom: 0; } }
+
 /* Totals bar of the open document: above the phone tab bar */
 .quote-totals-bar { bottom: var(--tabbar-h); }
 @media (min-width: 1024px) { .quote-totals-bar { bottom: 0; } }

@@ -371,10 +371,12 @@ export function PreframeOrderTab({
       </div>
 
       {/* Pinned to the bottom of the screen while the order scrolls: add, print, send */}
-      <div className="sticky bottom-0 z-20 -mx-4 -mb-4 mt-1 flex flex-wrap items-center gap-2 rounded-b-2xl border-t border-slate-200 bg-white/95 px-4 py-2.5 shadow-[0_-6px_14px_rgba(15,23,42,0.07)] backdrop-blur">
-        <button type="button" className="btn btn-primary" onClick={openAdd}>
+      <div className="order-action-bar sticky z-20 -mx-4 -mb-4 mt-1 flex items-center gap-2 rounded-b-2xl border-t border-slate-200 bg-white/95 px-3 sm:px-4 py-2.5 shadow-[0_-6px_14px_rgba(15,23,42,0.07)] backdrop-blur">
+        <button type="button" className="btn btn-primary" onClick={openAdd} aria-label={view === "blind" ? "הוספת משקוף עיוור" : "הוספת פריקסט"}>
           <Plus className="w-4 h-4" aria-hidden />
-          {view === "blind" ? "הוספת משקוף עיוור" : "הוספת פריקסט"}
+          {/* short on a phone, so the three buttons fit on one line */}
+          <span className="sm:hidden">הוספה</span>
+          <span className="hidden sm:inline">{view === "blind" ? "הוספת משקוף עיוור" : "הוספת פריקסט"}</span>
         </button>
         <span className="flex-1" />
         <button type="button" className="btn btn-secondary" onClick={onPrintPdf} disabled={!anything} title="ה-PDF לספק, להדפסה">
