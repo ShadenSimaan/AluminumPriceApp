@@ -22,6 +22,8 @@ type CustomersPageProps = {
   onDeleteCustomer: (customerId: string) => void;
   onDuplicateCustomer: (customerId: string) => void;
   onImportCustomers: (rows: DraftRow[]) => void;
+  /** Shown inside the documents page (no own card and title). */
+  embedded?: boolean;
 };
 
 type Filter = "all" | "approved" | "open" | "none";
@@ -42,6 +44,7 @@ const CustomersPage: React.FC<CustomersPageProps> = ({
   onDeleteCustomer,
   onDuplicateCustomer,
   onImportCustomers,
+  embedded = false,
 }) => {
   const [importOpen, setImportOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
@@ -69,11 +72,24 @@ const CustomersPage: React.FC<CustomersPageProps> = ({
 
   return (
     <section className="grid gap-4 min-w-0 w-full max-w-full">
-      <div className="card p-4 sm:p-5 grid gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className={embedded ? "grid gap-3" : "card p-4 sm:p-5 grid gap-4"}>
+        {!embedded && (
           <div className="min-w-0">
             <h1 className="text-2xl font-bold text-slate-900">לקוחות</h1>
             <p className="text-sm text-slate-500 mt-0.5">בוחרים לקוח — ומשם הצעות המחיר, הייצור וכל ההזמנות שלו</p>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-0 basis-full sm:basis-[14rem]">
+            <Search className="absolute top-1/2 -translate-y-1/2 start-3 h-5 w-5 text-slate-400 pointer-events-none" aria-hidden />
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="חיפוש לפי שם, טלפון או אימייל"
+              aria-label="חיפוש לקוח"
+              className="w-full rounded-xl border border-slate-300 bg-white ps-10 pe-3 py-2.5 text-base"
+            />
           </div>
           <div className="flex gap-2 w-full sm:w-auto">
             <button type="button" className="btn btn-primary flex-1 sm:flex-none justify-center py-2.5" onClick={onNewCustomer}>
@@ -85,17 +101,6 @@ const CustomersPage: React.FC<CustomersPageProps> = ({
               <span className="hidden sm:inline">ייבוא</span>
             </button>
           </div>
-        </div>
-        <div className="relative">
-          <Search className="absolute top-1/2 -translate-y-1/2 start-3 h-5 w-5 text-slate-400 pointer-events-none" aria-hidden />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="חיפוש לפי שם, טלפון או אימייל"
-            aria-label="חיפוש לקוח"
-            className="w-full rounded-xl border border-slate-300 bg-white ps-10 pe-3 py-3 text-base"
-          />
         </div>
         <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1 pb-0.5" role="tablist" aria-label="סינון לקוחות">
           {FILTERS.map((f) => (

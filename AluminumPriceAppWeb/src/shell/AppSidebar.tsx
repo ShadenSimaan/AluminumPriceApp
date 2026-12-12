@@ -4,8 +4,6 @@ import {
   ChevronDown,
   Factory,
   FilePlus2,
-  FileText,
-  Files,
   Hammer,
   Layers,
   Menu,
@@ -38,11 +36,9 @@ type NavEntry = {
   also?: AppTab[];
 };
 
-/** Daily work: customers first, then documents. */
+/** Daily work: customers and all their documents in one place; the open customer is listed right under it. */
 const MAIN_NAV: NavEntry[] = [
-  { key: "customers", label: "לקוחות", icon: Users, hint: "בוחרים לקוח ומשם כל ההצעות וההזמנות שלו" },
-  { key: "quote", label: "המסמך הפתוח", icon: FileText, hint: "ההצעה או החשבון שעובדים עליו כעת" },
-  { key: "quotes", label: "מסמכים", icon: Files, hint: "כל ההצעות והחשבונות — סיכום החודש, מעקב אחרי לקוחות וחיפוש", also: ["dashboard"] },
+  { key: "customers", label: "לקוחות", icon: Users, hint: "הלקוחות וכל ההצעות והחשבונות — סיכום החודש, מעקב וחיפוש", also: ["quotes", "dashboard"] },
 ];
 
 /**
@@ -55,7 +51,7 @@ const ORDERS_NAV: NavEntry[] = [
   { key: "profileOrders", label: "פרופילים", icon: Package, hint: "הזמנת פרופילים — ההגדרות בתוך הדף" },
   { key: "hardwareOrders", label: "פרזול ואביזרים", icon: Hammer, hint: "הזמנת פרזול — ההגדרות בתוך הדף" },
   { key: "motorOrders", label: "מנועים", icon: Zap, hint: "הזמנת מנועים — המחירון בתוך הדף" },
-  { key: "preframeOrders", label: "פריקסטים", icon: SquareDashed, hint: "מסגרות לפתח לפני התקנת החלון — רוחב × גובה" },
+  { key: "preframeOrders", label: "פריקסטים", icon: SquareDashed, hint: "מסגרות לפתח לפני התקנת החלון — מידות לתריס ולחלון, עם שרטוט" },
   { key: "cuttingJobs", label: "חיתוך פרופילים", icon: Scissors, hint: "רשימות חיתוך — ההגדרות בתוך הדף" },
 ];
 
@@ -67,14 +63,12 @@ const SETTINGS_NAV: NavEntry = { key: "settings", label: "הגדרות", icon: S
 
 /** Bottom bar on phones: the four daily places + "more". */
 const MOBILE_TABS: NavEntry[] = [
-  { key: "customers", label: "לקוחות", icon: Users, also: ["customer"] },
-  { key: "quote", label: "המסמך", icon: FileText },
-  { key: "quotes", label: "מסמכים", icon: Files, also: ["dashboard"] },
+  { key: "customers", label: "לקוחות", icon: Users, also: ["quotes", "dashboard", "customer", "quote"] },
   { key: "production", label: "ייצור", icon: Factory, also: ["costCatalog", "glassOrders", "profileOrders", "hardwareOrders", "motorOrders", "preframeOrders", "cuttingJobs"] },
 ];
 
 /** Pages without their own menu entry still get a title in the top bar. */
-const PAGE_TITLES: Partial<Record<AppTab, string>> = { customer: "כרטיס לקוח", costCatalog: "מחירון ייצור", dashboard: "מסמכים" };
+const PAGE_TITLES: Partial<Record<AppTab, string>> = { customer: "כרטיס לקוח", costCatalog: "מחירון ייצור", dashboard: "לקוחות", quotes: "לקוחות", quote: "מסמך" };
 
 const ALL_NAV = [...MAIN_NAV, ...ORDERS_NAV, ...TOOLS_NAV, SETTINGS_NAV];
 
@@ -96,7 +90,6 @@ export default function AppSidebar({
   onNewCustomer,
   customer,
   onOpenCustomer,
-  customerCount,
   quoteCount,
   cloud,
   onOpenCloud,
@@ -108,7 +101,6 @@ export default function AppSidebar({
   /** The customer being worked on (their card is one click away). */
   customer?: { id: string; name: string };
   onOpenCustomer: (id: string) => void;
-  customerCount: number;
   quoteCount: number;
   /** Cloud sync state (hidden when the cloud is not set up). */
   cloud?: CloudSync;
@@ -146,7 +138,7 @@ export default function AppSidebar({
   const item = (entry: NavEntry) => {
     const Icon = entry.icon;
     const active = isActive(entry, tab);
-    const count = entry.key === "customers" ? customerCount : entry.key === "quotes" ? quoteCount : 0;
+    const count = entry.key === "customers" ? quoteCount : 0;
     return (
       <button
         key={entry.key}
@@ -163,7 +155,7 @@ export default function AppSidebar({
     );
   };
 
-  /** The customer being worked on, right under לקוחות: one click to their card. */
+  /** The customer being worked on, right under לקוחות: one click to their card (also lit while on their document). */
   const customerItem = customer && (
     <button
       key="current-customer"
@@ -172,8 +164,8 @@ export default function AppSidebar({
         setSheetOpen(false);
         onOpenCustomer(customer.id);
       }}
-      aria-current={tab === "customer" ? "page" : undefined}
-      className={`nav-item w-full ps-6 ${tab === "customer" ? "nav-item-active" : ""}`}
+      aria-current={tab === "customer" || tab === "quote" ? "page" : undefined}
+      className={`nav-item w-full ps-6 ${tab === "customer" || tab === "quote" ? "nav-item-active" : ""}`}
       title="כרטיס הלקוח: הצעות, ייצור וכל ההזמנות"
     >
       <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-sky-600 text-white text-[10px] font-bold shrink-0">{customerInitials(customer.name)}</span>

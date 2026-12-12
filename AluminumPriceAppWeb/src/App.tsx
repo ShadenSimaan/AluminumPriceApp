@@ -90,12 +90,17 @@ function createAddonsFromGlobal(globalAddons: Addon[]): Addon[] {
   return globalAddons.map((a) => ({ ...a, checked: false }));
 }
 
+/** Every launch opens on the customer list (the open document stays under "המסמך הפתוח"). */
+function startOnCustomerList(s: AppState): AppState {
+  return { ...s, ui: { ...s.ui, tab: "customers", settingsOpen: false, profilesSettingsOpen: false, orderSettings: false, glassSettings: false } };
+}
+
 /** ===== Validate + migrate any LS object to the proper shape ===== */
 function hydrateState(): AppState {
   const raw = localStorage.getItem(LS_KEY);
   if (!raw) return structuredClone(DEFAULT_STATE);
   try {
-    return normalizeState(JSON.parse(raw));
+    return startOnCustomerList(normalizeState(JSON.parse(raw)));
   } catch (e) {
     try {
       localStorage.setItem(LS_KEY + ":backup", raw);
@@ -622,7 +627,7 @@ export default function App() {
           `startup source=${source} file(customers=${fileState?.customers?.length ?? "-"} quotes=${fileState?.quotes?.length ?? "-"} savedAt=${fileState?.[SAVED_AT_KEY] ?? 0}) local(hasData=${local.hasData} savedAt=${local.savedAt} customers=${state.customers.length})`
         );
         if (source === "file" && fileState) {
-          setState(normalizeState(fileState));
+          setState(startOnCustomerList(normalizeState(fileState)));
         } else {
           // Keep localStorage's newer data and write it to the file.
           setState((s) => ({ ...s }));
@@ -1923,7 +1928,6 @@ export default function App() {
         onNewCustomer={() => setCustomerForm({ mode: "new" })}
         customer={activeCustomer ? { id: activeCustomer.id, name: activeCustomer.name } : undefined}
         onOpenCustomer={openCustomer}
-        customerCount={state.customers.length}
         quoteCount={state.quotes.length}
         cloud={cloud}
         onOpenCloud={() => setCloudOpen(true)}
@@ -1944,8 +1948,23 @@ export default function App() {
           />
         )}
         {/* Pages */}
-        {state.ui.tab === "quotes" || state.ui.tab === "dashboard" ? (
+        {state.ui.tab === "quotes" || state.ui.tab === "dashboard" || state.ui.tab === "customers" ? (
           <QuotesPage
+            key={state.ui.tab === "customers" ? "customers" : "quotes"}
+            initialView={state.ui.tab === "customers" ? "customers" : undefined}
+            customersList={
+              <CustomersPage
+                embedded
+                customers={state.customers}
+                quotes={state.quotes}
+                onOpenCustomer={openCustomer}
+                onNewCustomer={() => setCustomerForm({ mode: "new" })}
+                onOpenPdfFolder={isTauri() ? handleOpenPdfFolder : undefined}
+                onDeleteCustomer={deleteCustomer}
+                onDuplicateCustomer={duplicateCustomer}
+                onImportCustomers={importCustomers}
+              />
+            }
             quotes={state.quotes}
             customers={state.customers}
             profiles={state.profiles}
@@ -2010,17 +2029,6 @@ export default function App() {
               onConvertToCustomerQuote={convertRfqToCustomerQuote}
             />
           </React.Suspense>
-        ) : state.ui.tab === "customers" ? (
-          <CustomersPage
-            customers={state.customers}
-            quotes={state.quotes}
-            onOpenCustomer={openCustomer}
-            onNewCustomer={() => setCustomerForm({ mode: "new" })}
-            onOpenPdfFolder={isTauri() ? handleOpenPdfFolder : undefined}
-            onDeleteCustomer={deleteCustomer}
-            onDuplicateCustomer={duplicateCustomer}
-            onImportCustomers={importCustomers}
-          />
         ) : state.ui.tab === "customer" && state.ui.customerId ? (
           <React.Suspense fallback={<div className="card p-6 text-center text-slate-500">…</div>}>
             <CustomerHubPage

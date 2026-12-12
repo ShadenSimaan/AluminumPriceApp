@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { ChevronDown, Copy, Factory, FilePlus2, PhoneCall, Search, Trash2 } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { ChevronDown, Copy, Factory, FilePlus2, Files, PhoneCall, Search, Trash2, Users } from "lucide-react";
 import type { Customer, Manufacturer, Profile, Quote } from "../types";
 import { documentTypeLabel } from "../types";
 import ManufacturerBadge from "../quote/ManufacturerBadge";
@@ -13,6 +13,10 @@ const date = new Intl.DateTimeFormat("he-IL", { dateStyle: "medium" });
 type DocFilter = "all" | "quote" | "payment_request";
 
 const DAY = 24 * 60 * 60 * 1000;
+
+export type QuotesView = "customers" | "documents";
+/** The list chosen last in this run of the app; every launch starts on the customers. */
+let lastView: QuotesView = "customers";
 
 /**
  * Every saved quotation and payment request: the month in numbers and the customers to call back on top (what the
@@ -30,6 +34,8 @@ export default function QuotesPage({
   onSetStatus,
   onNewQuote,
   onOpenProduction,
+  customersList,
+  initialView,
 }: {
   quotes: Quote[];
   customers: Customer[];
@@ -43,7 +49,16 @@ export default function QuotesPage({
   onNewQuote: () => void;
   /** Costing, supplier orders and cutting for a saved quotation. */
   onOpenProduction?: (id: string) => void;
+  /** The customer list (search, filters, cards), shown in the "לפי לקוח" view. */
+  customersList: ReactNode;
+  /** Forces a view (e.g. "back to customers"); otherwise the last one chosen. */
+  initialView?: QuotesView;
 }) {
+  const [view, setViewState] = useState<QuotesView>(initialView ?? lastView);
+  const setView = (v: QuotesView) => {
+    lastView = v;
+    setViewState(v);
+  };
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<QuoteStatus | "all">("all");
   const [docFilter, setDocFilter] = useState<DocFilter>("all");
@@ -86,8 +101,10 @@ export default function QuotesPage({
     <section className="card p-4 sm:p-5 w-full min-w-0 grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold">מסמכים</h2>
-          <p className="text-sm text-slate-500">כל ההצעות והחשבונות השמורים. לחיצה על שורה פותחת את המסמך.</p>
+          <h2 className="text-xl font-semibold">לקוחות</h2>
+          <p className="text-sm text-slate-500">
+            {view === "customers" ? "בוחרים לקוח — ומשם ההצעות, הייצור וכל ההזמנות שלו." : "כל ההצעות והחשבונות השמורים. לחיצה על שורה פותחת את המסמך."}
+          </p>
         </div>
         <button type="button" className="btn btn-primary" onClick={onNewQuote}>
           <FilePlus2 className="w-4 h-4" aria-hidden />
@@ -97,8 +114,8 @@ export default function QuotesPage({
 
       {quotes.length > 0 && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-          <Kpi label="הצעות פתוחות" value={String(stats.openCount)} hint={`שווי ${money.format(stats.openValue)}`} onClick={() => setStatusFilter("sent")} />
-          <Kpi label="אושרו החודש" value={money.format(stats.approvedThisMonthValue)} hint={`${stats.approvedThisMonthCount} הצעות`} onClick={() => setStatusFilter("approved")} />
+          <Kpi label="הצעות פתוחות" value={String(stats.openCount)} hint={`שווי ${money.format(stats.openValue)}`} onClick={() => (setView("documents"), setStatusFilter("sent"))} />
+          <Kpi label="אושרו החודש" value={money.format(stats.approvedThisMonthValue)} hint={`${stats.approvedThisMonthCount} הצעות`} onClick={() => (setView("documents"), setStatusFilter("approved"))} />
           <Kpi label="נוצרו החודש" value={String(stats.createdThisMonth)} />
           <Kpi label="אחוז סגירה" value={stats.winRate == null ? "—" : `${Math.round(stats.winRate * 100)}%`} hint="מתוך שאושרו או נדחו" />
         </div>
@@ -144,6 +161,32 @@ export default function QuotesPage({
         </div>
       )}
 
+      <div className="inline-flex justify-self-start rounded-xl border border-slate-200 bg-slate-100 p-1 gap-1" role="tablist" aria-label="תצוגה">
+        {([
+          ["customers", "לפי לקוח", Users, customers.length],
+          ["documents", "כל המסמכים", Files, quotes.length],
+        ] as const).map(([key, label, Icon, n]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={view === key}
+            onClick={() => setView(key)}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+              view === key ? "bg-white text-sky-700 shadow-sm" : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <Icon className="w-4 h-4" aria-hidden />
+            {label}
+            <span className={`text-xs ${view === key ? "text-sky-500" : "text-slate-400"}`}>{n}</span>
+          </button>
+        ))}
+      </div>
+
+      {view === "customers" ? (
+        customersList
+      ) : (
+      <>
       <div className="flex flex-wrap items-center gap-2">
         <label className="relative flex-1 min-w-0 basis-full sm:basis-[14rem]">
           <Search className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-slate-400" aria-hidden />
@@ -293,6 +336,8 @@ export default function QuotesPage({
           </div>
         </div>
         </>
+      )}
+      </>
       )}
     </section>
   );
