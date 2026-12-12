@@ -1106,12 +1106,16 @@ const QuotePage: React.FC<QuotePageProps> = ({
           <FileDown className="w-4 h-4 shrink-0" aria-hidden />
           ייצוא PDF
         </button>
-        {onSendWhatsapp && whatsappPhone && (
+        {onSendWhatsapp && (
           <button
             type="button"
             className="btn text-white bg-[#25D366] hover:bg-[#1ebe5b] border border-[#1ebe5b]"
             onClick={onSendWhatsapp}
-            title={`שליחת ה-PDF ללקוח בוואטסאפ (${whatsappPhoneRaw || state.current.customerPhone})`}
+            title={
+              whatsappPhone
+                ? `שליחת ה-PDF ללקוח בוואטסאפ (${whatsappPhoneRaw || state.current.customerPhone})`
+                : "שיתוף ה-PDF (וואטסאפ או כל אפליקציה). לשליחה ישר ללקוח — מוסיפים טלפון בכרטיס הלקוח"
+            }
           >
             <WhatsappIcon className="w-4 h-4 shrink-0" />
             שליחה בוואטסאפ

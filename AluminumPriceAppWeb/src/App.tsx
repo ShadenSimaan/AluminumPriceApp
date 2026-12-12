@@ -1,8 +1,8 @@
 // FILE: src/App.tsx
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Settings } from "lucide-react";
-import { exportQuotePdf, getPdfFilename, openPdfSaveFolder, pdfCompanyNames, printQuotePdf } from "./pdfExporter";
-import { buildWhatsappMessage, normalizeWhatsappPhone, sendPdfOnWhatsapp } from "./share/whatsapp";
+import { buildQuotePdfForSharing, exportQuotePdf, getPdfFilename, openPdfSaveFolder, pdfCompanyNames, printQuotePdf } from "./pdfExporter";
+import { buildWhatsappMessage, normalizeWhatsappPhone, sendPdfOnWhatsapp, whatsappSentMessage } from "./share/whatsapp";
 import { AppCurrentState, AppState, Customer, LineItem, Profile, FreeFormAddition, Addon, Quote, documentTypeLabel, normalizeDocumentType } from "./types";
 import { readStateFromFile, writeStateToFile, isTauri, getDataFilePath, SAVED_AT_KEY, chooseStartupSource, stateHasData, logDataEvent } from "./storage";
 import QuotePage from "./QuotePage";
@@ -1337,13 +1337,12 @@ export default function App() {
     }
   };
 
-  /** Saves the quote, exports the PDF exactly like יצוא PDF (same folder and file), and opens the customer's WhatsApp chat with that file. */
+  /**
+   * Saves the quote, exports the PDF exactly like יצוא PDF (same folder and file), and opens the customer's WhatsApp
+   * chat with that file; with no phone for the customer, shares the PDF instead.
+   */
   const handleSendWhatsapp = async () => {
     const phone = normalizeWhatsappPhone(customerPhoneFor(state));
-    if (!phone) {
-      showToast("לא הוזן מספר טלפון תקין ללקוח — הוסף/י טלפון בכרטיס הלקוח", "error");
-      return;
-    }
     if (!state.current.customerName.trim()) {
       showToast("אנא הזן/י שם לקוח לפני שליחה", "error");
       return;
@@ -1368,11 +1367,24 @@ export default function App() {
         manufacturers: nextState.manufacturers,
         glassTypes: nextState.production.settings.glassTypes,
       });
-      // Same file as יצוא PDF, saved in the PDF folder but not opened in a viewer.
-      const exported = await exportQuotePdf(payload, { openAfterSave: false });
-      if (exported.success === false) {
-        showToast(exported.error, "error");
-        return;
+      // Desktop: the same file as יצוא PDF, saved in the PDF folder but not opened in a viewer. Browser / phone: built
+      // in memory, so it can go to the share sheet (or be downloaded once) instead of opening a tab.
+      let savedPath: string | undefined;
+      let bytes: Uint8Array | undefined;
+      if (isTauri()) {
+        const exported = await exportQuotePdf(payload, { openAfterSave: false });
+        if (exported.success === false) {
+          showToast(exported.error, "error");
+          return;
+        }
+        savedPath = exported.savedPath;
+      } else {
+        const built = await buildQuotePdfForSharing(payload);
+        if (built.success === false) {
+          showToast(built.error, "error");
+          return;
+        }
+        bytes = built.bytes;
       }
       const filename = getPdfFilename(
         payload.customerName,
@@ -1391,19 +1403,12 @@ export default function App() {
         showTotal: nextState.current.showTotals !== false,
         companyName: nextState.rfqSettings?.companyDefaults?.name,
       });
-      const result = await sendPdfOnWhatsapp({ savedPath: exported.savedPath, filename, phone, message });
+      const result = await sendPdfOnWhatsapp({ savedPath, bytes, filename, phone, message });
       if (result.success === false) {
         showToast(result.error, "error");
         return;
       }
-      showToast(
-        result.fileOnClipboard
-          ? "וואטסאפ נפתח עם ההודעה. ה-PDF הועתק — לחצו Ctrl+V בצ׳אט ואז Enter לשליחה."
-          : result.via === "web"
-            ? "וואטסאפ נפתח עם ההודעה. גררו את קובץ ה-PDF (מהתיקייה שנפתחה / ההורדות) לצ׳אט ושלחו."
-            : "וואטסאפ נפתח עם ההודעה. צרפו את ה-PDF ושלחו.",
-        "success"
-      );
+      showToast(whatsappSentMessage(result), "success");
     } catch (err: any) {
       showToast(err?.message || String(err) || "שגיאה בשליחה לוואטסאפ", "error");
     }

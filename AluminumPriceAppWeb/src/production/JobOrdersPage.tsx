@@ -305,7 +305,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
   }
   const companyName = state.rfqSettings?.companyDefaults?.name || DEFAULT_COMPANY_NAME;
 
-  /** Builds the supplier PDF and opens WhatsApp to the supplier's phone with the order message. */
+  /** Builds the supplier PDF and opens WhatsApp to the supplier's phone with the order message; with no phone, shares the PDF. */
   async function sendToSupplier(args: {
     orderLabel: string;
     supplierName: string;
@@ -318,16 +318,12 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
     build: () => Promise<Uint8Array>;
   }) {
     const phone = normalizeWhatsappPhone(args.phone);
-    if (!phone) {
-      const who = args.supplierName.trim() ? `לספק ״${args.supplierName.trim()}״` : "לספק";
-      showToast(args.phone?.trim() ? `מספר הטלפון ${who} לא תקין — תקנו ב${args.whereToSet}` : `אין טלפון ${who} — הוסיפו אותו ב${args.whereToSet}`, "error");
-      return;
-    }
+    const badPhone = !phone && !!args.phone?.trim();
     try {
       const bytes = await args.build();
       const message = supplierOrderMessage({ greet: args.contact || args.supplierName, orderLabel: args.orderLabel, customerName: customer, quoteLabel, summary: args.summary, companyName });
       const res = await sendPdfOnWhatsapp({ bytes, filename: args.filename, phone, message });
-      if (res.success) showToast(whatsappSentMessage(res), "success");
+      if (res.success) showToast((badPhone ? `מספר הטלפון לא תקין (תקנו ב${args.whereToSet}) — ` : "") + whatsappSentMessage(res), "success");
       else showToast(res.error, "error");
     } catch (e) {
       fail(e);

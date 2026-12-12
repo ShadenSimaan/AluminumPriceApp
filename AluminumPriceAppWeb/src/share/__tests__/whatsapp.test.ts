@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildWhatsappMessage, normalizeWhatsappPhone, powershellEncoded, whatsappLinks } from "../whatsapp";
+import { buildWhatsappMessage, normalizeWhatsappPhone, powershellEncoded, whatsappLinks, whatsappSentMessage } from "../whatsapp";
 
 describe("WhatsApp sharing", () => {
   it("normalises Israeli and international numbers", () => {
@@ -25,6 +25,13 @@ describe("WhatsApp sharing", () => {
     const l = whatsappLinks("972501234567", "שלום");
     expect(l.desktop).toBe("whatsapp://send?phone=972501234567&text=%D7%A9%D7%9C%D7%95%D7%9D");
     expect(l.web).toBe("https://wa.me/972501234567?text=%D7%A9%D7%9C%D7%95%D7%9D");
+  });
+
+  it("without a number, opens WhatsApp's chat picker instead of a chat", () => {
+    expect(whatsappLinks(null, "שלום")).toEqual({ desktop: "whatsapp://send?text=%D7%A9%D7%9C%D7%95%D7%9D", web: "https://wa.me/?text=%D7%A9%D7%9C%D7%95%D7%9D" });
+    expect(whatsappSentMessage({ via: "desktop", fileOnClipboard: true, direct: false })).toContain("בחרו למי לשלוח");
+    expect(whatsappSentMessage({ via: "desktop", fileOnClipboard: true, direct: true })).toContain("בשיחה");
+    expect(whatsappSentMessage({ via: "share", fileOnClipboard: false })).toContain("ה-PDF מצורף");
   });
 
   it("encodes the clipboard command as UTF-16LE base64 (keeps Hebrew file names intact)", () => {

@@ -379,11 +379,8 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onOpenProductio
 
   const message = orderMessage(order, settings, DEFAULT_COMPANY_NAME);
   async function sendWhatsapp() {
+    // no phone in מפעלי זכוכית → the PDF is shared instead
     const phone = normalizeWhatsappPhone(supplier?.phone);
-    if (!phone) {
-      showToast("אין מספר וואטסאפ למפעל הזכוכית — הוסיפו טלפון בהגדרות זכוכית ← מפעלי זכוכית", "error");
-      return;
-    }
     try {
       const bytes = await buildPdf(false);
       const res = await sendPdfOnWhatsapp({ bytes, filename: filename("pdf"), phone, message });
@@ -476,7 +473,7 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onOpenProductio
               <FileDown className="w-4 h-4" aria-hidden />
               הזמנה למפעל PDF
             </button>
-            <button type="button" className="btn btn-primary bg-emerald-600 hover:bg-emerald-700 border-emerald-600" onClick={sendWhatsapp} title="שליחת ההזמנה בוואטסאפ למפעל הזכוכית">
+            <button type="button" className="btn btn-primary bg-emerald-600 hover:bg-emerald-700 border-emerald-600" onClick={sendWhatsapp} title={normalizeWhatsappPhone(supplier?.phone) ? `שליחת ההזמנה בוואטסאפ למפעל הזכוכית (${supplier?.phone})` : "שיתוף ה-PDF (וואטסאפ או כל אפליקציה). לשליחה ישר למפעל — מוסיפים טלפון בהגדרות זכוכית ← מפעלי זכוכית"}>
               <MessageCircle className="w-4 h-4" aria-hidden />
               וואטסאפ
             </button>
