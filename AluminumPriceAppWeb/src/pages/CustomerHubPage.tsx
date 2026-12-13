@@ -34,6 +34,7 @@ import { preframeOrderSummary } from "../production/preframeOrder";
 import { GLASS_ORDER_STATUS_LABELS, orderNumberText } from "../production/glassOrders";
 import type { OrderKind } from "../production/ProductionPage";
 import { customerInitials, waLink } from "./customerUi";
+import { EKLIEN_HIDDEN_ORDER_PAGES, isEklienJob } from "../quote/manufacturers";
 
 const money = new Intl.NumberFormat("he-IL", { style: "currency", currency: "ILS", maximumFractionDigits: 0 });
 const dateFmt = new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "short", year: "numeric" });
@@ -259,6 +260,8 @@ function JobPanel({ state, job, onOpenQuote, onSetStatus, onOpenProduction, onOp
   const motors = motorOrderRows(job.items, state.shutterMotors, project.motorEdits).reduce((s, r) => s + r.qty, 0);
   const pf = preframeOrderSummary(project.preframes);
   const cutBars = costing.groups.reduce((s, g) => s + g.plan.bars.length, 0);
+  /** EKLIEN-only job: products come ready-made — no glass, profile, hardware or cutting orders. */
+  const eklienOnly = isEklienJob(job, state.quotes, state.profiles, state.manufacturers);
 
   const tiles: { key: string; label: string; icon: typeof Layers; detail: string; extra?: string; onClick: () => void; tone?: string }[] = [
     { key: "production", label: "ייצור ועלויות", icon: Factory, detail: "תבניות, עלויות ורווחיות", onClick: () => onOpenProduction(job.id), tone: "violet" },
@@ -275,7 +278,7 @@ function JobPanel({ state, job, onOpenQuote, onSetStatus, onOpenProduction, onOp
     { key: "motors", label: "מנועים", icon: Zap, detail: motors ? `${motors} מנועים` : "אין מנועים", onClick: () => onOpenOrders("motors", job.id) },
     { key: "preframes", label: "פריקסטים ומשקופי עיוור", icon: SquareDashed, detail: pf.pieces ? pf.text : "הזנת מידות", onClick: () => onOpenOrders("preframes", job.id) },
     { key: "cutting", label: "חיתוך", icon: Scissors, detail: cutBars ? `${cutBars} מוטות` : "אין חלקים", onClick: () => onOpenOrders("cutting", job.id) },
-  ];
+  ].filter((t) => !eklienOnly || !(EKLIEN_HIDDEN_ORDER_PAGES as readonly string[]).includes(t.key));
 
   return (
     <div className="grid gap-3">

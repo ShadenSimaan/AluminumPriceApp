@@ -66,6 +66,33 @@ export function quoteManufacturers(
   return out;
 }
 
+/**
+ * True when the lines are EKLIEN products only: at least one EKLIEN line and no other company (Alumil, קליל, ...).
+ * EKLIEN arrives ready-made, so glass, profile, hardware and cutting orders are not needed for such jobs.
+ */
+export function isEklienOnly(items: LineItem[], profiles: Profile[], manufacturers: Manufacturer[]): boolean {
+  const used = quoteManufacturers(items, profiles, manufacturers);
+  return used.length > 0 && used.every((m) => m.id === EKLEIN_ID);
+}
+
+/**
+ * EKLIEN job: its own lines are EKLIEN only, or it has no company yet (e.g. still empty) and all the
+ * customer's documents are EKLIEN only.
+ */
+export function isEklienJob(
+  job: { items: LineItem[]; customerId?: string },
+  quotes: { items: LineItem[]; customerId?: string }[],
+  profiles: Profile[],
+  manufacturers: Manufacturer[]
+): boolean {
+  if (quoteManufacturers(job.items, profiles, manufacturers).length) return isEklienOnly(job.items, profiles, manufacturers);
+  if (!job.customerId) return false;
+  return isEklienOnly(quotes.filter((q) => q.customerId === job.customerId).flatMap((q) => q.items), profiles, manufacturers);
+}
+
+/** Order pages not needed for EKLIEN-only jobs (production, motors and pre-frames stay). */
+export const EKLIEN_HIDDEN_ORDER_PAGES = ["glass", "profiles", "hardware", "cutting"] as const;
+
 /** Product type order inside a company: windows and doors first, then other items and services. */
 const CATEGORY_ORDER = ["window", "window_door", "door", "fixed", "entrance_door", "shutter_box", "pergola", "railing", "other", "service"];
 

@@ -40,6 +40,7 @@ import { motorOrderRows } from "./motorOrder";
 import { preframeOrderSummary } from "./preframeOrder";
 import { CustomerTable } from "./CustomerPicker";
 import { useCustomerJobs, type CustomerJobs } from "./customerJobs";
+import { EKLIEN_HIDDEN_ORDER_PAGES, isEklienJob } from "../quote/manufacturers";
 
 // Production keeps the costing playground (items, costs). Ordering from suppliers (glass, profiles, hardware,
 // motors) and the cutting list live on their own pages; this page links to them for the job.
@@ -847,7 +848,8 @@ function OrdersStrip({
   const profiles = profileOrderRows(costing, project);
   const bars = profiles.reduce((s, r) => s + r.bars, 0);
   const motors = motorOrderRows(quote.items, state.shutterMotors, project.motorEdits).reduce((s, r) => s + r.qty, 0);
-  const cards: { kind: OrderKind; label: string; icon: typeof Layers; detail: string; extra?: string }[] = [
+  type Card = { kind: OrderKind; label: string; icon: typeof Layers; detail: string; extra?: string };
+  const cards: Card[] = ([
     {
       kind: "glass",
       label: "הזמנת זכוכית",
@@ -860,7 +862,7 @@ function OrdersStrip({
     { kind: "motors", label: "הזמנת מנועים", icon: Zap, detail: `${motors} מנועים` },
     { kind: "preframes", label: "הזמנת פריקסטים ומשקופי עיוור", icon: SquareDashed, detail: preframeOrderSummary(project.preframes).text || "אין עדיין" },
     { kind: "cutting", label: "חיתוך פרופילים", icon: Scissors, detail: `${costing.groups.reduce((s, g) => s + g.plan.bars.length, 0)} מוטות לחיתוך` },
-  ];
+  ] as Card[]).filter((c) => !isEklienJob(quote, state.quotes, state.profiles, state.manufacturers) || !(EKLIEN_HIDDEN_ORDER_PAGES as readonly string[]).includes(c.kind));
   return (
     <section className="card p-3 grid gap-2" aria-label="הזמנות לספקים">
       <div className="flex items-center gap-2 text-sm">

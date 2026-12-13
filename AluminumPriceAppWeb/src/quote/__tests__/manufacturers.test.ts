@@ -6,6 +6,8 @@ import {
   EKLEIN_ID,
   KLIL_ID,
   groupProfilesByManufacturer,
+  isEklienJob,
+  isEklienOnly,
   lineManufacturer,
   normalizeManufacturers,
   quoteManufacturers,
@@ -54,5 +56,19 @@ describe("profile companies", () => {
     expect(used.map((m) => m.id)).toEqual([KLIL_ID, ALUMIL_ID]);
     const groups = groupProfilesByManufacturer(profiles, all);
     expect(groups.map((g) => g.manufacturer?.id)).toEqual([ALUMIL_ID, KLIL_ID, undefined]);
+  });
+
+  it("knows EKLIEN-only jobs (no other company on any line)", () => {
+    const all = normalizeManufacturers([]);
+    const ek = line({ profileName: "EKLIEN · SWR110" });
+    expect(isEklienOnly([ek, ek], profiles, all)).toBe(true);
+    expect(isEklienOnly([ek, line({ profileId: "p1" })], profiles, all)).toBe(false);
+    expect(isEklienOnly([line({ profileId: "p1" })], profiles, all)).toBe(false);
+    expect(isEklienOnly([], profiles, all)).toBe(false);
+    const quotes = [{ customerId: "c1", items: [ek] }, { customerId: "c2", items: [line({ profileId: "p1" })] }];
+    expect(isEklienJob({ customerId: "c1", items: [] }, quotes, profiles, all)).toBe(true);
+    expect(isEklienJob({ customerId: "c2", items: [] }, quotes, profiles, all)).toBe(false);
+    expect(isEklienJob({ customerId: "c2", items: [ek] }, quotes, profiles, all)).toBe(true);
+    expect(isEklienJob({ customerId: "c1", items: [line({ profileId: "p1" })] }, quotes, profiles, all)).toBe(false);
   });
 });

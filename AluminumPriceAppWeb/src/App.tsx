@@ -37,6 +37,7 @@ import { ProfileMarketCell, ProfileMarketDetails, ProfileMarketToolbar, useProfi
 import { profileMarketStats } from "./market/profileCheck";
 import { useCloudSync } from "./cloud/useCloudSync";
 import CloudDialog from "./cloud/CloudDialog";
+import { isEklienOnly } from "./quote/manufacturers";
 
 /** =========================
  *  Constants & Utilities
@@ -659,6 +660,8 @@ export default function App() {
     const preserveUnitPrice = skipProfileUnitPriceSyncRef.current;
     skipProfileUnitPriceSyncRef.current = false;
     setItemEditor((e) => {
+      // A line priced by the EKLIEN calculator keeps the name and price the calculator wrote.
+      if (!p && e.eklien) return e;
       const next = lineAfterProfileSync(e, p, preserveUnitPrice);
       // Choosing a profile with a roller shutter ticks the motor add-on (setting "auto add"), priced by size.
       if (!p || e.profileId === p.id) return next;
@@ -1912,6 +1915,12 @@ export default function App() {
     }
     return c;
   })();
+  /** All the open customer's documents are EKLIEN products only: the menu leaves out glass, profiles, hardware and cutting. */
+  const activeCustomerEklienOnly = useMemo(() => {
+    if (!activeCustomer) return false;
+    const items = state.quotes.filter((q) => q.customerId === activeCustomer.id).flatMap((q) => q.items);
+    return isEklienOnly(items, state.profiles, state.manufacturers);
+  }, [activeCustomer?.id, state.quotes, state.profiles, state.manufacturers]);
   /** Page name for the breadcrumb on the customer's pages; null = no breadcrumb (lists, tools, the card itself). */
   const contextPage: string | null = (() => {
     const t = state.ui.tab;
@@ -1930,7 +1939,7 @@ export default function App() {
         onNavigate={navigateTo}
         onNewQuote={() => (activeCustomer ? newQuoteForCustomer(activeCustomer.id) : startNewEmptyQuote())}
         onNewCustomer={() => setCustomerForm({ mode: "new" })}
-        customer={activeCustomer ? { id: activeCustomer.id, name: activeCustomer.name } : undefined}
+        customer={activeCustomer ? { id: activeCustomer.id, name: activeCustomer.name, eklienOnly: activeCustomerEklienOnly } : undefined}
         onOpenCustomer={openCustomer}
         quoteCount={state.quotes.length}
         cloud={cloud}

@@ -77,6 +77,9 @@ const TILE_LABELS: Partial<Record<AppTab, string>> = { production: "ייצור �
 /** Pages without their own menu entry still get a title in the top bar. */
 const PAGE_TITLES: Partial<Record<AppTab, string>> = { customer: "כרטיס לקוח", costCatalog: "מחירון ייצור", dashboard: "לקוחות", quotes: "לקוחות", quote: "מסמך" };
 
+/** Menu entries hidden while an EKLIEN-only customer is open (their products come ready-made). */
+const EKLIEN_HIDDEN_TABS: AppTab[] = ["glassOrders", "profileOrders", "hardwareOrders", "cuttingJobs"];
+
 const ALL_NAV = [...MAIN_NAV, ...ORDERS_NAV, ...TOOLS_NAV, SETTINGS_NAV];
 
 const isActive = (entry: NavEntry, tab: AppTab) => tab === entry.key || Boolean(entry.also?.includes(tab));
@@ -106,7 +109,7 @@ export default function AppSidebar({
   onNewQuote: () => void;
   onNewCustomer: () => void;
   /** The customer being worked on (their card is one click away). */
-  customer?: { id: string; name: string };
+  customer?: { id: string; name: string; eklienOnly?: boolean };
   onOpenCustomer: (id: string) => void;
   quoteCount: number;
   /** Cloud sync state (hidden when the cloud is not set up). */
@@ -124,6 +127,8 @@ export default function AppSidebar({
         }}
       />
     ) : null;
+  /** EKLIEN-only customer: glass, profiles, hardware and cutting leave the menu (the page still opens if already on it). */
+  const ordersNav = customer?.eklienOnly ? ORDERS_NAV.filter((e) => !EKLIEN_HIDDEN_TABS.includes(e.key) || e.key === tab) : ORDERS_NAV;
   const ordersActive = ORDERS_NAV.some((e) => isActive(e, tab));
   const [ordersOpen, setOrdersOpen] = useState(ordersActive);
   useEffect(() => {
@@ -235,7 +240,7 @@ export default function AppSidebar({
         ייצור והזמנות — כל הלקוחות
         <ChevronDown className={`w-3.5 h-3.5 transition-transform ${ordersOpen ? "rotate-180" : ""}`} aria-hidden />
       </button>
-      {ordersOpen && ORDERS_NAV.map(item)}
+      {ordersOpen && ordersNav.map(item)}
       {groupTitle("כלים")}
       {TOOLS_NAV.map(item)}
     </>
@@ -376,7 +381,7 @@ export default function AppSidebar({
             )}
             <section className="grid gap-1.5">
               <div className="text-xs font-semibold text-slate-500 px-1">הזמנות לספקים</div>
-              <div className="grid grid-cols-3 gap-2">{ORDERS_NAV.filter((e) => e.key !== "production").map(tile)}</div>
+              <div className="grid grid-cols-3 gap-2">{ordersNav.filter((e) => e.key !== "production").map(tile)}</div>
             </section>
             <section className="grid gap-1.5">
               <div className="text-xs font-semibold text-slate-500 px-1">כלים</div>
