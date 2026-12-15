@@ -14,6 +14,7 @@ import { Collapsible as Block, NumberField, TextField, VerifyBadge } from "./ui"
 import type { Manufacturer, Profile } from "../types";
 import { CatalogScanPanel } from "./CatalogScanPanel";
 import { BASIS_LABELS } from "./accessoryLibrary";
+import type { SupplierPriceRow } from "../quote/supplierCost";
 
 const SHUTTER_UNITS: Record<ShutterUnit, string> = {
   m2: "למ״ר",
@@ -39,6 +40,9 @@ export default function CostCatalogPage({
   onOpenOrderSettings?: (kind: OrderKind) => void;
   profiles?: Profile[];
   manufacturers?: Manufacturer[];
+  /** No longer shown here: the supplier's real prices are only on each job's internal costs tab. */
+  supplierRows?: SupplierPriceRow[];
+  onOpenQuote?: (quoteId: string) => void;
 }) {
   const s = production.settings;
   const set = (fn: (s: CostingSettings) => CostingSettings) => onUpdate((p) => ({ ...p, settings: fn(p.settings) }));

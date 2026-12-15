@@ -3,7 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import { DEFAULT_COSTING_SETTINGS, effectiveCatalog, newProject } from "../catalog";
 import { computeProject } from "../compute";
-import { buildCostReportPdf, buildCuttingPdf, buildHardwareOrderPdf } from "../pdf/productionPdfs";
+import { buildCostReportPdf, buildCustomerCostsPdf, buildCuttingPdf, buildHardwareOrderPdf } from "../pdf/productionPdfs";
+import { customerCostView } from "../customerCosts";
+import type { SupplierLineCost } from "../../rfq/types";
 import { toCustomerPdfPayload } from "../../quote/customerPayload";
 import { buildQuotePdfBytes } from "../../buildPdfWithPdfLib";
 import { DEFAULT_STATE } from "../../appState";
@@ -81,6 +83,26 @@ describe("production documents", () => {
     }
   }, 30_000);
 
+  it("shows an imported job's expenses to the customer at the price after the markup, never the real cost", async () => {
+    const settings = structuredClone(DEFAULT_COSTING_SETTINGS);
+    const project = { ...newProject("q", settings), extraCosts: [{ id: "x", name: "מכס ומסים", amount: 500 }, { id: "y", name: "הובלה ימית", amount: 0 }] };
+    const supplierCost = { supplierName: "EKLIEN", profileSeries: "AWR75", currency: "USD", unitPriceOriginal: 200, screenPriceOriginal: 0, lineTotalOriginal: 400, unitCostIls: 740, markupPercent: 50, widthCm: 80, heightCm: 100, quantity: 2, shippingShareIls: 100, convertedAt: 0, reference: "W-1" } as SupplierLineCost;
+    const items: LineItem[] = [{ ...line("a", "EKLIEN · AWR75", "80", "100", "2"), unitPrice: "0", priceBasis: "per_unit", manualUnitPrice: "1110", subtotal: 2220, supplierCost }];
+    const c = computeProject({ items, taxPercentText: "18" }, project, settings, effectiveCatalog(settings));
+    const view = customerCostView(c, project);
+    expect(view.lines[0]).toMatchObject({ reference: c.lines[0].reference, series: "AWR75", size: "80×100", units: 2, unitPrice: 1110, total: 2220 });
+    // Packing ₪100 a unit with the same 50% markup as the window.
+    expect(view.packing).toBe(300);
+    expect(view.extras).toEqual([{ name: "מכס ומסים", amount: 500 }]);
+    expect(view.total).toBe(2220 + 300 + 500 + view.installation);
+    // A percentage chosen in the internal tab: real cost ₪740 + 20% = ₪888 a window, packing likewise.
+    const chosen = customerCostView(c, { ...project, customerMarkup: { enabled: true, percent: 20 } });
+    expect(chosen.lines[0]).toMatchObject({ unitPrice: 888, total: 1776 });
+    expect(chosen.packing).toBe(240);
+    expect(customerCostView(c, { ...project, customerMarkup: { enabled: false, percent: 20 } }).lines[0].unitPrice).toBe(1110);
+    const doc = await PDFDocument.load(await buildCustomerCostsPdf(view, ctx));
+    expect(doc.getPageCount()).toBe(1);
+  }, 30_000);
 });
 
 describe("customer PDF stays free of internal costs", () => {

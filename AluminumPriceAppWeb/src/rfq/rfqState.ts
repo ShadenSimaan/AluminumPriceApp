@@ -6,6 +6,7 @@ import type {
   RfqContact,
   RfqItem,
   RfqItemSupplierPrice,
+  SupplierQuotedRow,
   RfqLanguage,
   RfqPanel,
   RfqReferenceImage,
@@ -187,6 +188,26 @@ function normalizeItemSupplierPrice(raw: unknown): RfqItemSupplierPrice | undefi
     screenPriceIls: moneyOrZero(o.screenPriceIls),
     lineTotalIls: moneyOrZero(o.lineTotalIls),
     profileSeries: str(o.profileSeries) || undefined,
+    remarks: str(o.remarks) || undefined,
+    ...(normalizeQuotedRow(o.quoted, currency) ? { quoted: normalizeQuotedRow(o.quoted, currency) } : {}),
+  };
+}
+
+/** The supplier's own row from the quotation file, kept as imported. */
+function normalizeQuotedRow(raw: unknown, currency: string): SupplierQuotedRow | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const o = raw as Record<string, unknown>;
+  return {
+    reference: str(o.reference),
+    productType: str(o.productType) || undefined,
+    profileSeries: str(o.profileSeries) || undefined,
+    widthMm: moneyOrNull(o.widthMm),
+    heightMm: moneyOrNull(o.heightMm),
+    quantity: moneyOrNull(o.quantity),
+    unitPrice: moneyOrZero(o.unitPrice),
+    screenPrice: moneyOrZero(o.screenPrice),
+    lineTotal: moneyOrZero(o.lineTotal),
+    currency: str(o.currency).trim() || currency,
     remarks: str(o.remarks) || undefined,
   };
 }

@@ -4,6 +4,7 @@
 // name into fields once, writes a consistent name back, and keeps the original text for restore.
 import type { Profile } from "../types";
 import { ALUMIL_ID, EKLEIN_ID, KLIL_ID } from "./manufacturers";
+import { eklienSeriesInText } from "./eklienCatalog";
 
 export type ProductCategory =
   | "window"
@@ -133,11 +134,14 @@ export function analyzeProfileName(name: string, manufacturerId?: string): Omit<
     if (/9960/.test(w)) notes.push(`במחירון נכתב ״${w}״ — שם המערכת של אלומיל הוא SMARTIA ${main.code}`);
   }
   const eklein = /EKL(IE|EI)N|אקליין/i.test(text);
+  // A series from the EKLIEN price list (SLM2-118, AWR75, ...) names a window or door, not an entrance door.
+  const ekSeries = !main ? eklienSeriesInText(text) : undefined;
 
   let category: ProductCategory;
   if (has(/פרגולה/, text)) category = "pergola";
   else if (has(/מעקה/, text)) category = "railing";
   else if (has(/^החלפת|^תוספת|תיקון/, text)) category = "service";
+  else if (ekSeries) category = ekSeries.kind === "sliding_door" || (ekSeries.kind === "casement" && has(/דלת/, text) && !has(/חלון/, text)) ? "door" : "window";
   else if (eklein) category = "entrance_door";
   else if (has(/ארגז/, text) && !has(/חלון|דלת/, text)) category = "shutter_box";
   else if (has(/LED|פסי/, text)) category = "other";
@@ -159,6 +163,7 @@ export function analyzeProfileName(name: string, manufacturerId?: string): Omit<
     else if (has(/לשחרור\s*עשן|קיפ/, text) && !has(/דריי/, text)) opening = "top_hung";
     else if (has(/דריי|ציר\s*-?\s*נטוי/, text)) opening = "tilt_turn";
     else if (has(/ציר/, text)) opening = "casement";
+    else if (ekSeries) opening = ekSeries.kind === "casement" ? "casement" : "sliding";
     else opening = main?.opening ?? (has(/ממ"?ד|ממ״ד/, text) ? "sliding" : undefined);
     // An Alumil M9660 door is a hinged door, not a tilt-and-turn.
     if (opening === "tilt_turn" && category === "door") opening = "casement";
@@ -197,18 +202,18 @@ export function analyzeProfileName(name: string, manufacturerId?: string): Omit<
   } else if (has(/בדודית|בידודית/, text) && isProduct) glazing = "בידודית";
 
   const company =
-    manufacturerId ?? (eklein ? EKLEIN_ID : main?.manufacturerId) ?? (has(/ALUMIL|אלומיל/i, text) ? ALUMIL_ID : has(/קליל/, text) ? KLIL_ID : undefined);
+    manufacturerId ?? (eklein || ekSeries ? EKLEIN_ID : main?.manufacturerId) ?? (has(/ALUMIL|אלומיל/i, text) ? ALUMIL_ID : has(/קליל/, text) ? KLIL_ID : undefined);
   if (manufacturerId && main && main.manufacturerId !== manufacturerId) {
     notes.push(`הסדרה ${main.code} שייכת בדרך כלל לחברה אחרת — לבדוק את החברה`);
   }
   if (!manufacturerId && company) notes.push(main ? `החברה הושלמה לפי הסדרה ${main.code}` : "החברה הושלמה לפי השם");
-  if (isProduct && !main && !has(/ממ"?ד|ממ״ד/, text)) notes.push("לא זוהתה סדרה — יש להשלים");
+  if (isProduct && !main && !ekSeries && !has(/ממ"?ד|ממ״ד/, text)) notes.push("לא זוהתה סדרה — יש להשלים");
   const seriesOnly = Boolean(isProduct && main && codes.length === 1 && text.replace(/\s+/g, "") === codes[0].written.replace(/\s+/g, ""));
   if (seriesOnly) notes.push("בשם מופיע מספר סדרה בלבד — יש לפרט מה כלול במחיר");
 
   return {
     category,
-    series: main?.code,
+    series: main?.code ?? ekSeries?.name,
     altSeries: alt?.code,
     opening,
     glass: isProduct && !has(/רק\s*רשת|ללא\s*זכוכית/, text),

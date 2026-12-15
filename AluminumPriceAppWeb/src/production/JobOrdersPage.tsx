@@ -2,7 +2,7 @@
 // customer, open a job, edit and export (PDF / Excel); "הגדרות" holds the prices and data each page uses
 // (aluminium per kg and every makat / hardware rules and accessory prices / the motor price list / cutting settings).
 import { useMemo, useState } from "react";
-import { ArrowRight, ChevronLeft, Factory, Hammer, Package, Scissors, Settings2, SquareDashed, Zap } from "lucide-react";
+import { ArrowRight, ChevronLeft, Hammer, Package, Scissors, Settings2, SquareDashed, Zap } from "lucide-react";
 import type { AppState, Quote } from "../types";
 import { customerName, quoteDisplayNumber, quoteStatus, statusLabel, STATUS_STYLES } from "../quote/status";
 import { effectiveCatalog, newProject } from "./catalog";
@@ -28,7 +28,6 @@ import { ils, num1 } from "./format";
 import type { CostingSettings, ProductionState, ProjectRecord, SupplierKind } from "./types";
 import type { ProjectDocContext } from "./pdf/productionPdfs";
 import type { OrderKind } from "./ProductionPage";
-import { JOB_SWITCHES } from "./jobSwitches";
 import { Collapsible, VerifyBadge } from "./ui";
 import { SupplierContactsEditor } from "./SupplierContactsEditor";
 import { findSupplier, missingSupplierNames, newOrderSupplier, supplierOrderMessage, suppliersOf } from "./supplierContacts";
@@ -220,7 +219,7 @@ function JobRow({ kind, q, state, onOpen }: { kind: JobOrderKind; q: Quote; stat
 
 // ---------------------------------------------------------------- One job's order
 
-function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduction, onOpenOrders, onSettingsOpen, showToast }: JobOrdersPageProps & { quote: Quote; onBack: () => void }) {
+function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpen, showToast }: JobOrdersPageProps & { quote: Quote; onBack: () => void }) {
   const { settings, project, costing, updateProject } = useJob(state, quote, onUpdateProduction);
   const customer = customerName(state.customers, quote.customerId);
   const quoteLabel = `הצעה מס׳ ${quoteDisplayNumber(quote)}`;
@@ -437,24 +436,6 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onOpenProduct
             {quoteDisplayNumber(quote)} · {customer}
           </div>
         </div>
-        <nav className="order-last basis-full min-w-0 max-w-full xl:order-none xl:basis-auto flex rounded-lg border border-slate-200 overflow-x-auto no-scrollbar text-sm" aria-label="הזמנות לעבודה זו">
-          {JOB_SWITCHES.map(({ key, label, icon: Icon }) => (
-            <button
-              key={key}
-              type="button"
-              aria-current={key === kind ? "page" : undefined}
-              onClick={() => key !== kind && onOpenOrders(key, quote.id)}
-              className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 ${key === kind ? "bg-sky-600 text-white" : "bg-white hover:bg-sky-50 text-slate-700"}`}
-            >
-              <Icon className="w-4 h-4" aria-hidden />
-              {label}
-            </button>
-          ))}
-        </nav>
-        <button type="button" className="btn btn-ghost" onClick={() => onOpenProduction(quote.id)} title="ייצור ועלויות של העבודה">
-          <Factory className="w-4 h-4" aria-hidden />
-          ייצור ועלויות
-        </button>
         {TEXT[kind].settings && (
           <button type="button" className="btn btn-secondary" onClick={() => onSettingsOpen(true)} title={TEXT[kind].settings}>
             <Settings2 className="w-4 h-4" aria-hidden />

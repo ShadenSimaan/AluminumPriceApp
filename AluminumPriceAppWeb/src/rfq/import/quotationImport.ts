@@ -332,6 +332,19 @@ function priceFromLine(line: QuotationLine, rate: number): RfqItemSupplierPrice 
     lineTotalIls: toIls(line.lineTotalOriginal, rate),
     profileSeries: line.profileSeries || undefined,
     remarks: line.remarks || undefined,
+    quoted: {
+      reference: line.reference,
+      productType: line.productType || undefined,
+      profileSeries: line.profileSeries || undefined,
+      widthMm: line.widthMm,
+      heightMm: line.heightMm,
+      quantity: line.quantity,
+      unitPrice: line.unitPriceOriginal,
+      screenPrice: line.screenPriceOriginal,
+      lineTotal: line.lineTotalOriginal,
+      currency: line.currency || "USD",
+      remarks: line.remarks || undefined,
+    },
   };
 }
 

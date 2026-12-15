@@ -1,5 +1,5 @@
 // FILE: src/types.ts
-import type { RfqItem, RfqSettings, SupplierRequest } from "./rfq/types";
+import type { RfqItem, RfqSettings, SupplierLineCost, SupplierRequest } from "./rfq/types";
 import type { ShutterMotorSettings } from "./quote/shutterMotors";
 import type { DiscountMode, PriceBasis } from "./quote/pricing";
 import type { MarketCacheEntry, MarketLineInputs, MarketLineSnapshot, MarketSettings } from "./market/types";
@@ -14,7 +14,7 @@ export type DocumentType = "quote" | "payment_request";
 export type PdfDocumentKind = DocumentType | "supplier_rfq" | ProductionDocumentKind;
 
 /** Internal production documents (never sent to the customer). */
-export type ProductionDocumentKind = "glass_order" | "hardware_order" | "profile_order" | "motor_order" | "preframe_order" | "cutting_list" | "cost_report";
+export type ProductionDocumentKind = "glass_order" | "hardware_order" | "profile_order" | "motor_order" | "preframe_order" | "cutting_list" | "cost_report" | "customer_costs";
 
 export const PRODUCTION_DOCUMENT_LABELS: Record<ProductionDocumentKind, string> = {
   glass_order: "הזמנות זכוכית",
@@ -24,6 +24,7 @@ export const PRODUCTION_DOCUMENT_LABELS: Record<ProductionDocumentKind, string> 
   preframe_order: "הזמנות פריקסטים",
   cutting_list: "רשימות חיתוך",
   cost_report: "דוחות עלויות",
+  customer_costs: "דוחות הוצאות ללקוח",
 };
 
 export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
@@ -161,6 +162,8 @@ export type LineItem = {
   marketInputs?: MarketLineInputs;
   /** EKLIEN price-list selections, USD rate and internal markup. Never on the customer PDF. */
   eklien?: EklienLineConfig;
+  /** The supplier's original price for this window (line converted from a supplier request). Internal only. */
+  supplierCost?: SupplierLineCost;
 };
 
 /** Per-quotation choice of supplementary series sheets appended after the quotation. */
@@ -310,4 +313,6 @@ export type AppState = {
   profilesOrganizedAt?: number;
   /** Default USD rate and internal markup for the EKLIEN price-list calculator. */
   eklienDefaults?: EklienDefaults;
+  /** Version of the EKLIEN price-list series last added to the catalog (see quote/eklienCatalog.ts). */
+  eklienCatalogVersion?: number;
 };

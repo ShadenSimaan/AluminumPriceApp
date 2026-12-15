@@ -1,6 +1,8 @@
 // Project production & cost engine: quotation lines × templates → profile pieces, glass, hardware,
 // cutting plans, and the full expense / profitability breakdown. Pure functions, no UI.
 import type { FreeFormAddition, LineItem, Profile, Quote } from "../types";
+import type { SupplierLineCost } from "../rfq/types";
+import { lineSupplierCost } from "../quote/supplierCost";
 import { isWindowProduct, type ProfileSpec } from "../quote/profileSpec";
 import { lineQuantity, lineTotal, parseLooseNumber, quoteMoney, type DiscountMode } from "../quote/pricing";
 import type { EffectiveCatalog } from "./catalog";
@@ -171,6 +173,12 @@ export type LineCosting = {
   shutterCost: number;
   screenCost: number;
   laborCost: number;
+  /** Ready-made product bought from a supplier (line converted from a supplier request): the supplier's price × units. */
+  purchaseCost: number;
+  /** This line's share of the supplier's packaging and inland transport. */
+  purchaseShippingCost: number;
+  /** The supplier's original price of a ready-made line. */
+  supplier?: SupplierLineCost;
   totalCost: number;
   /** Part of each cost that is estimated (a price or measurement was missing), ₪. */
   estimated: Partial<Record<CostCategory, number>>;
@@ -210,6 +218,10 @@ export type CostBreakdown = {
   shutters: number;
   screens: number;
   labor: number;
+  /** Ready-made products bought from suppliers (supplier request prices). */
+  purchased: number;
+  /** The supplier's packaging and inland transport (from its quotation), shared over the bought lines. */
+  purchaseShipping: number;
   extras: number;
   total: number;
   /** How much of the total is estimated, per category. */
@@ -353,6 +365,8 @@ export function computeProject(
 
   const lines: LineCosting[] = quote.items.map((item, index) => {
     const pl = project.lines[item.id];
+    const bought = lineSupplierCost(item);
+    if (bought) return purchasedLineCosting(item, bought, index, pl, settings, defaultGlass, lineTotal(item) * netFactor);
     const issues: LineIssue[] = [];
     const spec = lineProfile(item, profiles)?.spec;
     const { template, suggested } = resolveTemplate(item, pl, catalog, spec);
@@ -717,6 +731,8 @@ export function computeProject(
       shutterCost,
       screenCost,
       laborCost,
+      purchaseCost: 0,
+      purchaseShippingCost: 0,
       totalCost: 0,
       estimated,
       estimates,
@@ -821,7 +837,7 @@ export function computeProject(
         confidence: "medium",
       });
     }
-    line.totalCost = line.aluminumCost + line.glassCost + line.hardwareCost + line.shutterCost + line.screenCost + line.laborCost;
+    line.totalCost = line.aluminumCost + line.glassCost + line.hardwareCost + line.shutterCost + line.screenCost + line.laborCost + line.purchaseCost + line.purchaseShippingCost;
   }
 
   // ----- consolidated glass order (computed + manual rows) -----
@@ -908,6 +924,8 @@ export function computeProject(
     shutters: lines.reduce((s, x) => s + x.shutterCost, 0),
     screens: lines.reduce((s, x) => s + x.screenCost, 0),
     labor: lines.reduce((s, x) => s + x.laborCost, 0),
+    purchased: lines.reduce((s, x) => s + x.purchaseCost, 0),
+    purchaseShipping: lines.reduce((s, x) => s + x.purchaseShippingCost, 0),
     extras,
     total: 0,
     estimatedBy: {},
@@ -916,7 +934,7 @@ export function computeProject(
   const estimates = [...lines.flatMap((x) => x.estimates), ...manualEstimates, ...hardwareEstimates];
   for (const e of estimates) costs.estimatedBy[e.category] = (costs.estimatedBy[e.category] ?? 0) + e.amount;
   costs.estimatedTotal = estimates.reduce((s, e) => s + e.amount, 0);
-  costs.total = costs.aluminum + costs.glass + costs.hardware + costs.shutters + costs.screens + costs.labor + costs.extras;
+  costs.total = costs.aluminum + costs.glass + costs.hardware + costs.shutters + costs.screens + costs.labor + costs.purchased + costs.purchaseShipping + costs.extras;
   const revenue = money.net;
   const profit = revenue - costs.total;
   return {
@@ -931,6 +949,84 @@ export function computeProject(
     margin: revenue > 0 ? profit / revenue : null,
     missing: [...missing],
     estimates,
+  };
+}
+
+/**
+ * A ready-made product bought from a supplier (converted from a supplier request): its cost is the supplier's price,
+ * nothing is cut, glazed or fitted here. Installation from the price list still applies.
+ */
+function purchasedLineCosting(
+  item: LineItem,
+  supplier: SupplierLineCost,
+  index: number,
+  pl: ProjectLine | undefined,
+  settings: CostingSettings,
+  glassType: GlassType | undefined,
+  revenue: number
+): LineCosting {
+  const units = Math.max(0, lineQuantity(item));
+  const { widthMm, heightMm } = lineDimensionsMm(item);
+  const areaM2 = (widthMm * heightMm) / 1e6;
+  const issues: LineIssue[] = [
+    {
+      level: "info",
+      text:
+        supplier.source === "price_list"
+          ? `מוצר מוכן מ-EKLIEN — העלות לפי המחירון לפני התוספת (${supplier.profileSeries ?? ""})`
+          : `מוצר מוכן מ-${supplier.supplierName || "הספק"} — העלות לפי הצעת הספק (${supplier.reference})`,
+    },
+  ];
+  const changed = (a: number, b: number) => a > 0 && b > 0 && Math.abs(a - b) > 0.5;
+  if (changed(widthMm / 10, supplier.widthCm) || changed(heightMm / 10, supplier.heightCm)) {
+    issues.push({
+      level: "warn",
+      text: `המידה בהצעה (${Math.round(widthMm / 10)}×${Math.round(heightMm / 10)}) שונה מהמידה שהספק תמחר (${supplier.widthCm}×${supplier.heightCm}) — יש לבקש מחיר מעודכן`,
+    });
+  }
+  const l = settings.labor;
+  const laborCost = pl?.laborOverride ?? (l.installationPerUnit + l.installationPerM2 * areaM2) * units;
+  return {
+    lineId: item.id,
+    index,
+    reference: lineRef(item, index),
+    location: item.location?.trim() ?? "",
+    description: lineDescription(item),
+    series: supplier.profileSeries,
+    template: undefined,
+    templateSuggested: false,
+    kind: lineKind(item, undefined),
+    sashCount: lineSashCount(item, undefined),
+    units,
+    widthMm,
+    heightMm,
+    areaM2,
+    vars: { L: widthMm, H: heightMm },
+    requiredVars: [],
+    glassType,
+    shutter: false,
+    screen: supplier.screenPriceOriginal > 0,
+    pieces: [],
+    glass: [],
+    hardware: [],
+    aluminumNetKg: 0,
+    aluminumNetCost: 0,
+    aluminumCost: 0,
+    aluminumBoughtKg: 0,
+    aluminumBars: 0,
+    glassCost: 0,
+    hardwareCost: 0,
+    shutterCost: 0,
+    screenCost: 0,
+    laborCost,
+    purchaseCost: supplier.unitCostIls * units,
+    purchaseShippingCost: (supplier.shippingShareIls ?? 0) * units,
+    supplier,
+    totalCost: 0,
+    estimated: {},
+    estimates: [],
+    revenue,
+    issues,
   };
 }
 

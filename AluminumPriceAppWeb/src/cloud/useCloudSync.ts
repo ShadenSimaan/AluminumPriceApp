@@ -6,6 +6,7 @@
 //    edit on this device is kept and sent, so the last save wins);
 //  - first connection of a device: whatever is only here is uploaded, whatever is only in the cloud is
 //    downloaded, and for a record on both sides the cloud copy wins. Nothing is deleted.
+import { dedupeCatalog } from "../quote/dedupeCatalog";
 import React from "react";
 import type { AppState } from "../types";
 import {
@@ -195,7 +196,8 @@ export function useCloudSync({
     if (!changes.length) return;
     const uid = uidRef.current;
     setState((prev) => {
-      let next = applyRemoteChanges(prev, changes);
+      // Merged copies from several devices can bring the same add-on / profile twice: keep one.
+      let next = dedupeCatalog(applyRemoteChanges(prev, changes));
       const quoteIds = new Set(changes.map((c) => parsePath(c.path)).flatMap((p) => (p.kind === "list" && p.key === "quotes" ? [p.id] : [])));
       if (afterRemoteRef.current) next = afterRemoteRef.current(prev, next, quoteIds);
       // The applied records are now what both sides agree on.

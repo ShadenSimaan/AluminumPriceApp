@@ -21,6 +21,7 @@ import {
   Trash2,
   SquareDashed,
   ReceiptText,
+  Lock,
 } from "lucide-react";
 import type { AppState, Quote } from "../types";
 import { customerName, quoteDisplayNumber, quoteStatus, statusLabel, STATUS_STYLES, type QuoteStatus } from "../quote/status";
@@ -41,13 +42,20 @@ import { preframeOrderSummary } from "./preframeOrder";
 import { CustomerTable } from "./CustomerPicker";
 import { useCustomerJobs, type CustomerJobs } from "./customerJobs";
 import { EKLIEN_HIDDEN_ORDER_PAGES, isEklienJob } from "../quote/manufacturers";
+import { money } from "../quote/supplierCost";
+import { actualMarkupPercent, customerCostView } from "./customerCosts";
+import { eklienMatchRows, type EklienMatchRow } from "../quote/eklienLink";
+import { DEFAULT_EKLIEN_DEFAULTS } from "../quote/eklienPricing";
 
 // Production keeps the costing playground (items, costs). Ordering from suppliers (glass, profiles, hardware,
 // motors) and the cutting list live on their own pages; this page links to them for the job.
-type Tab = "items" | "costs";
+type Tab = "items" | "costs" | "internal";
 const TABS: { key: Tab; label: string; icon: typeof Calculator }[] = [
   { key: "items", label: "פריטים ותבניות", icon: PanelsTopLeft },
   { key: "costs", label: "עלויות ורווחיות", icon: Calculator },
+  // Imported jobs only: the supplier's real prices, cost and profit, apart from what the customer may see.
+  // Shown as a lock alone, at the far (left) end of the tabs.
+  { key: "internal", label: "עלויות ורווחיות פנימי", icon: Lock },
 ];
 
 /** Pages that open a job: the supplier orders and the cutting list. */
@@ -223,10 +231,10 @@ function ProjectView({
 
   const docCtx = (supplierName?: string): ProjectDocContext => ({ customerName: customer, quoteLabel, dateMs: Date.now(), supplierName });
 
-  async function exportPdf(kind: "cost_report") {
+  async function exportPdf(kind: "cost_report" | "customer_costs") {
     try {
       const m = await import("./pdf/productionPdfs");
-      const bytes = await m.buildCostReportPdf(costing, docCtx());
+      const bytes = kind === "customer_costs" ? await m.buildCustomerCostsPdf(customerCostView(costing, project), docCtx()) : await m.buildCostReportPdf(costing, docCtx());
       const res = await saveProductionPdf(bytes, kind, productionFilename(kind, customer, quoteDisplayNumber(quote), "pdf"), state.pdfSaveFolder, jobFolderName(quoteDisplayNumber(quote), customer));
       if (res.success) showToast(`נשמר: ${res.savedPath}`, "success");
       else showToast(`שגיאה בשמירה: ${res.error}`, "error");
@@ -237,6 +245,8 @@ function ProjectView({
   }
 
   const status = quoteStatus(quote);
+  // Imported ready-made job: the page may be shown to the customer, so profit and real costs stay in the hidden part.
+  const readyMade = isReadyMadeJob(costing, isEklienJob(quote, state.quotes, state.profiles, state.manufacturers));
   const errors = costing.lines.reduce((s, l) => s + l.issues.filter((i) => i.level === "error").length, 0);
 
   return (
@@ -289,6 +299,7 @@ function ProjectView({
       )}
 
       {/* KPIs */}
+      {!readyMade && (
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Kpi label="הכנסה (לפני מע״מ)" value={ils.format(costing.revenue)} />
         <Kpi
@@ -299,6 +310,7 @@ function ProjectView({
         <Kpi label="רווח צפוי" value={ils.format(costing.profit)} tone={costing.profit < 0 ? "bad" : "good"} />
         <Kpi label="שיעור רווח" value={costing.margin == null ? "—" : `${num1.format(costing.margin * 100)}%`} tone={costing.margin != null && costing.margin < 0.15 ? "warn" : "good"} />
       </div>
+      )}
 
       {costing.estimates.length > 0 && <EstimatesPanel costing={costing} onGoToCatalog={onGoToCatalog} />}
       {(costing.missing.length > 0 || errors > 0) && <MissingPanel costing={costing} errors={errors} onGoToCatalog={onGoToCatalog} />}
@@ -306,24 +318,41 @@ function ProjectView({
       {onOpenOrders && <OrdersStrip state={state} quote={quote} costing={costing} project={project} onOpen={(kind) => onOpenOrders(kind, quote.id)} />}
 
       <nav className="flex gap-1 border-b border-slate-200 overflow-x-auto" aria-label="חלקי הפרויקט">
-        {TABS.map(({ key, label, icon: Icon }) => (
-          <button
-            key={key}
-            type="button"
-            aria-current={tab === key ? "page" : undefined}
-            onClick={() => setTab(key)}
-            className={`inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-sm whitespace-nowrap border-b-2 -mb-px ${
-              tab === key ? "border-sky-600 text-sky-700" : "border-transparent text-slate-500 hover:text-slate-800"
-            }`}
-          >
-            <Icon className="w-4 h-4" aria-hidden />
-            {label}
-          </button>
-        ))}
+        {TABS.filter((t) => t.key !== "internal" || readyMade).map(({ key, label, icon: Icon }) => {
+          const lock = key === "internal";
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-current={tab === key ? "page" : undefined}
+              aria-label={lock ? label : undefined}
+              title={lock ? label : undefined}
+              onClick={() => setTab(key)}
+              className={`inline-flex items-center gap-1.5 ${lock ? "ms-auto px-3" : "px-3 sm:px-4"} py-2 text-sm whitespace-nowrap border-b-2 -mb-px ${
+                tab === key ? "border-sky-600 text-sky-700" : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <Icon className="w-4 h-4" aria-hidden />
+              {!lock && label}
+            </button>
+          );
+        })}
       </nav>
 
       {tab === "items" && <ItemsTab costing={costing} project={project} catalog={catalog.templates} settings={settings} updateProject={updateProject} />}
-      {tab === "costs" && <CostsTab costing={costing} project={project} updateProject={updateProject} onExport={() => exportPdf("cost_report")} />}
+      {(tab === "costs" || (tab === "internal" && readyMade)) && (
+        <CostsTab
+          key={tab}
+          internal={tab === "internal"}
+          costing={costing}
+          project={project}
+          updateProject={updateProject}
+          onExport={() => exportPdf("cost_report")}
+          onExportCustomer={() => exportPdf("customer_costs")}
+          readyMade={readyMade}
+          eklienMatch={readyMade ? eklienMatchRows(quote.items, state.profiles, state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS) : []}
+        />
+      )}
     </div>
   );
 }
@@ -489,7 +518,8 @@ function ItemsTab({
                     {l.series && ` · סדרה ${l.series}`}
                   </div>
                 </div>
-                <div className="grid gap-1.5 min-w-0">
+                {l.supplier && <SupplierPriceBox units={l.units} revenue={l.revenue} />}
+                <div className={`${l.supplier ? "hidden" : "grid"} gap-1.5 min-w-0`}>
                   <div className="flex items-center gap-2">
                     <TemplateSelect
                       value={l.template?.id ?? ""}
@@ -553,6 +583,7 @@ function ItemsTab({
                     </div>
                   )}
                 </div>
+                {!l.supplier && (
                 <div className="flex md:flex-col items-end gap-1 text-sm">
                   <div className="tabular-nums font-semibold" dir="ltr">{ils.format(l.totalCost)}</div>
                   <div className="text-xs text-slate-500">עלות</div>
@@ -561,8 +592,9 @@ function ItemsTab({
                     <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden />
                   </button>
                 </div>
+                )}
               </div>
-              {l.issues.length > 0 && (
+              {!l.supplier && l.issues.length > 0 && (
                 <ul className="px-3 pb-2 grid gap-0.5 text-xs">
                   {l.issues.slice(0, isOpen ? 50 : 3).map((i, k) => (
                     <li key={k} className={i.level === "error" ? "text-rose-700" : i.level === "info" ? "text-slate-500" : "text-amber-700"}>
@@ -572,7 +604,7 @@ function ItemsTab({
                   {!isOpen && l.issues.length > 3 && <li className="text-slate-500">ועוד {l.issues.length - 3}…</li>}
                 </ul>
               )}
-              {isOpen && (
+              {isOpen && !l.supplier && (
                 <div className="border-t border-slate-100 p-3 overflow-x-auto">
                   {l.pieces.length === 0 ? (
                     <div className="text-sm text-slate-500">אין חלקי פרופיל לחישוב.</div>
@@ -632,37 +664,78 @@ function ItemsTab({
 
 // ---------------------------------------------------------------- Costs
 
+/** Every window is bought ready-made (EKLIEN and other imports): no aluminium, glass or hardware of our own. */
+export function isReadyMadeJob(costing: ProjectCosting, eklienJob: boolean): boolean {
+  if (!costing.lines.length) return eklienJob;
+  const bought = costing.lines.filter((l) => l.supplier).length;
+  return bought === costing.lines.length || (eklienJob && bought > 0);
+}
+
+/** Import costs offered one tap away on a ready-made job. */
+const IMPORT_COSTS = ["הובלה ימית", "מכס ומסים", "עמיל מכס", "הובלה מהנמל", "אחסנה בנמל", "מנוף"];
+
 function CostsTab({
   costing,
   project,
   updateProject,
   onExport,
+  onExportCustomer,
+  readyMade,
+  internal,
+  eklienMatch,
 }: {
   costing: ProjectCosting;
   project: ProjectRecord;
   updateProject: (fn: (p: ProjectRecord) => ProjectRecord) => void;
   onExport: () => void;
+  onExportCustomer: () => void;
+  readyMade: boolean;
+  /** Imported job, internal tab: the real supplier prices, cost and profit. */
+  internal: boolean;
+  /** EKLIEN windows: the configuration-list price next to the supplier's quote. */
+  eklienMatch: EklienMatchRow[];
 }) {
   const c = costing.costs;
-  const rows: [string, number, number][] = [
+  const own: [string, number, number][] = [
+    ["אלומיניום (כולל פחת חיתוך)", c.aluminum, c.estimatedBy.aluminum ?? 0],
+    ["זכוכית", c.glass, c.estimatedBy.glass ?? 0],
+    ["פרזול ואביזרים", c.hardware, c.estimatedBy.hardware ?? 0],
+    ["תריסים", c.shutters, c.estimatedBy.shutters ?? 0],
+    ["רשתות", c.screens, c.estimatedBy.screens ?? 0],
+  ];
+  const rows: [string, number, number][] = readyMade
+    ? [
+        ["מחיר הספק — לפני התוספת שלי", c.purchased, 0],
+        ...(c.purchaseShipping > 0 ? [["אריזה והובלה אצל הספק", c.purchaseShipping, 0] as [string, number, number]] : []),
+        ["הובלה, מכס והוצאות יבוא", c.extras, 0],
+        ["התקנה", c.labor, c.estimatedBy.labor ?? 0],
+        // Lines of our own production in the same job still show their materials.
+        ...own.filter(([, v]) => v > 0.5),
+      ]
+    : [
     ["אלומיניום (כולל פחת חיתוך)", c.aluminum, c.estimatedBy.aluminum ?? 0],
     ["זכוכית", c.glass, c.estimatedBy.glass ?? 0],
     ["פרזול ואביזרים", c.hardware, c.estimatedBy.hardware ?? 0],
     ["תריסים", c.shutters, c.estimatedBy.shutters ?? 0],
     ["רשתות", c.screens, c.estimatedBy.screens ?? 0],
     ["ייצור והתקנה", c.labor, c.estimatedBy.labor ?? 0],
+    ...(c.purchased > 0 ? [["רכש מוצרים מוכנים מהספק", c.purchased, 0] as [string, number, number]] : []),
+    ...(c.purchaseShipping > 0 ? [["אריזה והובלה אצל הספק", c.purchaseShipping, 0] as [string, number, number]] : []),
     ["הובלה והוצאות נוספות", c.extras, 0],
   ];
   const max = Math.max(1, ...rows.map(([, v]) => v));
-  return (
-    <div className="grid gap-4">
+  const summary = (
       <Section
         title="חישוב עלויות ורווחיות"
-        subtitle="מחירי קנייה לפני מע״מ. ההכנסה היא סכום ההצעה אחרי הנחה ולפני מע״מ."
+        subtitle={
+          readyMade
+            ? "מוצרים מוכנים מיובאים: העלות היא מחיר הספק לפני התוספת שלך, הובלה ויבוא, והתקנה — בלי אלומיניום, זכוכית ופרזול. לפני מע״מ."
+            : "מחירי קנייה לפני מע״מ. ההכנסה היא סכום ההצעה אחרי הנחה ולפני מע״מ."
+        }
         actions={
           <button type="button" className="btn btn-primary" onClick={onExport}>
             <FileDown className="w-4 h-4" aria-hidden />
-            דוח עלויות PDF
+            {readyMade ? "דוח פנימי PDF" : "דוח עלויות PDF"}
           </button>
         }
       >
@@ -709,9 +782,28 @@ function CostsTab({
           </div>
         </div>
       </Section>
-
-      <Section title="הובלה והוצאות נוספות" subtitle="הוצאות ברמת הפרויקט (הובלה, מנוף, חומרי עזר, קבלן משנה…)">
+  );
+  const extrasSection = (
+      <Section
+        title={readyMade ? "הובלה, מכס והוצאות יבוא" : "הובלה והוצאות נוספות"}
+        subtitle={readyMade ? "הוצאות היבוא של המשלוח (ב-₪): הובלה ימית, מכס, עמיל, הובלה מהנמל…" : "הוצאות ברמת הפרויקט (הובלה, מנוף, חומרי עזר, קבלן משנה…)"}
+      >
         <div className="grid gap-1.5">
+          {readyMade && (
+            <div className="flex flex-wrap gap-1.5">
+              {IMPORT_COSTS.filter((n) => !project.extraCosts.some((e) => e.name === n)).map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  className="rounded-full border border-dashed border-sky-300 px-3 py-1 text-xs text-sky-800 hover:bg-sky-50 inline-flex items-center gap-1"
+                  onClick={() => updateProject((p) => ({ ...p, extraCosts: [...p.extraCosts, { id: crypto.randomUUID(), name, amount: 0 }] }))}
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden />
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
           {project.extraCosts.map((x) => (
             <div key={x.id} className="flex items-center gap-2">
               <TextField
@@ -750,7 +842,30 @@ function CostsTab({
           </div>
         </div>
       </Section>
+  );
+  if (readyMade && internal)
+    return (
+      <div className="grid gap-4">
+        <CustomerMarkupSection costing={costing} project={project} updateProject={updateProject} />
+        {eklienMatch.length > 0 && <EklienMatchSection rows={eklienMatch} />}
+        {summary}
+        <OriginalPricesSection costing={costing} />
+        <ReadyMadeLinesSection costing={costing} project={project} updateProject={updateProject} />
+      </div>
+    );
+  if (readyMade)
+    return (
+      <div className="grid gap-4">
+        <CustomerCostsSection costing={costing} project={project} onExportCustomer={onExportCustomer} />
+        {extrasSection}
+      </div>
+    );
+  return (
+    <div className="grid gap-4">
+      {summary}
+      {extrasSection}
 
+      {!readyMade && (
       <Section title="עלות ורווח לפי פריט" subtitle="עלות עבודה ניתנת לעריכה ידנית לכל פריט (ריק = לפי המחירון)">
         <div className="overflow-x-auto">
           <table className="w-full text-sm min-w-[900px]">
@@ -779,7 +894,15 @@ function CostsTab({
                       <div className="font-medium">{l.reference}</div>
                       <div className="text-xs text-slate-500">{l.location}</div>
                     </td>
-                    <td className="py-1.5 px-1.5 text-xs max-w-[14rem]">{l.template?.name ?? <span className="text-amber-700">ללא תבנית</span>}</td>
+                    <td className="py-1.5 px-1.5 text-xs max-w-[14rem]">
+                      {l.supplier ? (
+                        <span title={`מחיר מקורי: ${l.supplier.unitPriceOriginal} ${l.supplier.currency}${l.supplier.screenPriceOriginal ? ` + רשת ${l.supplier.screenPriceOriginal}` : ""} ליח׳`}>
+                          רכש מ-{l.supplier.supplierName || "הספק"}: <bdi className="font-semibold tabular-nums">{ils.format(l.purchaseCost)}</bdi>
+                        </span>
+                      ) : (
+                        l.template?.name ?? <span className="text-amber-700">ללא תבנית</span>
+                      )}
+                    </td>
                     <td className="py-1.5 px-1.5 text-end tabular-nums">{l.units}</td>
                     <Money v={l.aluminumCost} est={l.estimated.aluminum} />
                     <Money v={l.glassCost} est={l.estimated.glass} />
@@ -808,6 +931,355 @@ function CostsTab({
           </table>
         </div>
       </Section>
+      )}
+    </div>
+  );
+}
+
+/** Internal: every EKLIEN window priced by the configuration list in the system, next to what the supplier quoted. */
+function EklienMatchSection({ rows }: { rows: EklienMatchRow[] }) {
+  const usd = (n: number | null) => (n == null ? "—" : `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`);
+  const tot = (f: (r: EklienMatchRow) => number | null) => rows.reduce((s, r) => s + (f(r) ?? 0) * r.units, 0);
+  const list = tot((r) => r.listUsd);
+  const quoted = tot((r) => r.quotedUsd);
+  const matched = rows.filter((r) => r.listUsd != null && r.quotedUsd != null && Math.abs(r.listUsd - r.quotedUsd) < 0.5).length;
+  const th = "py-1.5 px-1.5 font-medium";
+  return (
+    <Section
+      title="השוואה לרשימת התצורה של EKLIEN"
+      subtitle={`המחיר של כל חלון לפי רשימת התצורה שבמערכת, מול מה שהספק נתן בפועל (USD ליח׳, לפני אריזה והובלה). ${matched} מתוך ${rows.length} תואמים.`}
+    >
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm min-w-[760px]">
+          <thead>
+            <tr className="text-xs text-slate-500 border-b">
+              <th className={`${th} text-start`}>פריט</th>
+              <th className={`${th} text-start`}>סדרה</th>
+              <th className={`${th} text-start`}>מה תומחר</th>
+              <th className={`${th} text-end`}>לפי רשימת התצורה</th>
+              <th className={`${th} text-end`}>הצעת הספק</th>
+              <th className={`${th} text-end`}>הפרש</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const diff = r.listUsd != null && r.quotedUsd != null ? r.quotedUsd - r.listUsd : null;
+              const ok = diff != null && Math.abs(diff) < 0.5;
+              return (
+                <tr key={r.lineId} className="border-b border-slate-100 align-top">
+                  <td className="py-1.5 px-1.5 font-medium">{r.reference}</td>
+                  <td className="py-1.5 px-1.5 text-xs">{r.series}</td>
+                  <td className="py-1.5 px-1.5 text-xs">
+                    {r.config}
+                    {r.confirm.map((c) => (
+                      <div key={c} className="text-amber-700">⚠ {c}</div>
+                    ))}
+                  </td>
+                  <td className="py-1.5 px-1.5 text-end tabular-nums" dir="ltr">{usd(r.listUsd)}</td>
+                  <td className="py-1.5 px-1.5 text-end tabular-nums" dir="ltr">{usd(r.quotedUsd)}</td>
+                  <td className={`py-1.5 px-1.5 text-end tabular-nums text-xs ${ok ? "text-emerald-700" : "text-amber-700"}`}>
+                    {diff == null ? "—" : ok ? "✓ תואם" : <><bdi dir="ltr">{diff > 0 ? "+" : "−"}{usd(Math.abs(diff))}</bdi><div>לאשר עם הספק</div></>}
+                  </td>
+                </tr>
+              );
+            })}
+            <tr className="font-semibold">
+              <td className="py-1.5 px-1.5" colSpan={3}>סה״כ (כולל כמויות)</td>
+              <td className="py-1.5 px-1.5 text-end tabular-nums" dir="ltr">{usd(Math.round(list * 100) / 100)}</td>
+              <td className="py-1.5 px-1.5 text-end tabular-nums" dir="ltr">{usd(Math.round(quoted * 100) / 100)}</td>
+              <td className="py-1.5 px-1.5 text-end tabular-nums" dir="ltr">{usd(Math.round((quoted - list) * 100) / 100)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </Section>
+  );
+}
+
+/** Internal: the percentage over the supplier's real cost at which the customer's costs view shows each window. */
+function CustomerMarkupSection({
+  costing,
+  project,
+  updateProject,
+}: {
+  costing: ProjectCosting;
+  project: ProjectRecord;
+  updateProject: (fn: (p: ProjectRecord) => ProjectRecord) => void;
+}) {
+  const actual = actualMarkupPercent(costing);
+  const cm = project.customerMarkup ?? { enabled: false, percent: actual ?? 40 };
+  const set = (patch: Partial<NonNullable<ProjectRecord["customerMarkup"]>>) => updateProject((p) => ({ ...p, customerMarkup: { ...cm, ...patch } }));
+  const view = customerCostView(costing, project);
+  return (
+    <Section title="אחוז רווח בתצוגה ללקוח" subtitle="מה הלקוח רואה ב״עלויות ורווחיות״ ובהדפסה ללקוח כ״מחיר הספק״.">
+      <div className="grid gap-2 text-sm">
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" className="w-4 h-4" checked={cm.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
+          לקבוע אחוז רווח משלי לתצוגה ללקוח
+        </label>
+        <div className={`flex flex-wrap items-center gap-2 ${cm.enabled ? "" : "opacity-50"}`}>
+          <span>מחיר הספק ללקוח = מחיר הספק האמיתי +</span>
+          <NumberField className="w-20" value={cm.percent} allowEmpty={false} ariaLabel="אחוז רווח ללקוח" onCommit={(n) => set({ percent: Math.max(0, n ?? 0), enabled: true })} />
+          <span>%</span>
+        </div>
+        <div className="text-xs text-slate-500">
+          {cm.enabled ? `הלקוח רואה עכשיו לפי ${num1.format(cm.percent)}%` : "כבוי — הלקוח רואה את המחירים שבהצעה"}
+          {actual != null && ` · בהצעה עצמה: ${num1.format(actual)}%`} · סה״כ בתצוגה ללקוח: {ils.format(view.total)}
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+/** The job's expenses as the customer may see them: windows at "מחיר הספק", packing, import costs, installation. */
+function CustomerCostsSection({ costing, project, onExportCustomer }: { costing: ProjectCosting; project: ProjectRecord; onExportCustomer: () => void }) {
+  const view = customerCostView(costing, project);
+  const rows: [string, number][] = [
+    ["מחיר הספק", view.windows],
+    ...(view.packing > 0 ? ([["אריזה והובלה מהספק", view.packing]] as [string, number][]) : []),
+    ...view.extras.map((e) => [e.name, e.amount] as [string, number]),
+    ...(view.installation > 0 ? ([["התקנה", view.installation]] as [string, number][]) : []),
+  ];
+  const th = "py-1.5 px-1.5 font-medium";
+  const td = "py-1.5 px-1.5 tabular-nums";
+  return (
+    <Section
+      title="חישוב עלויות"
+      subtitle="לפני מע״מ."
+      actions={
+        <button type="button" className="btn btn-primary" onClick={onExportCustomer}>
+          <FileDown className="w-4 h-4" aria-hidden />
+          הדפסה ללקוח PDF
+        </button>
+      }
+    >
+      <div className="grid gap-1.5 mb-4">
+        {rows.map(([label, v]) => (
+          <div key={label} className="grid grid-cols-[minmax(9rem,1fr)_8rem] items-center gap-2 text-sm">
+            <span>{label}</span>
+            <span className="tabular-nums text-end" dir="ltr">{ils.format(v)}</span>
+          </div>
+        ))}
+        <div className="grid grid-cols-[minmax(9rem,1fr)_8rem] items-center gap-2 text-sm font-semibold border-t pt-1.5 mt-1">
+          <span>סה״כ</span>
+          <span className="tabular-nums text-end" dir="ltr">{ils.format(view.total)}</span>
+        </div>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm min-w-[600px]">
+          <thead>
+            <tr className="text-xs text-slate-500 border-b">
+              <th className={`${th} text-start`}>פריט</th>
+              <th className={`${th} text-start`}>סדרה</th>
+              <th className={`${th} text-end`}>מידה (ס״מ)</th>
+              <th className={`${th} text-end`}>כמות</th>
+              <th className={`${th} text-end`}>מחיר הספק ליח׳</th>
+              <th className={`${th} text-end`}>סה״כ</th>
+            </tr>
+          </thead>
+          <tbody>
+            {view.lines.map((l) => (
+              <tr key={l.lineId} className="border-b border-slate-100">
+                <td className="py-1.5 px-1.5">
+                  <div className="font-medium">{l.reference}</div>
+                  {l.location && <div className="text-xs text-slate-500">{l.location}</div>}
+                </td>
+                <td className="py-1.5 px-1.5 text-xs">{l.series || "—"}</td>
+                <td className={`${td} text-end`} dir="ltr">{l.size || "—"}</td>
+                <td className={`${td} text-end`}>{l.units}</td>
+                <td className={`${td} text-end`} dir="ltr">{ils.format(l.unitPrice)}</td>
+                <td className={`${td} text-end font-semibold`} dir="ltr">{ils.format(l.total)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Section>
+  );
+}
+
+/** What the supplier itself quoted (the imported file), the price before the markup, and what it becomes. */
+function OriginalPricesSection({ costing }: { costing: ProjectCosting }) {
+  const lines = costing.lines.filter((l) => l.supplier);
+  if (!lines.length) return null;
+  const totalOriginal = new Map<string, number>();
+  for (const l of lines) {
+    const s = l.supplier!;
+    const cur = (s.currency || "USD").toUpperCase();
+    totalOriginal.set(cur, (totalOriginal.get(cur) ?? 0) + (s.unitPriceOriginal + s.screenPriceOriginal || s.lineTotalOriginal / Math.max(1, s.quantity)) * l.units);
+  }
+  const files = [...new Set(lines.map((l) => l.supplier!.sourceFileName).filter(Boolean))];
+  const quotations = [...new Set(lines.map((l) => [l.supplier!.supplierName, l.supplier!.quotationNumber].filter(Boolean).join(" · ")).filter(Boolean))];
+  const sell = lines.reduce((s, l) => s + l.revenue, 0);
+  const cost = lines.reduce((s, l) => s + l.purchaseCost, 0);
+  const backfilled = lines.some((l) => l.supplier!.backfilled);
+  const th = "text-start py-1.5 px-1.5 font-medium";
+  const td = "py-1.5 px-1.5 align-top";
+  return (
+    <Section
+      title="המחירים המקוריים — לפני התוספת"
+      subtitle="מה שהספק נתן (כפי שיובא מהקובץ), העלות בשקלים, והמחיר ללקוח אחרי התוספת. פנימי בלבד — לא מופיע ללקוח."
+    >
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 mb-2">
+        {quotations.length > 0 && <span>הצעת ספק: <bdi className="font-medium">{quotations.join(" , ")}</bdi></span>}
+        {files.length > 0 && <span>קובץ: <bdi className="font-medium">{files.join(" , ")}</bdi></span>}
+        <span>
+          סה״כ מקורי:{" "}
+          {[...totalOriginal.entries()].map(([cur, v]) => (
+            <bdi key={cur} className="font-semibold">{money(v, cur)}</bdi>
+          ))}{" "}
+          = <bdi className="font-semibold">{ils.format(cost)}</bdi>
+        </span>
+        <span>
+          ללקוח (אחרי התוספת והנחה): <bdi className="font-semibold">{ils.format(sell)}</bdi>
+          {cost > 0 && <> · תוספת ממוצעת <bdi className="font-semibold">{num1.format((sell / cost - 1) * 100)}%</bdi></>}
+        </span>
+      </div>
+      {backfilled && (
+        <p className="text-[11px] rounded-lg bg-sky-50 border border-sky-200 text-sky-900 px-2 py-1 mb-2">
+          חלק מהמחירים שוחזרו מבקשת הספק המקורית (ההצעה הומרה לפני שהמחירים נשמרו בה).
+        </p>
+      )}
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm min-w-[860px]">
+          <thead>
+            <tr className="text-xs text-slate-500 border-b">
+              <th className={th}>פריט</th>
+              <th className={th}>מה הספק כתב בקובץ</th>
+              <th className={th}>מידה</th>
+              <th className={`${th} text-end`}>מחיר ספק ליח׳</th>
+              <th className={`${th} text-end`}>שער</th>
+              <th className={`${th} text-end`}>עלות ליח׳ ₪</th>
+              <th className={`${th} text-end`}>כמות</th>
+              <th className={`${th} text-end`}>עלות</th>
+              <th className={`${th} text-end`}>מחיר ללקוח</th>
+              <th className={`${th} text-end`}>תוספת</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((l) => {
+              const s = l.supplier!;
+              const q = s.quoted;
+              const markup = l.purchaseCost > 0 ? (l.revenue / l.purchaseCost - 1) * 100 : null;
+              return (
+                <tr key={l.lineId} className="border-b border-slate-100">
+                  <td className={td}>
+                    <div className="font-medium">{l.reference}</div>
+                    <div className="text-xs text-slate-500">{l.location}</div>
+                  </td>
+                  <td className={`${td} text-xs max-w-[18rem]`}>
+                    {s.source === "price_list" ? (
+                      <span>מחירון EKLIEN · {s.profileSeries}</span>
+                    ) : q ? (
+                      <div className="grid gap-0.5">
+                        <span>
+                          <bdi className="font-medium">{q.reference}</bdi>
+                          {q.productType && <> · <bdi>{q.productType}</bdi></>}
+                          {q.profileSeries && <> · <bdi>{q.profileSeries}</bdi></>}
+                        </span>
+                        <span className="text-slate-500">
+                          <bdi>{q.widthMm ?? "?"}×{q.heightMm ?? "?"} מ״מ</bdi> · {q.quantity ?? "?"} יח׳ · <bdi>{money(q.unitPrice, q.currency)}</bdi>
+                          {q.screenPrice > 0 && <> + רשת <bdi>{money(q.screenPrice, q.currency)}</bdi></>} · סה״כ <bdi>{money(q.lineTotal, q.currency)}</bdi>
+                        </span>
+                        {q.remarks && <span className="text-slate-500 truncate" title={q.remarks}>{q.remarks}</span>}
+                      </div>
+                    ) : (
+                      <span className="text-slate-500">
+                        {[s.supplierName, s.profileSeries, s.remarks].filter(Boolean).join(" · ")}
+                        <span className="block text-[11px]">שורת הקובץ המקורית לא נשמרה (יובא לפני העדכון)</span>
+                      </span>
+                    )}
+                  </td>
+                  <td className={`${td} tabular-nums`} dir="ltr">{s.widthCm}×{s.heightCm}</td>
+                  <td className={`${td} text-end tabular-nums`}>
+                    <bdi>{money(s.unitPriceOriginal, s.currency)}</bdi>
+                    {s.screenPriceOriginal > 0 && <div className="text-xs text-slate-500">+ רשת <bdi>{money(s.screenPriceOriginal, s.currency)}</bdi></div>}
+                  </td>
+                  <td className={`${td} text-end tabular-nums text-slate-500`}>{s.exchangeRateToIls ?? "—"}</td>
+                  <td className={`${td} text-end tabular-nums`} dir="ltr">{ils.format(s.unitCostIls)}</td>
+                  <td className={`${td} text-end tabular-nums`}>{l.units}</td>
+                  <td className={`${td} text-end tabular-nums font-semibold`} dir="ltr">{ils.format(l.purchaseCost)}</td>
+                  <td className={`${td} text-end tabular-nums`} dir="ltr">{ils.format(l.revenue)}</td>
+                  <td className={`${td} text-end tabular-nums text-emerald-700`}>{markup == null ? "—" : `${num1.format(markup)}%`}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Section>
+  );
+}
+
+/** Cost and profit per window of a ready-made job: purchase, supplier transport, installation. */
+function ReadyMadeLinesSection({
+  costing,
+  project,
+  updateProject,
+}: {
+  costing: ProjectCosting;
+  project: ProjectRecord;
+  updateProject: (fn: (p: ProjectRecord) => ProjectRecord) => void;
+}) {
+  const th = "text-end py-1.5 px-1.5";
+  return (
+    <Section title="עלות ורווח לפי פריט" subtitle="התקנה ניתנת לעריכה לכל פריט (ריק = לפי המחירון). הובלה ויבוא של המשלוח נספרים ברמת הפרויקט.">
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm min-w-[720px]">
+          <thead>
+            <tr className="text-xs text-slate-500 border-b">
+              <th className="text-start py-1.5 px-1.5">פריט</th>
+              <th className={th}>כמות</th>
+              <th className={th}>מחיר ספק</th>
+              <th className={th}>אריזה והובלה</th>
+              <th className={th}>התקנה</th>
+              <th className={th}>עלות</th>
+              <th className={th}>הכנסה</th>
+              <th className={th}>רווח</th>
+            </tr>
+          </thead>
+          <tbody>
+            {costing.lines.map((l) => {
+              const profit = l.revenue - l.totalCost;
+              return (
+                <tr key={l.lineId} className="border-b border-slate-100">
+                  <td className="py-1.5 px-1.5">
+                    <div className="font-medium">{l.reference}</div>
+                    <div className="text-xs text-slate-500">{l.supplier ? l.supplier.profileSeries ?? l.location : "ייצור עצמי"}</div>
+                  </td>
+                  <td className="py-1.5 px-1.5 text-end tabular-nums">{l.units}</td>
+                  <Money v={l.purchaseCost || l.aluminumCost + l.glassCost + l.hardwareCost + l.shutterCost + l.screenCost} />
+                  <Money v={l.purchaseShippingCost} />
+                  <td className="py-1.5 px-1.5 text-end">
+                    <NumberField
+                      className="w-24"
+                      value={project.lines[l.lineId]?.laborOverride ?? null}
+                      placeholder={`${l.estimated.labor ? "~" : ""}${Math.round(l.laborCost)}`}
+                      onCommit={(v) => updateProject((p) => ({ ...p, lines: { ...p.lines, [l.lineId]: { ...p.lines[l.lineId], laborOverride: v ?? undefined } } }))}
+                    />
+                  </td>
+                  <Money v={l.totalCost} bold />
+                  <Money v={l.revenue} />
+                  <td className={`py-1.5 px-1.5 text-end tabular-nums font-semibold ${profit < 0 ? "text-rose-700" : "text-emerald-700"}`} dir="ltr">
+                    {ils.format(profit)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Section>
+  );
+}
+
+/** A ready-made window bought from a supplier: only its price as the customer sees it ("מחיר הספק"). */
+function SupplierPriceBox({ units, revenue }: { units: number; revenue: number }) {
+  const n = Math.max(1, units);
+  return (
+    <div className="rounded-md border border-sky-200 bg-sky-50 px-2.5 py-2 text-sm text-slate-700 min-w-0">
+      מחיר הספק: <bdi className="font-semibold tabular-nums">{ils.format(revenue / n)}</bdi> ליח׳
+      {units > 1 && <> × {units} = <bdi className="font-semibold tabular-nums">{ils.format(revenue)}</bdi></>}
     </div>
   );
 }

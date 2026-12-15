@@ -329,6 +329,67 @@ export type RfqItemSupplierPrice = {
   lineTotalIls: number;
   profileSeries?: string;
   remarks?: string;
+  /** The row exactly as the supplier's quotation file gave it (CSV / Excel import), kept unchanged. */
+  quoted?: SupplierQuotedRow;
+};
+
+/** One row of the supplier's quotation file, as imported: what the supplier itself wrote. */
+export type SupplierQuotedRow = {
+  reference: string;
+  productType?: string;
+  profileSeries?: string;
+  widthMm: number | null;
+  heightMm: number | null;
+  quantity: number | null;
+  unitPrice: number;
+  screenPrice: number;
+  lineTotal: number;
+  currency: string;
+  remarks?: string;
+};
+
+/**
+ * A supplier's original price kept on a customer quote line converted from a supplier request
+ * (LineItem.supplierCost). Internal: never on the customer document; production costs use it as the purchase cost.
+ */
+export type SupplierLineCost = {
+  supplierName: string;
+  requestId: string;
+  /** Running number of the supplier request (RFQ-0001). */
+  requestNumber?: number;
+  quotationNumber?: string;
+  /** Window reference on the supplier request (W1, D2…). */
+  reference: string;
+  /** Currency the supplier quoted in (usually USD). */
+  currency: string;
+  /** Per unit, as the supplier printed it. */
+  unitPriceOriginal: number;
+  screenPriceOriginal: number;
+  lineTotalOriginal: number;
+  /** 1 unit of `currency` = this many ₪ (from the imported quotation). */
+  exchangeRateToIls?: number;
+  /** Cost of one unit in ₪, window + screen. */
+  unitCostIls: number;
+  /** Markup used when the line was converted (sell = cost × (1 + markup)). */
+  markupPercent: number;
+  /** Sizes and quantity the supplier priced (cm), to notice later changes on the quote. */
+  widthCm: number;
+  heightCm: number;
+  quantity: number;
+  profileSeries?: string;
+  remarks?: string;
+  convertedAt: number;
+  /** "price_list": priced in the EKLIEN calculator (no supplier quotation); default: from a supplier quotation. */
+  source?: "supplier_quote" | "price_list";
+  /** The supplier's own row from the imported quotation file. */
+  quoted?: SupplierQuotedRow;
+  /** Quotation file and when it was imported. */
+  sourceFileName?: string;
+  importedAt?: number;
+  /** This unit's share (₪) of the supplier's packaging and inland transport, split by product cost. */
+  shippingShareIls?: number;
+  /** Filled later from the supplier request (the quote was converted before prices were kept). */
+  backfilled?: boolean;
 };
 
 export type RfqContact = {

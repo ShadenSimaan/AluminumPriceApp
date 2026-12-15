@@ -463,6 +463,9 @@ function normalizeProject(quoteId: string, raw: any): ProjectRecord {
     motorEdits: rec(r.motorEdits) as ProjectRecord["motorEdits"],
     motorNotes: str(r.motorNotes),
     preframes: normalizePreframeOrder(r.preframes),
+    ...(r.customerMarkup && typeof r.customerMarkup === "object"
+      ? { customerMarkup: { enabled: Boolean(r.customerMarkup.enabled), percent: Math.max(0, num(r.customerMarkup.percent, 40)) } }
+      : {}),
     extraProfiles: arr(r.extraProfiles, (x) =>
       x && str(x.id)
         ? { id: str(x.id), makat: str(x.makat), name: str(x.name), series: str(x.series), supplier: str(x.supplier, "קליל"), bars: num(x.bars, 1), stockMm: num(x.stockMm, 6000), weightGm: num(x.weightGm), ...(str(x.profileId) ? { profileId: str(x.profileId) } : {}), ...(str(x.note) ? { note: str(x.note) } : {}) }

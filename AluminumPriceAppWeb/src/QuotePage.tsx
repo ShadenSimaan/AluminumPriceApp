@@ -26,7 +26,7 @@ import ItemShapePicker from "./quote/ItemShapePicker";
 import { applySuggestionToConfig, preferredType, profileWindowSuggestion, shapeInfo, type WindowSuggestion } from "./quote/profileWindow";
 import QuoteStatusSelect from "./pages/QuoteStatusSelect";
 import type { QuoteStatus } from "./quote/status";
-import type { Quote } from "./types";
+import type { Profile, Quote } from "./types";
 import { buildDiagram } from "./rfq/diagram";
 import { DiagramSvg } from "./rfq/RfqDiagram";
 import { createRfqItem } from "./rfq/presets";
@@ -35,7 +35,10 @@ import QuoteProductList from "./quote/QuoteProductList";
 import ManufacturerBadge from "./quote/ManufacturerBadge";
 import { CompanySelect, ProfileOptions } from "./quote/ProfileOptions";
 import { EklienPricingPanel } from "./quote/EklienPricingPanel";
-import { DEFAULT_EKLIEN_DEFAULTS, type EklienDefaults } from "./quote/eklienPricing";
+import { EklienLinkBanner } from "./quote/EklienLinkBanner";
+import { applyEklienToLine, DEFAULT_EKLIEN_DEFAULTS, type EklienDefaults } from "./quote/eklienPricing";
+import { eklienConfigForSeries, eklienSeriesForProfile } from "./quote/eklienCatalog";
+import { eklienConfigFromShape, withEklienShape } from "./quote/eklienShape";
 import { lineManufacturer, quoteManufacturers } from "./quote/manufacturers";
 import { SeriesAppendixControls } from "./quote/series/SeriesAppendixControls";
 import { defaultSeriesAppendix, normalizeSeriesAppendix } from "./quote/series/settings";
@@ -419,7 +422,6 @@ const QuotePage: React.FC<QuotePageProps> = ({
   dimensionUnit = "cm",
   onAddProfileQuick,
   onUpdateProfileQuick,
-  onEklienDefaults,
   onAddConfiguredLines,
   onDuplicateItem,
   onRemapQuoteProfiles,
@@ -629,7 +631,8 @@ const QuotePage: React.FC<QuotePageProps> = ({
       changed = true;
       return { ...a, price, sizedNote: m.label };
     });
-    if (changed) setItemEditor({ ...itemEditor, addons });
+    // Merge into the latest editor: the EKLIEN calculator re-prices the same line on the same size change.
+    if (changed) setItemEditor((e) => ({ ...e, addons: e.addons.map((a) => addons.find((x) => x.id === a.id) ?? a) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-price only when the size or the motor table changes
   }, [editorWidthCm, editorHeightCm, state.shutterMotors, itemEditor.addons.length]);
 
@@ -651,7 +654,8 @@ const QuotePage: React.FC<QuotePageProps> = ({
     if (showAddItemModal) setShapeAuto(!addItemModalEditingId);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset once per opening of the calculator
   }, [showAddItemModal, addItemModalEditingId]);
-  const activeProfile = state.profiles.find((p) => p.id === activeProfileId);
+  // An EKLIEN line is priced by the calculator (no active profile); its catalog profile still gives the shapes.
+  const activeProfile = state.profiles.find((p) => p.id === (activeProfileId ?? eklienCatalogProfileId(itemEditor)));
   const shapeSuggestion = React.useMemo(() => profileWindowSuggestion(activeProfile), [activeProfile]);
   const quoteProfileIds = React.useMemo(() => {
     const count = new Map<string, number>();
@@ -691,20 +695,39 @@ const QuotePage: React.FC<QuotePageProps> = ({
   function chooseEditorOpeningType(type: RfqOpeningType | null) {
     setShapeAuto(false);
     if (type && itemEditor.configuration?.openingType === type) return;
-    setItemEditor(editorWithShape(itemEditor, type, shapeSuggestion));
+    setItemEditor(withEklienShape(editorWithShape(itemEditor, type, shapeSuggestion)));
+  }
+
+  /** A catalog profile that stands for an EKLIEN price-list series prices the line in the EKLIEN calculator. */
+  function withEklienProfile(line: LineItem, profile: Profile | undefined): LineItem | null {
+    const series = eklienSeriesForProfile(profile);
+    if (!series) return null;
+    const base = eklienConfigForSeries(series.id, line.eklien, line.configuration?.openingType, state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS, profile?.name);
+    return applyEklienToLine(line, eklienConfigFromShape(base, line.configuration), parseLooseNumber);
+  }
+
+  /** The catalog profile of the line's EKLIEN series (shown as the chosen profile). */
+  function eklienCatalogProfileId(line: LineItem): string | undefined {
+    const seriesId = line.eklien?.seriesId;
+    return seriesId ? state.profiles.find((p) => eklienSeriesForProfile(p)?.id === seriesId)?.id : undefined;
   }
 
   /**
    * A profile was chosen: draw the window its series makes. A shape set from the previous profile is replaced; a shape
    * chosen by hand stays when the new profile makes it too, and a compound window drawn by hand is never thrown away.
    */
-  function pickProfile(id: string | undefined) {
+  function pickProfile(id: string | undefined, chosenType?: RfqOpeningType) {
     const profile = state.profiles.find((p) => p.id === id);
+    const eklienProfile = Boolean(eklienSeriesForProfile(profile));
     let editor = itemEditor;
-    if (editor.eklien && id) editor = { ...editor, eklien: undefined, manualUnitPrice: "", priceBasis: "per_m2" };
+    if (editor.eklien && id && !eklienProfile) editor = { ...editor, eklien: undefined, manualUnitPrice: "", priceBasis: "per_m2" };
     const sug = profileWindowSuggestion(profile);
     const cur = editor.configuration;
-    if (sug) {
+    if (chosenType) {
+      // Chosen by shape first: draw that shape with this profile, whatever was drawn before.
+      if (cur?.openingType !== chosenType) editor = editorWithShape(editor, chosenType, sug);
+      setShapeAuto(false);
+    } else if (sug) {
       const want = preferredType(sug, parseLooseNumber(editor.heightCm));
       const handDrawn = Boolean(cur && !shapeAuto);
       const compound = Boolean(cur && cur.openingType !== "custom" && shapeInfo(cur).structure === "custom");
@@ -720,6 +743,13 @@ const QuotePage: React.FC<QuotePageProps> = ({
         editor = editorWithShape(editor, want, sug);
         setShapeAuto(true);
       }
+    }
+    // EKLIEN price-list series: the calculator prices the line, following the drawn shape.
+    const priced = withEklienProfile(editor, profile);
+    if (priced) {
+      setItemEditor(priced);
+      setActiveProfileId(undefined);
+      return;
     }
     if (editor !== itemEditor) setItemEditor(editor);
     setActiveProfileId(id);
@@ -805,7 +835,8 @@ const QuotePage: React.FC<QuotePageProps> = ({
         }));
       }
     } else if (editDraft && !editActiveProfileId) {
-      setEditDraft((d) => ({
+      // A line priced by the EKLIEN calculator keeps the name the calculator wrote.
+      setEditDraft((d) => (d!.eklien ? d! : {
         ...d!,
         profileId: undefined,
         profileName: undefined,
@@ -1375,6 +1406,12 @@ const QuotePage: React.FC<QuotePageProps> = ({
                 profileNames={state.profiles.map((profile) => profile.name)}
                 addonNames={state.addons.map((addon) => addon.name)}
                 customerName={state.current.customerName}
+              />
+              <EklienLinkBanner
+                items={state.current.items}
+                profiles={state.profiles}
+                defaults={state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS}
+                onApply={(items) => updateCurrent("items", items)}
               />
               {usedManufacturers.length > 0 && (
                 <div className="flex flex-wrap items-center gap-4 mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
@@ -2421,36 +2458,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                 </>
               ) : (
                 <>
-              <ItemStep n={1} title="פרופיל">
-                <ProfilePicker
-                  profiles={state.profiles}
-                  manufacturers={state.manufacturers}
-                  value={activeProfileId}
-                  recentIds={quoteProfileIds}
-                  onChange={pickProfile}
-                  onAdd={
-                    onAddProfileQuick
-                      ? () => {
-                          setShowAddProfileModal(true);
-                          setProfileModalEditId(null);
-                          setAddProfileDraft({ name: "", unitPrice: "" });
-                        }
-                      : undefined
-                  }
-                  onEdit={
-                    onUpdateProfileQuick
-                      ? (pid) => {
-                          const p = state.profiles.find((x) => x.id === pid);
-                          if (!p) return;
-                          setProfileModalEditId(pid);
-                          setAddProfileDraft({ name: p.name, unitPrice: String(p.unitPrice), manufacturerId: p.manufacturerId });
-                          setShowAddProfileModal(true);
-                        }
-                      : undefined
-                  }
-                />
-              </ItemStep>
-              <ItemStep n={2} title="מידות">
+              <ItemStep n={1} title="מידות">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <LabeledInput
                     label={dimensionUnit === "mm" ? "רוחב (מ״מ)" : "רוחב (ס״מ)"}
@@ -2475,10 +2483,10 @@ const QuotePage: React.FC<QuotePageProps> = ({
                         : itemEditor.heightCm
                     }
                     onChange={(v) =>
-                      setItemEditor(editorAfterHeight(withSyncedConfiguration({
+                      setItemEditor(withEklienShape(editorAfterHeight(withSyncedConfiguration({
                         ...itemEditor,
                         heightCm: String(displayToCm(parseLooseNumber(v), dimensionUnit)),
-                      })))
+                      }))))
                     }
                     inputMode="numeric"
                   />
@@ -2495,6 +2503,37 @@ const QuotePage: React.FC<QuotePageProps> = ({
                   />
                 </div>
               </ItemStep>
+              <ItemStep n={2} title="פרופיל">
+                <ProfilePicker
+                  profiles={state.profiles}
+                  manufacturers={state.manufacturers}
+                  value={activeProfileId ?? eklienCatalogProfileId(itemEditor)}
+                  recentIds={quoteProfileIds}
+                  onChange={(id) => pickProfile(id)}
+                  onChooseWithShape={(id, type) => pickProfile(id, type)}
+                  currentShape={itemEditor.configuration?.openingType}
+                  onAdd={
+                    onAddProfileQuick
+                      ? () => {
+                          setShowAddProfileModal(true);
+                          setProfileModalEditId(null);
+                          setAddProfileDraft({ name: "", unitPrice: "" });
+                        }
+                      : undefined
+                  }
+                  onEdit={
+                    onUpdateProfileQuick
+                      ? (pid) => {
+                          const p = state.profiles.find((x) => x.id === pid);
+                          if (!p) return;
+                          setProfileModalEditId(pid);
+                          setAddProfileDraft({ name: p.name, unitPrice: String(p.unitPrice), manufacturerId: p.manufacturerId });
+                          setShowAddProfileModal(true);
+                        }
+                      : undefined
+                  }
+                />
+              </ItemStep>
               <ItemStep n={3} title="צורת החלון" aside={<span className="hidden sm:inline">מופיע ב״מוצרים בהצעה״ וב-PDF</span>}>
                 <ItemShapePicker
                   configuration={itemEditor.configuration ? withSyncedConfiguration(itemEditor).configuration : undefined}
@@ -2504,7 +2543,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                   onChooseType={chooseEditorOpeningType}
                   onChange={(cfg) => {
                     setShapeAuto(false);
-                    setItemEditor({ ...itemEditor, configuration: cfg });
+                    setItemEditor(withEklienShape({ ...itemEditor, configuration: cfg }));
                   }}
                   onOpenDetailed={() => setCalcDrawingOpen(true)}
                 />
@@ -2532,7 +2571,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                   setItemEditor(next);
                 }}
                 defaults={state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS}
-                onDefaultsChange={onEklienDefaults}
+                onOpenSettings={openProfilesSettings}
               />
               <LabeledInput
                 label="פרטים"
@@ -3061,7 +3100,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                         ? "__edit_profile__"
                         : showAddProfileModal
                         ? "__add_profile__"
-                        : (editActiveProfileId ?? "__empty__")
+                        : (editActiveProfileId ?? eklienCatalogProfileId(editDraft) ?? "__empty__")
                     }
                     onValueChange={(id) => {
                       if (id === "__add_profile__") {
@@ -3079,6 +3118,12 @@ const QuotePage: React.FC<QuotePageProps> = ({
                       } else if (id === "__empty__") {
                         setEditActiveProfileId(undefined);
                       } else {
+                        const priced = withEklienProfile(editDraft, state.profiles.find((p) => p.id === id));
+                        if (priced) {
+                          setEditDraft(priced);
+                          setEditActiveProfileId(undefined);
+                          return;
+                        }
                         if (editDraft.eklien) setEditDraft({ ...editDraft, eklien: undefined, manualUnitPrice: "", priceBasis: "per_m2" });
                         setEditActiveProfileId(id);
                       }
@@ -3122,7 +3167,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                   setEditDraft(next);
                 }}
                 defaults={state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS}
-                onDefaultsChange={onEklienDefaults}
+                onOpenSettings={openProfilesSettings}
               />
               <LabeledInput
                 label="מחיר ליח׳ ידני (אופציונלי)"

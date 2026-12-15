@@ -304,6 +304,11 @@ export type ProjectRecord = {
   motorNotes: string;
   /** הזמנת פריקסטים: sizes typed by the user (or copied from the items), supplier, material and price per metre. */
   preframes: PreframeOrder;
+  /**
+   * Imported jobs: when enabled, the customer's costs view prices each supplier window at its real cost plus this
+   * percentage (instead of the quote's selling prices).
+   */
+  customerMarkup?: { enabled: boolean; percent: number };
 };
 
 /** A bar added by hand to the profile order (spare, a profile not in the templates). */

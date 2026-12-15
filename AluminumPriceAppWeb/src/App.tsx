@@ -38,6 +38,10 @@ import { profileMarketStats } from "./market/profileCheck";
 import { useCloudSync } from "./cloud/useCloudSync";
 import CloudDialog from "./cloud/CloudDialog";
 import { isEklienOnly } from "./quote/manufacturers";
+import { EklienPriceListCard } from "./quote/EklienPriceListCard";
+import { supplierPriceRows } from "./quote/supplierCost";
+import { eklienPriceListSummary, eklienSeriesForProfile, repriceEklienProfiles } from "./quote/eklienCatalog";
+import { applyEklienPriceOverrides, DEFAULT_EKLIEN_DEFAULTS, type EklienDefaults } from "./quote/eklienPricing";
 
 /** =========================
  *  Constants & Utilities
@@ -531,6 +535,12 @@ type ToastState = {
 
 export default function App() {
   const [state, setState] = useState<AppState>(() => hydrateState());
+  // The EKLIEN price list in use = printed list + the changes saved in the EKLIEN settings (also after a cloud sync).
+  applyEklienPriceOverrides(state.eklienDefaults?.prices);
+  const saveEklienDefaults = (eklienDefaults: EklienDefaults) => {
+    applyEklienPriceOverrides(eklienDefaults.prices);
+    setState((s) => ({ ...s, eklienDefaults, profiles: repriceEklienProfiles(s.profiles, eklienDefaults) }));
+  };
 
   /** ======= Item Editor (inline calculator) ======= */
   function initItemEditor(): LineItem {
@@ -1969,15 +1979,8 @@ export default function App() {
             onNewQuoteForCustomer={newQuoteForCustomer}
             quotes={state.quotes}
             customers={state.customers}
-            profiles={state.profiles}
-            manufacturers={state.manufacturers}
-            openQuoteId={state.current.quoteId}
             onOpenQuote={openQuote}
-            onDuplicateQuote={duplicateQuote}
-            onDeleteQuote={deleteQuote}
             onSetStatus={setQuoteStatus}
-            onNewQuote={() => startNewEmptyQuote()}
-            onOpenProduction={openProduction}
           />
         ) : state.ui.tab === "quote" ? (
           <QuotePage
@@ -2012,7 +2015,7 @@ export default function App() {
             dimensionUnit={state.dimensionUnit ?? "cm"}
             onAddProfileQuick={addProfileQuick}
             onUpdateProfileQuick={updateProfileQuick}
-            onEklienDefaults={(eklienDefaults) => setState((s) => ({ ...s, eklienDefaults }))}
+            onEklienDefaults={saveEklienDefaults}
             onAddConfiguredLines={addConfiguredLines}
             onDuplicateItem={duplicateItem}
             onRemapQuoteProfiles={remapQuoteProfiles}
@@ -2127,6 +2130,8 @@ export default function App() {
               onOpenOrderSettings={openOrderSettings}
               profiles={state.profiles}
               manufacturers={state.manufacturers}
+              supplierRows={supplierPriceRows(state.quotes, state.customers)}
+              onOpenQuote={openQuote}
             />
           </React.Suspense>
         ) : null}
@@ -2321,6 +2326,8 @@ export default function App() {
                 </div>
               </div>
 
+              <EklienPriceListCard defaults={state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS} onChange={saveEklienDefaults} />
+
               <div ref={profileFormRef} className="text-sm sm:text-base text-slate-600">
                 הוספה/עריכה של פרופילים (למשל 4300, 7300) עם מחיר למ״ר.
                 {profileDraft.id && (
@@ -2479,6 +2486,14 @@ export default function App() {
                                     {p.originalName}
                                   </span>
                                 )}
+                                {(() => {
+                                  const series = eklienSeriesForProfile(p);
+                                  return series ? (
+                                    <span className="block text-[11px] text-sky-700 leading-tight mt-0.5" title="בשורה בהצעה המחיר מחושב במחשבון EKLIEN">
+                                      מחירון EKLIEN: {eklienPriceListSummary(series)}
+                                    </span>
+                                  ) : null;
+                                })()}
                               </button>
                             )}
                           </TdSettings>
@@ -2515,11 +2530,35 @@ export default function App() {
                             )}
                           </TdSettings>
                           <TdSettings className="whitespace-normal">
-                            <ProfileUnitCostCell
-                              cost={profileCosts.get(p.id)}
-                              expanded={expandedCostProfile === p.id}
-                              onToggle={() => setExpandedCostProfile((cur) => (cur === p.id ? null : p.id))}
-                            />
+                            {(() => {
+                              // EKLIEN arrives ready-made: the cost is the supplier's price-list rate, not a production estimate.
+                              const series = eklienSeriesForProfile(p);
+                              if (!series) {
+                                return (
+                                  <ProfileUnitCostCell
+                                    cost={profileCosts.get(p.id)}
+                                    expanded={expandedCostProfile === p.id}
+                                    onToggle={() => setExpandedCostProfile((cur) => (cur === p.id ? null : p.id))}
+                                  />
+                                );
+                              }
+                              const rate = (state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS).usdToIls;
+                              const cost = Math.round(series.usdPerM2 * rate);
+                              const profit = p.unitPrice - cost;
+                              return (
+                                <span className="grid gap-0.5 px-1.5 py-1" title="עלות בסיס לפי מחירון EKLIEN, בלי מינימום שטח ותוספות">
+                                  <span className="font-medium text-slate-800">{fmtCurrency.format(cost)}</span>
+                                  <span className="text-[11px] leading-tight text-slate-500">
+                                    עלות ספק ${series.usdPerM2} × {rate}
+                                    {p.unitPrice > 0 && (
+                                      <span className={profit >= 0 ? "text-emerald-700" : "text-red-600"}>
+                                        {" "}· {profit >= 0 ? "רווח" : "הפסד"} {fmtCurrency.format(Math.abs(profit))}
+                                      </span>
+                                    )}
+                                  </span>
+                                </span>
+                              );
+                            })()}
                           </TdSettings>
                           <TdSettings className="whitespace-normal">
                             <ProfileMarketCell

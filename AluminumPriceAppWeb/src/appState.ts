@@ -1,5 +1,7 @@
 // Default app state and tolerant normalization of saved data (localStorage / Tauri data file).
 /* eslint-disable @typescript-eslint/no-explicit-any -- saved data from older versions is untyped */
+import { backfillSupplierCosts } from "./rfq/toCustomerQuote";
+import { dedupeCatalog } from "./quote/dedupeCatalog";
 import type { AppState, Profile, Quote } from "./types";
 import { documentTypeLabel, normalizeDocumentType } from "./types";
 import { DEFAULT_RFQ_SETTINGS, normalizeRfqSlice } from "./rfq/rfqState";
@@ -9,7 +11,8 @@ import { defaultSeriesAppendix, normalizeSeriesAppendix } from "./quote/series/s
 import { DEFAULT_MARKET_SETTINGS, type MarketCacheEntry, type MarketLineSnapshot, type MarketSettings } from "./market/types";
 import { defaultProductionState, linkCatalog, normalizeProductionState } from "./production/catalog";
 import { DEFAULT_SHUTTER_MOTORS, normalizeShutterMotors } from "./quote/shutterMotors";
-import { normalizeEklienDefaults } from "./quote/eklienPricing";
+import { applyEklienPriceOverrides, DEFAULT_EKLIEN_DEFAULTS, normalizeEklienDefaults } from "./quote/eklienPricing";
+import { EKLIEN_CATALOG_VERSION, missingEklienProfiles } from "./quote/eklienCatalog";
 import { PROFILE_LINK_VERSION, organizeProfiles, relinkProfiles } from "./quote/profileSpec";
 
 export function uuid() {
@@ -23,33 +26,34 @@ export function uuid() {
 }
 
 export const defaultProfiles: Profile[] = [
-  { id: uuid(), name: "1700 זכוכית ורשת", unitPrice: 1100 },
-  { id: uuid(), name: "1700 זכוכית ורשת ותריס אור", unitPrice: 2200 },
+  { id: "profile-default-1", name: "1700 זכוכית ורשת", unitPrice: 1100 },
+  { id: "profile-default-2", name: "1700 זכוכית ורשת ותריס אור", unitPrice: 2200 },
 
-  { id: uuid(), name: "7300 זכוכית ורשת", unitPrice: 1800 },
-  { id: uuid(), name: "7300 זכוכית ורשת ותריס אור", unitPrice: 2600 },
+  { id: "profile-default-3", name: "7300 זכוכית ורשת", unitPrice: 1800 },
+  { id: "profile-default-4", name: "7300 זכוכית ורשת ותריס אור", unitPrice: 2600 },
 
-  { id: uuid(), name: "4300 זכוכית ורשת", unitPrice: 1100 },
-  { id: uuid(), name: "4300 זכוכית ורשת ותריס אור", unitPrice: 2300 },
+  { id: "profile-default-5", name: "4300 זכוכית ורשת", unitPrice: 1100 },
+  { id: "profile-default-6", name: "4300 זכוכית ורשת ותריס אור", unitPrice: 2300 },
 
-  { id: uuid(), name: "7600 זכוכית", unitPrice: 3000 },
-  { id: uuid(), name: "7600 זכוכית ותריס אור", unitPrice: 3800 },
+  { id: "profile-default-7", name: "7600 זכוכית", unitPrice: 3000 },
+  { id: "profile-default-8", name: "7600 זכוכית ותריס אור", unitPrice: 3800 },
 
-  { id: uuid(), name: "5600 כנף ורשת", unitPrice: 1700 },
-  { id: uuid(), name: "5600 כנף ורשת ותריס אור", unitPrice: 2700 },
+  { id: "profile-default-9", name: "5600 כנף ורשת", unitPrice: 1700 },
+  { id: "profile-default-10", name: "5600 כנף ורשת ותריס אור", unitPrice: 2700 },
 ];
 
 export const defaultAddonsPreset = [
-  { id: uuid(), name: "מנגנון דרי קיף", price: "650", checked: false },
-  { id: uuid(), name: "מנוע חשמלי סמפי/נייס", price: "800", checked: false },
-  { id: uuid(), name: "מנוע סיני", price: "300", checked: false },
+  { id: "addon-default-dreikip", name: "מנגנון דרי קיף", price: "650", checked: false },
+  { id: "addon-default-somfy", name: "מנוע חשמלי סמפי/נייס", price: "800", checked: false },
+  { id: "addon-default-chinese", name: "מנוע סיני", price: "300", checked: false },
 ];
 
 /** ===== Default state ===== */
 export const DEFAULT_STATE: AppState = {
   customers: [],
   quotes: [],
-  profiles: defaultProfiles,
+  profiles: [...defaultProfiles, ...missingEklienProfiles([], DEFAULT_EKLIEN_DEFAULTS)],
+  eklienCatalogVersion: EKLIEN_CATALOG_VERSION,
   manufacturers: DEFAULT_MANUFACTURERS.map((m) => ({ ...m })),
   addons: defaultAddonsPreset.map((a) => ({ ...a })),
   current: {
@@ -155,7 +159,15 @@ export function normalizeState(obj: unknown): AppState {
   const organized = organizeProfiles(rawProfiles, linkCatalog(production.settings), { rename: firstOrganize });
   // Linking rules improved: re-link the templates of profiles the user has not confirmed, once.
   const profileLinkVersion = PROFILE_LINK_VERSION;
-  const profiles = (Number((o as any).profileLinkVersion) || 0) < PROFILE_LINK_VERSION ? relinkProfiles(organized, linkCatalog(production.settings)) : organized;
+  const linked = (Number((o as any).profileLinkVersion) || 0) < PROFILE_LINK_VERSION ? relinkProfiles(organized, linkCatalog(production.settings)) : organized;
+  // EKLIEN price-list series join the catalog once (a series deleted afterwards stays deleted).
+  const eklienDefaults = normalizeEklienDefaults((o as any).eklienDefaults);
+  applyEklienPriceOverrides(eklienDefaults.prices);
+  const eklienCatalogVersion = EKLIEN_CATALOG_VERSION;
+  const profiles =
+    (Number((o as any).eklienCatalogVersion) || 0) < EKLIEN_CATALOG_VERSION
+      ? [...linked, ...missingEklienProfiles(linked, eklienDefaults)]
+      : linked;
   const profilesOrganizedAt = firstOrganize ? Date.now() : (o as any).profilesOrganizedAt;
   const addons =
     Array.isArray(o.addons) && o.addons.length > 0
@@ -233,27 +245,33 @@ export function normalizeState(obj: unknown): AppState {
       : 1;
   const nextPaymentRequestNumber = Math.max(storedNext, maxExistingNumber + 1);
 
-  return {
+  // Quotes converted from a supplier request before its prices were kept get them from the request.
+  const rfqSlice = normalizeRfqSlice(o as Record<string, unknown>);
+  const pricedQuotes = backfillSupplierCosts(quotes, rfqSlice.supplierRequests);
+  const [pricedCurrent] = backfillSupplierCosts([current], rfqSlice.supplierRequests);
+
+  return dedupeCatalog({
     customers,
-    quotes,
+    quotes: pricedQuotes,
     profiles,
     manufacturers: normalizeManufacturers(o.manufacturers),
     addons,
-    current,
+    current: pricedCurrent,
     ui,
     pdfSaveFolder,
     dimensionUnit,
     nextPaymentRequestNumber,
     nextQuoteNumber:
       typeof o.nextQuoteNumber === "number" && o.nextQuoteNumber > 0 ? Math.floor(o.nextQuoteNumber) : 1,
-    ...normalizeRfqSlice(o as Record<string, unknown>),
+    ...rfqSlice,
     marketSettings: normalizeMarketSettings((o as any).marketSettings),
     marketCache: normalizeMarketCache((o as any).marketCache),
     profileMarket: normalizeProfileMarket((o as any).profileMarket),
     production,
     shutterMotors: normalizeShutterMotors((o as any).shutterMotors),
-    eklienDefaults: normalizeEklienDefaults((o as any).eklienDefaults),
+    eklienDefaults,
+    eklienCatalogVersion,
     profileLinkVersion,
     profilesOrganizedAt,
-  };
+  });
 }

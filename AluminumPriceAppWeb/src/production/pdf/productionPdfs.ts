@@ -3,6 +3,7 @@
 import { rgb, type PDFDocument, type PDFImage } from "pdf-lib";
 import { drawLine, measure } from "../../rfq/pdf/pdfText";
 import type { HardwareNeed, ProjectCosting } from "../compute";
+import type { CustomerCostView } from "../customerCosts";
 import { OPENING_KIND_LABELS } from "../compute";
 import { COST_CATEGORY_LABELS, CONFIDENCE_LABELS } from "../estimates";
 import { ACCENT, createDoc, FILL, fmtDate, fmtMm, fmtMoney, fmtNum, INK, MUTED, RULE, WARN, WARN_FILL, type Column, type DocKit, type TableRow } from "./docKit";
@@ -450,6 +451,7 @@ export async function buildCuttingPdf(
 export async function buildCostReportPdf(costing: ProjectCosting, ctx: ProjectDocContext): Promise<Uint8Array> {
   const kit = await createDoc({ title: "חישוב עלויות ורווחיות", subtitle: `${ctx.customerName} · ${ctx.quoteLabel}`, landscape: true, internal: true });
   const c = costing.costs;
+  const readyMade = (c.purchased ?? 0) > 0 && c.aluminum + c.glass + c.hardware + c.shutters + c.screens < 0.5;
   kit.meta([
     ["תאריך", fmtDate(ctx.dateMs)],
     ["הכנסה (לפני מע״מ)", fmtMoney(costing.revenue)],
@@ -475,10 +477,14 @@ export async function buildCostReportPdf(costing: ProjectCosting, ctx: ProjectDo
         ["פרזול ואביזרים", c.hardware, c.estimatedBy.hardware ?? 0],
         ["תריסים", c.shutters, c.estimatedBy.shutters ?? 0],
         ["רשתות", c.screens, c.estimatedBy.screens ?? 0],
-        ["ייצור והתקנה", c.labor, c.estimatedBy.labor ?? 0],
-        ["הובלה והוצאות נוספות", c.extras, 0],
+        [readyMade ? "התקנה" : "ייצור והתקנה", c.labor, c.estimatedBy.labor ?? 0],
+        [readyMade ? "מחיר הספק — לפני התוספת" : "רכש מוצרים מוכנים מהספק", c.purchased ?? 0, 0],
+        ["אריזה והובלה אצל הספק", c.purchaseShipping ?? 0, 0],
+        [readyMade ? "הובלה, מכס והוצאות יבוא" : "הובלה והוצאות נוספות", c.extras, 0],
       ] as [string, number, number][]
     )
+      // Ready-made (imported) jobs: only the costs that apply to them.
+      .filter(([label, v]) => v > 0.5 || (readyMade ? label === "התקנה" || label.startsWith("הובלה, מכס") : !label.startsWith("רכש") && !label.startsWith("אריזה")))
       .map(([label, v, est]): TableRow => ({ cells: [label, fmtMoney(v), pct(v), est > 0 ? fmtMoney(est) : "—"], color: est > 0 ? WARN : undefined }))
       .concat([{ cells: ["סה״כ עלויות", fmtMoney(c.total), "100%", c.estimatedTotal > 0 ? fmtMoney(c.estimatedTotal) : "—"], bold: true } as TableRow])
   );
@@ -502,7 +508,7 @@ export async function buildCostReportPdf(costing: ProjectCosting, ctx: ProjectDo
       cells: [
         l.reference,
         l.location || "—",
-        l.template?.name ?? "ללא תבנית",
+        l.supplier ? `רכש מהספק ${fmtMoney(l.purchaseCost)}` : l.template?.name ?? "ללא תבנית",
         String(l.units),
         fmtMoney(l.aluminumCost),
         fmtMoney(l.glassCost),
@@ -544,6 +550,51 @@ export async function buildCostReportPdf(costing: ProjectCosting, ctx: ProjectDo
   kit.gap(4);
   kit.text("מחירי רכישה לפני מע״מ. הכנסה = סכום ההצעה אחרי הנחה ולפני מע״מ.", { size: 8.5, color: MUTED });
   return kit.finish(`דוח עלויות פנימי · ${ctx.customerName} · ${ctx.quoteLabel}`);
+}
+
+/** The job's expenses for the customer: windows at "מחיר הספק", packing, import costs, installation. No profit. */
+export async function buildCustomerCostsPdf(view: CustomerCostView, ctx: ProjectDocContext): Promise<Uint8Array> {
+  const kit = await createDoc({ title: "פירוט הוצאות הפרויקט", subtitle: `${ctx.customerName} · ${ctx.quoteLabel}` });
+  kit.meta([
+    ["תאריך", fmtDate(ctx.dateMs)],
+    ["לקוח", ctx.customerName],
+    ["סה״כ הוצאות (לפני מע״מ)", fmtMoney(view.total)],
+  ]);
+  kit.heading("סיכום", 12);
+  const summary: [string, number][] = [
+    ["מחיר הספק", view.windows],
+    ...(view.packing > 0 ? ([["אריזה והובלה מהספק", view.packing]] as [string, number][]) : []),
+    ...view.extras.map((e) => [e.name, e.amount] as [string, number]),
+    ...(view.installation > 0 ? ([["התקנה", view.installation]] as [string, number][]) : []),
+  ];
+  kit.table(
+    [
+      { header: "סעיף", width: 4 },
+      { header: "סכום (לפני מע״מ)", width: 1.6, align: "center", ltr: true },
+    ],
+    summary
+      .map(([label, v]): TableRow => ({ cells: [label, fmtMoney(v)] }))
+      .concat([{ cells: ["סה״כ", fmtMoney(view.total)], bold: true } as TableRow])
+  );
+  kit.heading("מחיר הספק לפי פריט", 12);
+  kit.table(
+    [
+      { header: "פריט", width: 1.1 },
+      { header: "מיקום", width: 1.6 },
+      { header: "סדרה", width: 1.4 },
+      { header: "מידה (ס״מ)", width: 1.3, align: "center", ltr: true },
+      { header: "כמות", width: 0.7, align: "center", ltr: true },
+      { header: "מחיר הספק ליח׳", width: 1.4, align: "center", ltr: true },
+      { header: "סה״כ", width: 1.4, align: "center", ltr: true },
+    ],
+    view.lines
+      .map((l): TableRow => ({ cells: [l.reference, l.location || "—", l.series || "—", l.size || "—", String(l.units), fmtMoney(l.unitPrice), fmtMoney(l.total)] }))
+      .concat([{ cells: ["סה״כ", "", "", "", String(view.lines.reduce((s, l) => s + l.units, 0)), "", fmtMoney(view.windows)], bold: true } as TableRow]),
+    { size: 8.5 }
+  );
+  kit.gap(6);
+  kit.text("הסכומים לפני מע״מ.", { size: 8.5, color: MUTED });
+  return kit.finish(`פירוט הוצאות · ${ctx.customerName} · ${ctx.quoteLabel}`);
 }
 
 // ---------- CSV (Excel) exports ----------

@@ -19,6 +19,11 @@ function thumbFor(type: RfqOpeningType) {
   return spec;
 }
 
+/** Small drawing of a shape (shape tiles). */
+export function ShapeThumb({ type, className }: { type: RfqOpeningType; className?: string }) {
+  return <DiagramSvg spec={thumbFor(type)} className={className ?? "w-full h-auto"} />;
+}
+
 const STRUCTURES: { value: ShapeStructure; label: string }[] = [
   { value: "plain", label: "רגיל" },
   { value: "top_light", label: "קבוע עליון" },

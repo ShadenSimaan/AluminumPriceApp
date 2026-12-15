@@ -3,7 +3,7 @@
 // glass sizes and build-ups from the production calculation, prices for checking the factory's quote, and the
 // order as PDF / Excel / WhatsApp. Internal only.
 import { useMemo, useState } from "react";
-import { ArrowRight, Check, ClipboardCopy, FileDown, FileSpreadsheet, Factory, MessageCircle, Plus, RefreshCw, Settings2, Trash2, Truck } from "lucide-react";
+import { ArrowRight, Check, ClipboardCopy, FileDown, FileSpreadsheet, MessageCircle, Plus, RefreshCw, Settings2, Trash2, Truck } from "lucide-react";
 import { CustomerPicker } from "./CustomerPicker";
 import type { OrderKind } from "./ProductionPage";
 import { jobsFor, useCustomerJobs } from "./customerJobs";
@@ -32,7 +32,6 @@ import { ils, num2 } from "./format";
 import type { CostingSettings, GlassOrder, GlassOrderLine, GlassOrderStatus, GlassSupplierContact, ProductionState } from "./types";
 import { effectiveCatalog } from "./catalog";
 import { GlassPriceListEditor, GlassTypesEditor, ProfileGlassLinks, SeriesGlassConfigs } from "./SeriesGlassPanels";
-import { JOB_SWITCHES } from "./jobSwitches";
 import { Collapsible, NumberField, Section, TextField, VerifyBadge } from "./ui";
 
 export type GlassOrdersPageProps = {
@@ -321,7 +320,7 @@ function Suppliers({ suppliers, onChange }: { suppliers: GlassSupplierContact[];
 
 // ---------------------------------------------------------------- Order editor
 
-function OrderEditor({ state, order, onBack, onUpdateProduction, onOpenProduction, onOpenOrders, onSettingsOpen, showToast }: GlassOrdersPageProps & { order: GlassOrder; onBack: () => void }) {
+function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen, showToast }: GlassOrdersPageProps & { order: GlassOrder; onBack: () => void }) {
   const prod = state.production;
   const settings = prod.settings;
   const types = useMemo(() => new Map(settings.glassTypes.map((t) => [t.id, t])), [settings.glassTypes]);
@@ -417,28 +416,6 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onOpenProductio
             {quote ? `${quoteDisplayNumber(quote)} · ${customerName(state.customers, quote.customerId) || order.customerName}` : orderJobLabel(order, state.quotes)}
           </div>
         </div>
-        {quote && onOpenOrders && (
-          <nav className="order-last basis-full min-w-0 max-w-full xl:order-none xl:basis-auto flex rounded-lg border border-slate-200 overflow-x-auto no-scrollbar text-sm" aria-label="הזמנות לעבודה זו">
-            {JOB_SWITCHES.map(({ key, label, icon: Icon }) => (
-              <button
-                key={key}
-                type="button"
-                aria-current={key === "glass" ? "page" : undefined}
-                onClick={() => key !== "glass" && onOpenOrders(key, quote.id)}
-                className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 ${key === "glass" ? "bg-sky-600 text-white" : "bg-white hover:bg-sky-50 text-slate-700"}`}
-              >
-                <Icon className="w-4 h-4" aria-hidden />
-                {label}
-              </button>
-            ))}
-          </nav>
-        )}
-        {quote && (
-          <button type="button" className="btn btn-ghost" onClick={() => onOpenProduction(quote.id)} title="ייצור ועלויות של העבודה">
-            <Factory className="w-4 h-4" aria-hidden />
-            ייצור ועלויות
-          </button>
-        )}
         <button type="button" className="btn btn-secondary" onClick={() => onSettingsOpen(true)} title="סוגי זכוכית, הרכבים לפי סדרה, מחירון ומפעלים">
           <Settings2 className="w-4 h-4" aria-hidden />
           הגדרות זכוכית

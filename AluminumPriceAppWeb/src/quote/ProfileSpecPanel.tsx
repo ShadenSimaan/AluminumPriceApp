@@ -21,11 +21,14 @@ import {
   type ProfileIssue,
   type ProfileSpec,
 } from "./profileSpec";
+import { eklienSeriesInText } from "./eklienCatalog";
 
 /** Short status of the production link. */
 export function productionStatus(spec: ProfileSpec | undefined): { tone: "ok" | "warn" | "none"; text: string } {
   if (!spec) return { tone: "warn", text: "לא נותח" };
   if (!isWindowProduct(spec.category)) return { tone: "none", text: "ללא חיתוך" };
+  // EKLIEN price-list series arrive ready-made from the supplier: nothing to cut here.
+  if (eklienSeriesInText(spec.series)) return { tone: "none", text: "מוצר מוכן מהספק — ללא חיתוך" };
   if (!spec.production.series) return { tone: "warn", text: spec.series ? `אין תבניות ל-${spec.series}` : "לא מקושר" };
   const n = spec.production.templateIds.length;
   return n ? { tone: "ok", text: `חיתוך ${spec.production.series} · ${n} תבניות` } : { tone: "warn", text: `${spec.production.series} · אין תבנית מתאימה` };
