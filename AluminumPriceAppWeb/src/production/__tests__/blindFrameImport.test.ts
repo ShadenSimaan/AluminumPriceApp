@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { blindTemplateCsv, buildBlindRows, classifyBlindHeader, parseAnchor, parseSill, parseYesNo, BLIND_AI_PROMPT } from "../blindFrameImport";
 import { readPreframeText } from "../preframeImport";
 
-const defaults = { connected: true, sill: true, box: false, anchor: "regular" as const };
+const defaults = { connected: true, sill: true, box: false, anchor: "regular" as const, boxAnchor: "regular" as const };
 
 describe("ייבוא משקופי עיוור", () => {
   it("recognises the blind frame's headers", () => {
@@ -14,6 +14,7 @@ describe("ייבוא משקופי עיוור", () => {
     expect(classifyBlindHeader("מחובר")).toBe("connected");
     expect(classifyBlindHeader("סף תחתון")).toBe("sill");
     expect(classifyBlindHeader("עוגן")).toBe("anchor");
+    expect(classifyBlindHeader("עוגן ארגז")).toBe("boxAnchor");
     expect(classifyBlindHeader("עובי קיר")).toBe("wall");
     expect(classifyBlindHeader("רוחב סף")).toBeUndefined();
     expect(classifyBlindHeader("רוחב U")).toBeUndefined();
@@ -37,6 +38,7 @@ describe("ייבוא משקופי עיוור", () => {
     expect(res.rows[0]).toMatchObject({ reference: "W-01", location: "סלון", box: true, boxWidthCm: 200, boxHeightCm: 25, widthCm: 180, heightCm: 150, wallThicknessCm: 25, connected: true, sill: true, anchor: "regular" });
     expect(res.rows[1]).toMatchObject({ reference: "D-01", box: false, boxWidthCm: 0, connected: false, sill: false, anchor: "through", note: "דלת" });
     expect(BLIND_AI_PROMPT).toContain("ארגז רוחב,ארגז גובה,חלון רוחב");
+    expect(res.rows[0].boxAnchor).toBe("regular");
   });
 
   it("uses the defaults for missing choice columns, converts mm, skips rows without a size", () => {

@@ -29,6 +29,8 @@ export type BlindFrameRow = {
   /** Shutter box height in cm (when `box`); 0 = the order's box height. */
   boxHeightCm: number;
   anchor: BlindAnchor;
+  /** Anchors of the shutter box (when `box`): through or regular, apart from the frame's. */
+  boxAnchor: BlindAnchor;
   /** Wall thickness at the opening (the frame's depth into the wall), in cm; 0 = not given. */
   wallThicknessCm: number;
   /** This frame's own profile sizes (mm), where they differ from the order's; a missing size = the order's. */
@@ -86,6 +88,7 @@ export type BlindFrameSpec = {
 };
 
 export const ANCHOR_LABELS: Record<BlindAnchor, string> = { through: "עוגן עובר", regular: "עוגן רגיל" };
+export const BOX_ANCHOR_LABELS: Record<BlindAnchor, string> = { through: "ארגז: עוגן עובר", regular: "ארגז: עוגן רגיל" };
 
 export function emptyBlindSpec(): BlindFrameSpec {
   return { frameWidthMm: 0, uWidthMm: 0, uDepthMm: 0, uGapMm: 0, sillHeightMm: 0, sillDepthMm: 0, boxHeightCm: 0 };
@@ -105,6 +108,7 @@ export function newBlindFrameRow(patch: Partial<BlindFrameRow> = {}): BlindFrame
     boxWidthCm: 0,
     boxHeightCm: 0,
     anchor: "regular",
+    boxAnchor: "regular",
     wallThicknessCm: 0,
     profile: {},
     note: "",
@@ -113,8 +117,8 @@ export function newBlindFrameRow(patch: Partial<BlindFrameRow> = {}): BlindFrame
 }
 
 /** The four choices in words, for chips, tables and the message. */
-export function blindOptionLabels(r: Pick<BlindFrameRow, "connected" | "sill" | "box" | "anchor">): string[] {
-  return [r.connected ? "מחובר" : "לא מחובר", r.sill ? "עם סף תחתון" : "דלת — בלי סף", r.box ? "עם ארגז" : "בלי ארגז", ANCHOR_LABELS[r.anchor]];
+export function blindOptionLabels(r: Pick<BlindFrameRow, "connected" | "sill" | "box" | "anchor"> & Partial<Pick<BlindFrameRow, "boxAnchor">>): string[] {
+  return [r.connected ? "מחובר" : "לא מחובר", r.sill ? "עם סף תחתון" : "דלת — בלי סף", r.box ? "עם ארגז" : "בלי ארגז", ANCHOR_LABELS[r.anchor], ...(r.box ? [BOX_ANCHOR_LABELS[r.boxAnchor ?? "regular"]] : [])];
 }
 
 /** The shutter box of a row in cm, or null without one: its own size, else the opening's width / the order's height. */
@@ -201,6 +205,7 @@ export function normalizeBlindRows(raw: unknown): BlindFrameRow[] {
             boxWidthCm: n(x.boxWidthCm),
             boxHeightCm: n(x.boxHeightCm),
             anchor: (x.anchor === "through" ? "through" : "regular") as BlindAnchor,
+            boxAnchor: (x.boxAnchor === "through" ? "through" : "regular") as BlindAnchor,
             wallThicknessCm: n(x.wallThicknessCm),
             profile: normalizeProfile(x.profile),
             note: s(x.note),
@@ -298,23 +303,23 @@ export function blindFrontScene(row: BlindFrameRow, spec: BlindFrameSpec, format
   // bottom sill
   if (row.sill) rect(L - 2, B, R + 2, B + sillT, C.sill[0], C.warn, 0.8);
 
-  // anchors out of both sides
-  const through = row.anchor === "through";
-  const aLen = through ? 15 : 10;
-  for (const f of [0.2, 0.5, 0.8]) {
-    const y = T + (B - T) * f;
-    for (const side of [-1, 1] as const) {
-      const edge = side < 0 ? L : R;
-      const o = (d: number) => edge + side * d;
-      if (through) {
-        seg(o(-uT), y, o(13), y, C.anchor[2], 1.8);
-        rect(Math.min(o(13), o(15)), y - 4.5, Math.max(o(13), o(15)), y + 4.5, C.anchor[0], C.anchor[2]);
-      } else {
-        rect(Math.min(o(0), o(8)), y - 1.7, Math.max(o(0), o(8)), y + 1.7, C.anchor[0], C.anchor[2]);
-        rect(Math.min(o(8), o(10)), y - 1.7, Math.max(o(8), o(10)), y + 6, C.anchor[0], C.anchor[2]);
-      }
+  // anchors out of both sides: a rod through the frame with a plate, or a short bent strap
+  const anchorLen = (a: BlindAnchor) => (a === "through" ? 15 : 10);
+  const drawAnchor = (edge: number, side: -1 | 1, y: number, a: BlindAnchor, inset: number) => {
+    const o = (d: number) => edge + side * d;
+    if (a === "through") {
+      seg(o(-inset), y, o(13), y, C.anchor[2], 1.8);
+      rect(Math.min(o(13), o(15)), y - 4.5, Math.max(o(13), o(15)), y + 4.5, C.anchor[0], C.anchor[2]);
+    } else {
+      rect(Math.min(o(0), o(8)), y - 1.7, Math.max(o(0), o(8)), y + 1.7, C.anchor[0], C.anchor[2]);
+      rect(Math.min(o(8), o(10)), y - 1.7, Math.max(o(8), o(10)), y + 6, C.anchor[0], C.anchor[2]);
     }
-  }
+  };
+  const aLen = anchorLen(row.anchor);
+  for (const f of [0.2, 0.5, 0.8]) for (const side of [-1, 1] as const) drawAnchor(side < 0 ? L : R, side, T + (B - T) * f, row.anchor, uT);
+  // the box has anchors of its own, one out of each end, at half its height
+  const bALen = b ? anchorLen(row.boxAnchor) : 0;
+  if (b) for (const side of [-1, 1] as const) drawAnchor(side < 0 ? BL : BR, side, T / 2, row.boxAnchor, 3);
 
   // the frame: the box is a piece of its own; loose pieces leave gaps at the corners
   const g = row.connected ? 0 : 3.5;
@@ -356,8 +361,8 @@ export function blindFrontScene(row: BlindFrameRow, spec: BlindFrameSpec, format
     seg(x - 4, y2, x + 4, y2, color, 0.9);
     labels.push({ x: right ? x + 6 : x - 6, y: (y1 + y2) / 2 + 4, num: text, align: right ? "left" : "right", color: C.ink, size: 12, bold: true });
   };
-  const dimR = Math.max(b ? BR : 0, R + aLen) + 9;
-  const dimL = Math.min(b ? BL : Infinity, L - aLen) - 9;
+  const dimR = Math.max(b ? BR + bALen : 0, R + aLen) + 9;
+  const dimL = Math.min(b ? BL - bALen : Infinity, L - aLen) - 9;
   hDim(L, R, B + sillT + 9, show(W, row.widthCm > 0), false);
   vDim(T, B, dimR, show(H, row.heightCm > 0), true);
   if (b) {

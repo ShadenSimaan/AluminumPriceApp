@@ -319,6 +319,7 @@ function BlindPreview({ rows, fmt }: { rows: BlindFrameRow[]; fmt: (cm: number) 
             <th className="font-medium px-2 py-1.5">מחובר</th>
             <th className="font-medium px-2 py-1.5">סף</th>
             <th className="font-medium px-2 py-1.5">עוגן</th>
+            <th className="font-medium px-2 py-1.5">עוגן ארגז</th>
             <th className="text-start font-medium px-2 py-1.5">הערות</th>
           </tr>
         </thead>
@@ -336,6 +337,7 @@ function BlindPreview({ rows, fmt }: { rows: BlindFrameRow[]; fmt: (cm: number) 
               <td className="px-2 py-1.5 text-center text-xs">{yes(r.connected)}</td>
               <td className="px-2 py-1.5 text-center text-xs">{r.sill ? "עם סף" : "בלי — דלת"}</td>
               <td className="px-2 py-1.5 text-center text-xs">{ANCHOR_LABELS[r.anchor]}</td>
+              <td className="px-2 py-1.5 text-center text-xs">{r.box ? ANCHOR_LABELS[r.boxAnchor] : "—"}</td>
               <td className="px-2 py-1.5 text-xs text-slate-600">{r.note}</td>
             </tr>
           ))}

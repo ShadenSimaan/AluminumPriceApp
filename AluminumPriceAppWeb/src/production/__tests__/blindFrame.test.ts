@@ -25,7 +25,18 @@ describe("משקופי עיוור", () => {
   });
 
   it("names the four choices", () => {
-    expect(blindOptionLabels(newBlindFrameRow({ connected: false, sill: false, box: true, boxHeightCm: 25, anchor: "through" }))).toEqual(["לא מחובר", "דלת — בלי סף", "עם ארגז", "עוגן עובר"]);
+    expect(blindOptionLabels(newBlindFrameRow({ connected: false, sill: false, box: true, boxHeightCm: 25, anchor: "through" }))).toEqual(["לא מחובר", "דלת — בלי סף", "עם ארגז", "עוגן עובר", "ארגז: עוגן רגיל"]);
+    expect(blindOptionLabels(newBlindFrameRow({ box: false, boxAnchor: "through" }))).toHaveLength(4);
+  });
+
+  it("draws the box's own anchors, through or regular", () => {
+    const spec = emptyBlindSpec();
+    const plates = (boxAnchor: "through" | "regular") =>
+      blindFrontScene(newBlindFrameRow({ widthCm: 100, heightCm: 120, box: true, boxHeightCm: 30, anchor: "regular", boxAnchor }), spec).polys.filter((p) => p.fill === "#fb923c").length;
+    // regular frame anchors: 6 × 2 pieces; the box adds 2 × 2 (regular) or 2 × 1 plates (through)
+    expect(plates("regular")).toBe(16);
+    expect(plates("through")).toBe(14);
+    expect(normalizeBlindRows([{ id: "a", boxAnchor: "through" }, { id: "b" }]).map((r) => r.boxAnchor)).toEqual(["through", "regular"]);
   });
 
   it("keeps blind frames and the order's sizes through save and load, and reads old orders", () => {

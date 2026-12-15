@@ -13,7 +13,7 @@ import type { CostingSettings, GlassOrder, GlassSupplierContact, GlassType } fro
 import { rowCost, rowKg, type ProfileOrderRow } from "../profileOrder";
 import { makatImageUrl } from "../profileImages";
 import { MOTOR_CONTROL_LABELS, MOTOR_SIDE_LABELS, motorOrderTotal, motorsByCapacity, type MotorOrderRow } from "../motorOrder";
-import { ANCHOR_LABELS, blindBox, blindFrameMeters, blindProductScene, profileOverrideText, blindSectionScene, blindTotals, isBlindRowComplete, mmPair, sillSectionScene, type BlindFrameRow, type BlindFrameSpec, type BlindScene } from "../blindFrame";
+import { ANCHOR_LABELS, BOX_ANCHOR_LABELS, blindBox, blindFrameMeters, blindProductScene, profileOverrideText, blindSectionScene, blindTotals, isBlindRowComplete, mmPair, sillSectionScene, type BlindFrameRow, type BlindFrameSpec, type BlindScene } from "../blindFrame";
 import { hasShutter, preframeShape, preframeTotals, rowMeters, totalHeightCm, type PreframeOrder, type PreframeRow } from "../preframeOrder";
 
 export type ProjectDocContext = {
@@ -1147,6 +1147,7 @@ function drawBlindFrames(kit: DocKit, rows: BlindFrameRow[], order: PreframeOrde
       { col: { header: "חיבור", width: 1, align: "center" }, cell: (r) => (r.connected ? "מחובר" : "לא מחובר") },
       { col: { header: "סף תחתון", width: 1.1, align: "center" }, cell: (r) => (r.sill ? "עם סף" : "דלת") },
       { col: { header: "עוגן", width: 1.1, align: "center" }, cell: (r) => ANCHOR_LABELS[r.anchor] },
+      { col: { header: "עוגן ארגז", width: 1.1, align: "center" }, cell: (r) => (r.box ? ANCHOR_LABELS[r.boxAnchor] : ""), optional: true },
       { col: { header: "חתכים משלו (מ״מ)", width: 1.8, align: "center" }, cell: (r) => profileOverrideText(r, spec), optional: true },
       { col: { header: "מטר רץ", width: 0.9, align: "center", ltr: true }, cell: (r) => fmtNum(blindFrameMeters(r, spec), 2), total: fmtNum(bt.meters, 2) },
       ...(withPrices
@@ -1223,6 +1224,7 @@ function drawBlindFrames(kit: DocKit, rows: BlindFrameRow[], order: PreframeOrde
         [r.sill ? "עם סף" : "דלת — בלי סף", hex("#92400e"), hex("#fef3c7")],
         [r.box ? "עם ארגז" : "בלי ארגז", hex("#065f46"), hex("#d1fae5")],
         [ANCHOR_LABELS[r.anchor], hex("#9a3412"), hex("#ffedd5")],
+        ...(r.box ? [[BOX_ANCHOR_LABELS[r.boxAnchor], hex("#115e59"), hex("#ccfbf1")] as [string, ReturnType<typeof rgb>, ReturnType<typeof rgb>]] : []),
       ];
       let tx = left + cellW - 10;
       for (const [text, color, fill] of tags) {
@@ -1340,8 +1342,8 @@ export function preframeOrderCsv(order: PreframeOrder, withPrices: boolean): str
   const blind = order.blindRows.filter(isBlindRowComplete);
   if (!blind.length) return toCsv([head, ...body]);
   const sp = order.blindSpec;
-  const bHead = ["#", "משקוף עיוור", "מיקום", "רוחב ס״מ", "גובה ס״מ", "כמות", "חיבור", "סף תחתון", "ארגז", "רוחב ארגז ס״מ", "גובה ארגז ס״מ", "עוגן", "עובי קיר ס״מ", "חתכים משלו מ״מ", "מטר רץ", ...(withPrices ? ["מחיר"] : []), "הערות"];
-  const bBody = blind.map((r, i) => [i + 1, r.reference, r.location, r.widthCm, r.heightCm, r.qty, r.connected ? "מחובר" : "לא מחובר", r.sill ? "עם סף" : "דלת — בלי סף", r.box ? "עם ארגז" : "בלי ארגז", blindBox(r, sp)?.widthCm || "", blindBox(r, sp)?.heightCm || "", ANCHOR_LABELS[r.anchor], r.wallThicknessCm || "", profileOverrideText(r, sp), Math.round(blindFrameMeters(r, sp) * 100) / 100, ...(withPrices ? [order.blindPricePerM ? Math.round(blindFrameMeters(r, sp) * order.blindPricePerM * 100) / 100 : ""] : []), r.note]);
+  const bHead = ["#", "משקוף עיוור", "מיקום", "רוחב ס״מ", "גובה ס״מ", "כמות", "חיבור", "סף תחתון", "ארגז", "רוחב ארגז ס״מ", "גובה ארגז ס״מ", "עוגן", "עוגן ארגז", "עובי קיר ס״מ", "חתכים משלו מ״מ", "מטר רץ", ...(withPrices ? ["מחיר"] : []), "הערות"];
+  const bBody = blind.map((r, i) => [i + 1, r.reference, r.location, r.widthCm, r.heightCm, r.qty, r.connected ? "מחובר" : "לא מחובר", r.sill ? "עם סף" : "דלת — בלי סף", r.box ? "עם ארגז" : "בלי ארגז", blindBox(r, sp)?.widthCm || "", blindBox(r, sp)?.heightCm || "", ANCHOR_LABELS[r.anchor], r.box ? ANCHOR_LABELS[r.boxAnchor] : "", r.wallThicknessCm || "", profileOverrideText(r, sp), Math.round(blindFrameMeters(r, sp) * 100) / 100, ...(withPrices ? [order.blindPricePerM ? Math.round(blindFrameMeters(r, sp) * order.blindPricePerM * 100) / 100 : ""] : []), r.note]);
   const specRows = [["מידות קבועות (מ״מ)", "שפה", sp.frameWidthMm || "", "U", mmPair(sp.uWidthMm, sp.uDepthMm), "מרחק", sp.uGapMm || "", "סף תחתון רוחב × גובה", mmPair(sp.sillDepthMm, sp.sillHeightMm), "גובה ארגז רגיל ס״מ", sp.boxHeightCm || ""]];
   return toCsv([...(rows.length ? [head, ...body, []] : []), ...specRows, bHead, ...bBody]);
 }

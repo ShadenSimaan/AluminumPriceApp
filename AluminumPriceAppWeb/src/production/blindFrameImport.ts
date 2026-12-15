@@ -7,7 +7,7 @@ import { parseLooseNumber } from "../quote/pricing";
 import { newBlindFrameRow, type BlindAnchor, type BlindFrameRow } from "./blindFrame";
 import { findHeaderWith, PreframeImportError, type SizeUnit } from "./preframeImport";
 
-export type BlindField = "reference" | "location" | "boxWidth" | "boxHeight" | "width" | "height" | "wall" | "qty" | "connected" | "sill" | "box" | "anchor" | "note";
+export type BlindField = "reference" | "location" | "boxWidth" | "boxHeight" | "width" | "height" | "wall" | "qty" | "connected" | "sill" | "box" | "anchor" | "boxAnchor" | "note";
 
 export const BLIND_TEMPLATE_HEADERS: Record<BlindField, string> = {
   reference: "פריט",
@@ -22,11 +22,12 @@ export const BLIND_TEMPLATE_HEADERS: Record<BlindField, string> = {
   sill: "סף תחתון",
   box: "ארגז",
   anchor: "עוגן",
+  boxAnchor: "עוגן ארגז",
   note: "הערות",
 };
 export const BLIND_FIELDS = Object.keys(BLIND_TEMPLATE_HEADERS) as BlindField[];
 
-export type BlindChoice = Pick<BlindFrameRow, "connected" | "sill" | "box" | "anchor">;
+export type BlindChoice = Pick<BlindFrameRow, "connected" | "sill" | "box" | "anchor" | "boxAnchor">;
 export type BlindMapping = Partial<Record<BlindField, number>>;
 
 /** Which field a header names; undefined = not a column we use. */
@@ -38,7 +39,7 @@ export function classifyBlindHeader(raw: string): BlindField | undefined {
   if (has("כולל", "total", "מטר רץ", "מחיר", "price")) return undefined;
   const isW = has("רוחב", "width") || word("w");
   const isH = has("גובה", "height") || word("h");
-  if (has("עוגן", "anchor")) return "anchor";
+  if (has("עוגן", "anchor")) return has("ארגז", "תריס", "box", "shutter") ? "boxAnchor" : "anchor";
   if (has("חיבור", "מחובר", "connect", "assembl")) return "connected";
   if (has("סף", "sill", "צדד", "sides")) return isW || isH ? undefined : "sill"; // רוחב סף / גובה סף = profile sizes, not ours
   if (has("עובי", "קיר", "wall")) return "wall";
@@ -132,6 +133,7 @@ export function buildBlindRows(rows: string[][], unit: SizeUnit, defaults: Blind
         boxWidthCm: box ? boxWidthCm : 0,
         boxHeightCm: box ? boxHeightCm : 0,
         anchor: parseAnchor(cell(r, "anchor"), defaults.anchor),
+        boxAnchor: parseAnchor(cell(r, "boxAnchor"), defaults.boxAnchor),
         wallThicknessCm: size(r, "wall"),
         note: cell(r, "note"),
       })
@@ -145,8 +147,8 @@ export function blindTemplateCsv(): string {
   const head = BLIND_FIELDS.map((f) => BLIND_TEMPLATE_HEADERS[f]);
   const rows = [
     head,
-    ["W-01", "סלון", "200", "25", "180", "150", "25", "1", "כן", "כן", "כן", "רגיל", ""],
-    ["D-01", "מרפסת", "", "", "240", "210", "25", "1", "לא", "לא", "לא", "עובר", "דלת"],
+    ["W-01", "סלון", "200", "25", "180", "150", "25", "1", "כן", "כן", "כן", "רגיל", "רגיל", ""],
+    ["D-01", "מרפסת", "", "", "240", "210", "25", "1", "לא", "לא", "לא", "עובר", "", "דלת"],
   ];
   const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   return "﻿" + rows.map((r) => r.map(esc).join(",")).join("\r\n");
@@ -169,7 +171,8 @@ ${BLIND_FIELDS.map((f) => BLIND_TEMPLATE_HEADERS[f]).join(",")}
 - מחובר: "כן" אם המשקוף מגיע מחובר בפינות, "לא" אם בחלקים. אם לא ידוע — ריק.
 - סף תחתון: "כן" עם סף תחתון, "לא" בלי סף (דלתות / יציאות). אם לא ידוע — ריק.
 - ארגז: "כן" אם יש ארגז תריס, "לא" אם אין. אם לא ידוע — ריק.
-- עוגן: "עובר" או "רגיל". אם לא ידוע — ריק.
+- עוגן: עוגני המשקוף בצדדים — "עובר" או "רגיל". אם לא ידוע — ריק.
+- עוגן ארגז: עוגני הארגז (רק כשיש ארגז) — "עובר" או "רגיל". אם אין ארגז או לא ידוע — ריק.
 - הערות: כל דבר אחר שחשוב לשמור.
 
 כללים:
@@ -183,8 +186,8 @@ ${BLIND_FIELDS.map((f) => BLIND_TEMPLATE_HEADERS[f]).join(",")}
 דוגמה לפלט:
 \`\`\`csv
 ${BLIND_FIELDS.map((f) => BLIND_TEMPLATE_HEADERS[f]).join(",")}
-W-01,סלון,200,25,180,150,25,1,כן,כן,כן,רגיל,
-D-01,מרפסת,,,240,210,25,1,לא,לא,לא,עובר,דלת
+W-01,סלון,200,25,180,150,25,1,כן,כן,כן,רגיל,רגיל,
+D-01,מרפסת,,,240,210,25,1,לא,לא,לא,עובר,,דלת
 \`\`\`
 
 הנה הנתונים שלי:

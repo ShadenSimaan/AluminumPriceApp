@@ -15,7 +15,7 @@ type Unit = "cm" | "mm";
 const toCm = (v: number, unit: Unit) => (unit === "mm" ? v / 10 : v);
 const fromCm = (v: number, unit: Unit) => (unit === "mm" ? Math.round(v * 10) : v);
 
-type Choice = Pick<BlindFrameRow, "connected" | "sill" | "box" | "anchor">;
+type Choice = Pick<BlindFrameRow, "connected" | "sill" | "box" | "anchor" | "boxAnchor">;
 
 /** Two-way switch (מחובר / לא מחובר …). */
 function Pair<T extends string | boolean>({ value, options, onChange, label }: { value: T | undefined; options: [T, string][]; onChange: (v: T) => void; label: string }) {
@@ -39,14 +39,18 @@ function Pair<T extends string | boolean>({ value, options, onChange, label }: {
   );
 }
 
-/** The four choices; a choice left undefined shows neither side pressed (the frames differ). */
+/** The choices (and the box's anchor when there may be a box); a choice left undefined shows neither side pressed (the frames differ). */
 function Choices({ value, onChange }: { value: Partial<Choice>; onChange: (patch: Partial<Choice>) => void }) {
+  const boxAnchor = value.box !== false;
   return (
-    <div className="grid grid-cols-2 xl:grid-cols-4 gap-2">
+    <div className={`grid grid-cols-2 gap-2 ${boxAnchor ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
       <Pair label="חיבור" value={value.connected} options={[[true, "מחובר"], [false, "לא מחובר"]]} onChange={(v) => onChange({ connected: v })} />
       <Pair label="סף תחתון" value={value.sill} options={[[true, "עם סף"], [false, "בלי סף — דלת"]]} onChange={(v) => onChange({ sill: v })} />
       <Pair label="ארגז" value={value.box} options={[[true, "עם ארגז"], [false, "בלי ארגז"]]} onChange={(v) => onChange({ box: v })} />
       <Pair<BlindAnchor> label="עוגן" value={value.anchor} options={[["through", ANCHOR_LABELS.through], ["regular", ANCHOR_LABELS.regular]]} onChange={(v) => onChange({ anchor: v })} />
+      {boxAnchor && (
+        <Pair<BlindAnchor> label="עוגן ארגז" value={value.boxAnchor} options={[["through", ANCHOR_LABELS.through], ["regular", ANCHOR_LABELS.regular]]} onChange={(v) => onChange({ boxAnchor: v })} />
+      )}
     </div>
   );
 }
@@ -75,7 +79,7 @@ export function BlindFramesSection({
   const patchAll = (patch: Partial<BlindFrameRow>) => set((o) => ({ ...o, blindRows: o.blindRows.map((r) => ({ ...r, ...patch })) }));
   // what all the frames share (undefined where they differ), for the apply-to-all bar
   const same = <K extends keyof BlindFrameRow>(k: K): BlindFrameRow[K] | undefined => (rows.length && rows.every((r) => r[k] === rows[0][k]) ? rows[0][k] : undefined);
-  const common: Partial<Choice> = { connected: same("connected"), sill: same("sill"), box: same("box"), anchor: same("anchor") };
+  const common: Partial<Choice> = { connected: same("connected"), sill: same("sill"), box: same("box"), anchor: same("anchor"), boxAnchor: same("boxAnchor") };
   const commonWall = same("wallThicknessCm");
   // a profile size the frames share (their own or the order's), undefined where they differ
   const commonProfile = (k: ProfileKey) => {
@@ -104,7 +108,7 @@ export function BlindFramesSection({
   const [draft, setDraft] = useState({ w: "", h: "", qty: "1", location: "", bw: "", box: "", wall: "" });
   const [choice, setChoice] = useState<Choice>(() => {
     const last = rows[rows.length - 1];
-    return last ? { connected: last.connected, sill: last.sill, box: last.box, anchor: last.anchor } : { connected: true, sill: true, box: false, anchor: "regular" };
+    return last ? { connected: last.connected, sill: last.sill, box: last.box, anchor: last.anchor, boxAnchor: last.boxAnchor } : { connected: true, sill: true, box: false, anchor: "regular", boxAnchor: "regular" };
   });
   const numOf = (v: string) => Math.max(0, Number(v.replace(",", ".")) || 0);
   const draftRow = newBlindFrameRow({

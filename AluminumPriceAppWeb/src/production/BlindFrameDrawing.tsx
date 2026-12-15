@@ -55,4 +55,4 @@ export function BlindFrameDrawing({ row, spec, width = 280, chips = true, format
   );
 }
 
-const CHIP = ["bg-slate-100 text-slate-700", "bg-amber-100 text-amber-800", "bg-emerald-100 text-emerald-800", "bg-orange-100 text-orange-800"];
+const CHIP = ["bg-slate-100 text-slate-700", "bg-amber-100 text-amber-800", "bg-emerald-100 text-emerald-800", "bg-orange-100 text-orange-800", "bg-teal-100 text-teal-800"];
