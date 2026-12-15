@@ -83,10 +83,15 @@ export type PreframeMapping = Partial<Record<PreframeField, number>>;
 
 /** The header row (first of the first 10 that names a window width or height plus one more column) and its columns. */
 export function findHeader(rows: string[][]): { headerRow: number; mapping: PreframeMapping } | undefined {
+  return findHeaderWith(rows, classifyHeader);
+}
+
+/** findHeader for any set of columns (the blind frames' too): the first row naming a window width / height plus one more. */
+export function findHeaderWith<F extends string>(rows: string[][], classify: (raw: string) => F | undefined): { headerRow: number; mapping: Partial<Record<F | "width" | "height", number>> } | undefined {
   for (let i = 0; i < Math.min(10, rows.length); i++) {
-    const mapping: PreframeMapping = {};
+    const mapping: Partial<Record<F | "width" | "height", number>> = {};
     rows[i].forEach((cell, col) => {
-      const f = classifyHeader(cell ?? "");
+      const f = classify(cell ?? "");
       if (f && mapping[f] === undefined) mapping[f] = col;
     });
     if ((mapping.width !== undefined || mapping.height !== undefined) && Object.keys(mapping).length >= 2) return { headerRow: i, mapping };
@@ -97,7 +102,7 @@ export function findHeader(rows: string[][]): { headerRow: number; mapping: Pref
 export type SizeUnit = "cm" | "mm";
 
 /** mm when typical window widths are over 400 (no opening is 4 m wide; 400 mm is common). */
-export function guessUnit(rows: string[][], headerRow: number, mapping: PreframeMapping): SizeUnit {
+export function guessUnit(rows: string[][], headerRow: number, mapping: { width?: number; height?: number }): SizeUnit {
   const col = mapping.width ?? mapping.height;
   if (col === undefined) return "cm";
   const vals = rows

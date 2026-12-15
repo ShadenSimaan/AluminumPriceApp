@@ -2,7 +2,8 @@
 // side views that show what each one measures), a quick-add form with the four choices and the box / window sizes and
 // a live front drawing, and one card per blind frame.
 import { useState, useEffect } from "react";
-import { Plus, Ruler, Trash2 } from "lucide-react";
+import { FileUp, Plus, Ruler, Trash2 } from "lucide-react";
+import { PreframeImportDialog } from "./PreframeImportDialog";
 import { RfqModal } from "../rfq/ui";
 import { ANCHOR_LABELS, effectiveSpec, PROFILE_KEYS, PROFILE_LABELS, profileOverrideText, type ProfileKey, blindFrameMeters, blindSectionScene, blindTotals, isBlindRowComplete, newBlindFrameRow, sillSectionScene, type BlindAnchor, type BlindFrameRow, type BlindFrameSpec } from "./blindFrame";
 import type { PreframeOrder } from "./preframeOrder";
@@ -117,6 +118,7 @@ export function BlindFramesSection({
   const canAdd = draftRow.widthCm > 0 && draftRow.heightCm > 0;
   // how many were added since the window opened
   const [added, setAdded] = useState(0);
+  const [importOpen, setImportOpen] = useState(false);
   useEffect(() => {
     if (adding) setAdded(0);
   }, [adding]);
@@ -271,6 +273,26 @@ export function BlindFramesSection({
         </div>
       </div>
       </RfqModal>
+      )}
+
+      {/* Many frames at once: from an Excel / CSV file or pasted rows */}
+      <div className="flex flex-wrap gap-1">
+        <button type="button" className="btn btn-ghost text-sky-800" onClick={() => setImportOpen(true)} title="Excel / CSV, או טבלה שהודבקה — כולל הנחיה ל-AI שמסדר קובץ לא מסודר">
+          <FileUp className="w-4 h-4" aria-hidden />
+          ייבוא מקובץ Excel
+        </button>
+      </div>
+      {importOpen && (
+        <PreframeImportDialog
+          kind="blind"
+          existingCount={rows.length}
+          blindDefaults={choice}
+          onClose={() => setImportOpen(false)}
+          onImport={(imported) => {
+            set((o) => ({ ...o, blindRows: [...o.blindRows, ...imported] }));
+            setImportOpen(false);
+          }}
+        />
       )}
 
       {rows.length > 0 && (
