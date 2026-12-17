@@ -12,6 +12,8 @@ import { lineAreaM2, linePrice, orderByBuild, orderNumberText, orderTotals } fro
 import type { CostingSettings, GlassOrder, GlassSupplierContact, GlassType } from "../types";
 import { rowCost, rowKg, type ProfileOrderRow } from "../profileOrder";
 import { makatImageUrl } from "../profileImages";
+import { AXIS_LABEL, shapeKey, shapePolygon, type CutInfo } from "../cutShapes";
+import { kerfAlongBar } from "../cutting";
 import { MOTOR_CONTROL_LABELS, MOTOR_SIDE_LABELS, motorOrderTotal, motorsByCapacity, type MotorOrderRow } from "../motorOrder";
 import { ANCHOR_LABELS, BOX_ANCHOR_LABELS, blindBox, blindFrameMeters, blindProductScene, profileOverrideText, blindSectionScene, blindTotals, isBlindRowComplete, mmPair, sillSectionScene, type BlindFrameRow, type BlindFrameSpec, type BlindScene } from "../blindFrame";
 import { hasShutter, preframeShape, preframeTotals, rowMeters, totalHeightCm, type PreframeOrder, type PreframeRow } from "../preframeOrder";
@@ -172,8 +174,9 @@ export async function buildHardwareOrderPdf(
 /**
  * Cutting list for the workshop (internal). Arranged per series → per makat: a card with the profile's drawing and
  * its numbers, one drawn bar per cutting pattern (to scale, right to left like the saw table: trim, pieces with
- * their length and item number, offcut), and a check list of the lengths to cut. Then the item key and the pieces
- * of each item.
+ * their length and item number, offcut), and a check list of the lengths to cut. Then the item key and the cutting
+ * list per item: every piece with its direction (L/H), position, length, end angles and its cutting shape (צורת
+ * חיתוך) drawn as a vector in the row — from the Klil catalog tables, or marked "לאימות" when the catalog has none.
  */
 export async function buildCuttingPdf(
   costing: ProjectCosting,
@@ -233,7 +236,7 @@ export async function buildCuttingPdf(
   kit.text(
     `מקרא: כל שורה = מוט בקנה מידה, מימין לשמאל · ×N = מספר מוטות זהים · אפור = קצה (${fmtMm(settings.trimMm)} מ״מ) · כחול = חלק: אורך במ״מ ו(מס׳ פריט) · ירוק = שארית לשמירה${
       minReusable ? ` (${fmtMm(minReusable)}+ מ״מ)` : ""
-    } · כתום = פחת · ריבוע משמאל = סימון חיתוך שבוצע (ריבוע לכל מוט, ״הושלם״ לכל המק״ט — ניתן לסמן במחשב או בעט)`,
+    } · כתום = פחת · כל חלק מצויר בצורת החיתוך שלו (ישר / 45°) כפי שבקטלוג קליל, מקווקו = צורה לאימות · L = רוחב, H = גובה · חיתוך 45° מוריד מסור ×1.41 · ריבוע משמאל = סימון חיתוך שבוצע (ריבוע לכל מוט, ״הושלם״ לכל המק״ט — ניתן לסמן במחשב או בעט)`,
     { size: 8.5, color: MUTED }
   );
   kit.gap(4);
@@ -347,18 +350,23 @@ export async function buildCuttingPdf(
       const textY = yb + (BAR_H - PIECE_SIZE * 0.72) / 2;
       pat.bar.cuts.forEach((c, i) => {
         const w = c.lengthMm * scale;
-        kit.page.drawRectangle({ x: x - w, y: yb, width: w, height: BAR_H, color: i % 2 ? rgb(0.82, 0.9, 0.97) : rgb(0.7, 0.83, 0.95), borderColor: ACCENT, borderWidth: 0.5 });
+        // The piece in its cutting shape (straight / slanted ends as in the Klil catalog); dashed when not verified.
+        drawPieceShape(kit.page, c.cut, x - w, yb, w, BAR_H, i % 2 ? rgb(0.82, 0.9, 0.97) : rgb(0.7, 0.83, 0.95));
         const n = noOf(c.ref);
-        const full = n ? `${fmtMm(c.lengthMm)} (${n})` : fmtMm(c.lengthMm);
-        // The largest label that fits the piece: length (item no.), then length, then a smaller length.
+        // L = width (horizontal), H = height (vertical) — printed with every piece.
+        const len = `${fmtMm(c.lengthMm)}${c.cut?.axis ? ` ${c.cut.axis}` : ""}`;
+        const full = n ? `${len} (${n})` : len;
+        // The largest label that fits the piece: length L/H (item no.), then length L/H, then smaller.
         const fit = [
           { t: full, size: PIECE_SIZE },
-          { t: fmtMm(c.lengthMm), size: PIECE_SIZE },
+          { t: len, size: PIECE_SIZE },
+          { t: len, size: 7 },
           { t: fmtMm(c.lengthMm), size: 7 },
         ].find((o) => measure(o.t, kit.fonts, o.size, true) + 4 <= w);
         if (fit) drawLine(kit.page, kit.fonts, fit.t, x - w / 2, fit.size === PIECE_SIZE ? textY : yb + (BAR_H - 7 * 0.72) / 2, { size: fit.size, bold: true, color: INK, align: "center", docRtl: false });
         x -= w;
-        const k = settings.kerfMm * scale;
+        // Saw loss along the bar: kerf / sin θ for an angled cut (45° → ×1.41), as in the optimiser.
+        const k = kerfAlongBar(c, settings.kerfMm) * scale;
         if (k > 0) kit.page.drawRectangle({ x: x - Math.max(k, 0.8), y: yb, width: Math.max(k, 0.8), height: BAR_H, color: rgb(0.2, 0.22, 0.26) });
         x -= k;
       });
@@ -395,18 +403,18 @@ export async function buildCuttingPdf(
       kit.y = y0 - rh + 2;
     }
 
-    // The lengths to cut, on one line.
-    const lengths = new Map<string, { len: number; count: number; angle?: string }>();
+    // The lengths to cut, on one line: length × count, L/H and the end angles (right / left as drawn).
+    const lengths = new Map<string, { len: number; count: number; angle?: string; cut?: CutInfo }>();
     for (const p of g.pieces) {
-      const key = `${p.lengthMm}|${p.angle ?? ""}`;
-      const e = lengths.get(key) ?? { len: p.lengthMm, count: 0, angle: p.angle };
+      const key = `${p.lengthMm}|${p.angle ?? ""}|${p.cut?.axis ?? ""}|${shapeKey(p.cut?.shape ?? null)}`;
+      const e = lengths.get(key) ?? { len: p.lengthMm, count: 0, angle: p.angle, cut: p.cut };
       e.count += p.count;
       lengths.set(key, e);
     }
     kit.text(
       `לחיתוך: ${[...lengths.values()]
         .sort((a, b) => b.len - a.len)
-        .map((e) => `${fmtMm(e.len)}×${e.count}${e.angle && !/^90/.test(e.angle) ? ` ${e.angle}` : ""}`)
+        .map((e) => `${fmtMm(e.len)}×${e.count}${e.cut?.axis ? ` ${AXIS_LABEL[e.cut.axis]}` : ""} ${cutAnglesShort(e.cut)}${e.angle && !/^90/.test(e.angle) ? ` (${e.angle})` : ""}`)
         .join(" · ")}`,
       { size: 9.5, bold: true, color: INK, indent: kit.page === blockPage ? photoW : 0 }
     );
@@ -443,9 +451,36 @@ export async function buildCuttingPdf(
       { size: 8.5 }
     );
     for (const [i, line] of cutLines.entries())
-      for (const w of line.issues.filter((x) => x.level === "error" || /לא נכלל/.test(x.text))) kit.text(`(${i + 1}) שימו לב: ${w.text}`, { size: 8.5, color: WARN });
+      for (const w of line.issues.filter((x) => x.level === "error" || /לא נכלל|שונה מהקטלוג/.test(x.text))) kit.text(`(${i + 1}) שימו לב: ${w.text}`, { size: 8.5, color: WARN });
+
   }
   return kit.finish(`רשימת חיתוך · ${ctx.customerName} · ${ctx.quoteLabel}`);
+}
+
+/** A piece of a drawn bar in its cutting shape; (x, y) = bottom-left corner of its slot. */
+function drawPieceShape(page: DocKit["page"], cut: CutInfo | undefined, x: number, y: number, w: number, h: number, fill: ReturnType<typeof rgb>) {
+  const shape = cut?.shape;
+  if (!shape || (shape.left.deg >= 90 && shape.right.deg >= 90)) {
+    page.drawRectangle({ x, y, width: w, height: h, color: fill, borderColor: shape || !cut ? ACCENT : WARN, borderWidth: shape || !cut ? 0.5 : 0.8, ...(shape || !cut ? {} : { borderDashArray: [2.5, 1.5] }) });
+    return;
+  }
+  const path = shapePolygon(shape, w, h)
+    .map(([px, py], k) => `${k ? "L" : "M"} ${px.toFixed(2)} ${py.toFixed(2)}`)
+    .join(" ");
+  page.drawSvgPath(`${path} Z`, { x, y: y + h, color: fill, borderColor: ACCENT, borderWidth: 0.6 });
+}
+
+/**
+ * Ends of a piece for the one-line summary: "ישר", "45°/45°", "ישר + 45°" or "צורה לאימות". Order-free wording on
+ * purpose: the line mixes Hebrew and numbers, and the drawn shape in the per-item table shows which end is which.
+ */
+function cutAnglesShort(cut: CutInfo | undefined): string {
+  if (!cut?.shape) return "צורה לאימות";
+  const { left, right } = cut.shape;
+  // No "°" here: next to Hebrew it flips to the wrong side of the number.
+  if (left.deg === 90 && right.deg === 90) return "ישר";
+  if (left.deg === 90 || right.deg === 90) return `ישר + זווית ${(left.deg === 90 ? right : left).deg}`;
+  return `זווית ${left.deg}/${right.deg}`;
 }
 
 export async function buildCostReportPdf(costing: ProjectCosting, ctx: ProjectDocContext): Promise<Uint8Array> {

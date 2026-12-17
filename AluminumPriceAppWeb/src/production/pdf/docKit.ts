@@ -33,7 +33,12 @@ export type TableRow = {
   images?: (PDFImage | undefined)[];
   /** Row height reserved for photos (pt); default 46. */
   imageH?: number;
+  /** Optional vector drawing per cell (same index as cells), e.g. a cutting shape. */
+  drawings?: (CellDrawing | undefined)[];
 };
+
+/** Vector content of a table cell: `height` is reserved in the row, `draw` gets the cell box (PDF units, y = bottom). */
+export type CellDrawing = { height: number; draw: (page: PDFPage, box: { x: number; y: number; w: number; h: number }) => void };
 
 export type DocKit = {
   doc: PDFDocument;
@@ -153,7 +158,8 @@ export async function createDoc(opts: { title: string; subtitle?: string; landsc
       rows.forEach((row, ri) => {
         const wrapped = row.cells.map((cell, i) => wrap(cell ?? "", fonts, size, widths[i] - 2 * pad, row.bold));
         const imgH = row.images?.some(Boolean) ? row.imageH ?? 46 : 0;
-        const rh = Math.max(Math.max(1, ...wrapped.map((w) => w.length)) * lh + 5, imgH ? imgH + 6 : 0);
+        const drawH = Math.max(0, ...(row.drawings ?? []).map((d) => d?.height ?? 0));
+        const rh = Math.max(Math.max(1, ...wrapped.map((w) => w.length)) * lh + 5, imgH ? imgH + 6 : 0, drawH ? drawH + 6 : 0);
         if (kit.ensure(rh)) drawHeader();
         const fill = row.fill ?? (ri % 2 === 1 ? FILL_ALT : undefined);
         if (fill) kit.page.drawRectangle({ x: M, y: kit.y - rh, width: contentW, height: rh, color: fill });
@@ -167,6 +173,8 @@ export async function createDoc(opts: { title: string; subtitle?: string; landsc
             const ih = img.height * scale;
             kit.page.drawImage(img, { x: x - w / 2 - iw / 2, y: kit.y - 3 - ih - (imgH - ih) / 2, width: iw, height: ih });
           }
+          const drawing = row.drawings?.[i];
+          if (drawing) drawing.draw(kit.page, { x: x - w + pad, y: kit.y - rh + 3, w: w - 2 * pad, h: rh - 6 });
           wrapped[i].forEach((line, li) => {
             const by = kit.y - 3 - size - li * lh;
             const a = c.align ?? "start";

@@ -22,6 +22,8 @@ import {
 import type { CostingSettings, ProfileDef } from "./types";
 import { OPENING_KINDS } from "./types";
 import { NumberField } from "./ui";
+import { resolveTemplateCuts } from "./cutShapes";
+import { AxisTag, CutShapeSvg } from "./CutShapeSvg";
 import { RfqModal } from "../rfq/ui";
 import { Chip, Field, PhotoPicker } from "./libraryUi";
 
@@ -648,6 +650,11 @@ function ProfileEditor({
 }) {
   const [d, setD] = useState<ProfileDef>(editing.profile);
   const isCatalog = !!base;
+  // Cutting shape of each use, from the Klil catalog (or the template's manual shape).
+  const cutsByTemplate = useMemo(() => {
+    const byId = new Map(all.map((p) => [p.id, p]));
+    return new Map(uses.map((u) => [u.template.id, resolveTemplateCuts(u.template, (id) => byId.get(id))]));
+  }, [all, uses]);
   const patch = (p: Partial<ProfileDef>) => setD((x) => ({ ...x, ...p }));
 
   const makat = d.makat.trim();
@@ -818,6 +825,7 @@ function ProfileEditor({
                       <th className="text-start py-1 px-2">חלק</th>
                       <th className="text-start py-1 px-2">נוסחת חיתוך</th>
                       <th className="text-start py-1 px-2">כמות</th>
+                      <th className="text-start py-1 px-2">צורת חיתוך</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -832,6 +840,17 @@ function ProfileEditor({
                             {part.angle ? <span className="text-xs text-slate-500"> · {part.angle}</span> : null}
                           </td>
                           <td className="py-1 px-2 tabular-nums">{part.qty}</td>
+                          <td className="py-1 px-2">
+                            {(() => {
+                              const cut = cutsByTemplate.get(u.template.id)?.[u.template.parts.indexOf(part)] ?? undefined;
+                              return (
+                                <span className="inline-flex items-center gap-1" title={cut?.source ?? cut?.notes.join("\n")}>
+                                  <AxisTag axis={cut?.axis} />
+                                  <CutShapeSvg cut={cut} className="w-20 h-6" />
+                                </span>
+                              );
+                            })()}
+                          </td>
                         </tr>
                       ))
                     )}

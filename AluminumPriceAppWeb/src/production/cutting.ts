@@ -1,10 +1,12 @@
 // One-dimensional cutting optimisation for aluminium bars (מיטוב חיתוך פרופילים).
 //
 // Every new bar loses `trimMm` at each end; every cut loses `kerfMm` (saw blade). A bar's usable length
-// is stock − 2×trim and every piece consumes its length + kerf. Two strategies are run per profile and
+// is stock − 2×trim and every piece consumes its length + kerf (kerf / sin θ for an angled cut, see kerfAlongBar). Two strategies are run per profile and
 // the better plan (fewer bars, then the longest reusable offcut) is kept:
 //   • First-Fit Decreasing — the classic workshop method;
 //   • Max-fill — each new bar takes the subset of remaining pieces that fills it best (subset-sum DP).
+
+import type { CutInfo } from "./cutShapes";
 
 export type CutPiece = {
   lengthMm: number;
@@ -12,6 +14,8 @@ export type CutPiece = {
   label: string;
   ref?: string;
   angle?: string;
+  /** Cutting shape, direction and position of the piece (from the Klil catalog or set by hand). */
+  cut?: CutInfo;
 };
 
 export type CutBar = {
@@ -44,7 +48,18 @@ export type CutOptions = { stockMm: number; kerfMm: number; trimMm: number; minR
 export type BarPattern = { bar: CutBar; count: number };
 
 const usableOf = (o: CutOptions) => Math.max(0, o.stockMm - 2 * o.trimMm);
-const need = (p: CutPiece, o: CutOptions) => p.lengthMm + o.kerfMm;
+/**
+ * Saw loss along the bar for one piece. A cut at an angle θ to the bar removes the blade width measured across the
+ * cut, which is kerf / sin θ along the bar: 45° → kerf × 1.414. The steepest end of the piece counts. Lengths are
+ * the catalog cut lengths (the long edge of a mitred piece), so pieces placed end to end never overlap.
+ */
+export function kerfAlongBar(p: Pick<CutPiece, "cut">, kerfMm: number): number {
+  const s = p.cut?.shape;
+  const deg = s ? Math.min(s.left.deg, s.right.deg) : 90;
+  return deg >= 90 ? kerfMm : kerfMm / Math.sin((deg * Math.PI) / 180);
+}
+
+const need = (p: CutPiece, o: CutOptions) => p.lengthMm + kerfAlongBar(p, o.kerfMm);
 
 function makeBar(cuts: CutPiece[], o: CutOptions): CutBar {
   const consumed = cuts.reduce((s, c) => s + need(c, o), 0);
@@ -133,8 +148,8 @@ const DP_LIMIT = 600;
 
 export function optimizeCuts(pieces: CutPiece[], o: CutOptions): CutPlan {
   const usable = usableOf(o);
-  const valid = pieces.filter((p) => p.lengthMm > 0 && p.lengthMm + o.kerfMm <= usable);
-  const oversize = pieces.filter((p) => p.lengthMm > 0 && p.lengthMm + o.kerfMm > usable);
+  const valid = pieces.filter((p) => p.lengthMm > 0 && need(p, o) <= usable);
+  const oversize = pieces.filter((p) => p.lengthMm > 0 && need(p, o) > usable);
   const a = summarize(ffd(valid, o), oversize, o, "ffd");
   if (valid.length > DP_LIMIT) return a;
   const b = summarize(maxFill(valid, o), oversize, o, "maxfill");

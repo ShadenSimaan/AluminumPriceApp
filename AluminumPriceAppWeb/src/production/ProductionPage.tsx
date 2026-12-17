@@ -561,6 +561,15 @@ function ItemsTab({
                       <input type="checkbox" checked={l.screen} onChange={(e) => setLine(l.lineId, { screen: e.target.checked })} />
                       רשת
                     </label>
+                    {(l.drawingBuilt || pl.fromDrawing === false) && (
+                      <label
+                        className="flex items-center gap-1"
+                        title="חציצים, חציצי זיגוג, כנפיים, זכוכיות וסרגלים נחתכים לפי החלוקה שבשרטוט (כללי החלוקה של הסדרה, מקטלוג קליל). כבוי = לפי נוסחאות התבנית בלבד."
+                      >
+                        <input type="checkbox" checked={pl.fromDrawing !== false} onChange={(e) => setLine(l.lineId, { fromDrawing: e.target.checked ? undefined : false })} />
+                        בנייה לפי השרטוט
+                      </label>
+                    )}
                   </div>
                   {l.requiredVars.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2 text-sm">

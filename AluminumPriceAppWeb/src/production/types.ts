@@ -6,7 +6,9 @@
 //  2. The user's editable layer (prices, glass types, custom/edited templates, hardware rules) stored in
 //     AppState.production.settings. Per-quotation choices live in AppState.production.projects[quoteId].
 
+import type { DivisionRules } from "./divisionRules";
 import type { PreframeOrder } from "./preframeOrder";
+import type { CutOverride } from "./cutShapes";
 import type { MotorEdit } from "./motorOrder";
 
 /** One aluminium profile (מק״ט). Weight is grams per metre, as printed in the Kalil catalogs. */
@@ -40,6 +42,8 @@ export type TemplatePart = {
   qty: number;
   /** Optional cut angle note (e.g. "45°"); printed on the cutting list when set. */
   angle?: string;
+  /** Manual cutting shape (צורת חיתוך), overrides the Klil catalog. See cutShapes.ts. */
+  cut?: CutOverride;
 };
 
 /** A glass pane of a template: actual cutting size formulas. */
@@ -234,6 +238,8 @@ export type CostingSettings = {
   customProfiles: ProfileDef[];
   /** Edited copies of catalog templates (same id) and new templates. */
   customTemplates: TemplateDef[];
+  /** Edited construction rules (divisionRules.ts) replacing the bundled ones of the same series. */
+  divisionRules?: DivisionRules[];
 };
 
 // ---------- Per-quotation project ----------
@@ -254,6 +260,12 @@ export type ProjectLine = {
   laborOverride?: number;
   /** Glass build-up of this line; unset = the series default with the line's glass type. */
   glassBuild?: GlassBuild;
+  /**
+   * Build the line's pieces, glass and beads from its drawing (mullions, transoms, glazing bars) with the series'
+   * construction rules (drawingBuild.ts). Unset = on whenever the drawing has divisions and the series has rules;
+   * false = cut by the template's formulas only.
+   */
+  fromDrawing?: boolean;
 };
 
 export type GlassOrderEdit = {

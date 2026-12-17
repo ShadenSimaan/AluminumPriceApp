@@ -22,6 +22,8 @@ Edited catalog templates are stored as a copy with the same id, so "reset to ori
 - `matching.ts` — suggests a template per line from series, opening type and sash count.
 - `compute.ts` — the cost engine (pure): pieces, glass rows, hardware, cutting plans, totals, missing data.
 - `cutting.ts` — 1-D bar optimisation (best of First-Fit-Decreasing and max-fill subset-sum), kerf and end trims.
+- `cutShapes.ts` + `data/klilCutSheets.ts` — cutting shape (צורת חיתוך), L/H direction and position of every piece,
+  from the Klil catalog tables; `CutShapeSvg.tsx` draws it (see "Cutting shapes" below).
 - `pdf/` — glass order, hardware order, cutting list and cost report PDFs + CSV.
 - `ProductionPage.tsx`, `CostCatalogPage.tsx` — UI.
 
@@ -203,3 +205,61 @@ user's own edits:
 - The sidebar shows cutting under its own group (חיתוך וקיצוץ).
 - The cutting PDF is compact: slim KPI row, one-line legend, a slim header per makat with its drawing, thin bars
   with length and (item no.) inside, one line of lengths to cut, and one item-key table with each item's pieces.
+
+## Cutting shapes from the Klil catalogs (cutShapes.ts, data/klilCutSheets.ts) — Dec 2026
+
+- Source: the series catalogs on system.klil.co.il (public "קטלוג סדרות" download, ItemType 3 of
+  `GenericHendler/GetAllProdsBySeries.ashx`): KLIL 5600 מהדורה 3 (`5600-3-20-10.pdf`) and KLIL 7600 מהדורה 2
+  (`7600-2_compressed.pdf`). Every assembly drawing in chapter ב has a table "צורה ומידת החיתוך": the cut length is
+  written inside the shape of the piece — rectangle = 90°/90°, trapezoid = 45°/45°, one slanted end = 45° there.
+  The PDFs are outlined vectors (no text layer), so the tables were transcribed by hand, one `CutSheet` per page
+  with chapter, page and PDF page. Shapes are kept exactly as drawn: `"45b"` = 45° with the bottom edge longer,
+  `"45t"` = top edge longer, `"90"` straight; `null` = "+" (no length, cut to the hardware).
+- What the catalogs say (and the app therefore shows): 5600 frames, sashes and installation profiles 45°/45°; door
+  jambs, door leaf sides and 07346 sides "1+1" = 45° at the top, 90° at the floor, a mirrored pair; mullions, beads,
+  door bottoms 90°/90° (beads with an 11.5 mm end notch, ד13). 7600 tracks, jambs, interlocks, covers, bars 90°/90°;
+  sliding sash top/bottom rails 90° at the interlock and 45° at the corner (ג20); sash sides 45°/45°; middle-sash
+  rails (3 and 4 sashes) 90°/90°; screen sashes 45°/45°.
+- `resolveCut` / `resolveTemplateCuts`: manual override on the template part (`TemplatePart.cut`) → the catalog
+  drawing that matches the template best (same makat + formula; a single shape on the same axis with another formula
+  is used and the catalog formula is reported as an issue) → any drawing of the series with the same makat and
+  formula → every row of that makat on that axis agrees ("לפי קטלוג (פרופיל)") → otherwise "לאימות". Nothing is
+  guessed: a profile or use the tables don't cover has no shape and is drawn dashed with "?".
+- L/H = first variable of the formula (L… width, horizontal; H… height, vertical; a number = fixed length).
+  Position (component + side) comes from the catalog description, else the part label / profile name, and the
+  quantity (even L = top and bottom, even H = left and right, "1+1" = mirrored pair, door rails qty 1 = top).
+- Manufacturing notes from chapter ד (5600) / ג (7600) are attached per makat (`PROCESS_NOTES`).
+- UI: cutting page — per makat the lengths table has L/H, right angle, drawn shape, left angle, position and
+  source (click opens the catalog PDF at the page); "רשימת חיתוך לפי פריט" lists every window's pieces.
+  Template editor — "צורת חיתוך" column; clicking opens the manual editor (ends, L/H, position, note, reset).
+- PDF: the "לחיתוך" line per makat adds רוחב/גובה and the ends (Hebrew words only — the PDF bidi engine would
+  reorder Latin letters next to numbers); a new page "רשימת חיתוך לפי פריט — צורת חיתוך" has one row per piece with
+  window, series, makat – L/H, description, L/H, position, length, quantity, right angle, the shape drawn as vectors
+  (`CellDrawing` in docKit tables), left angle and source, then the catalog manufacturing notes and sources.
+- Adding a series: add its `CutSource`, one `CutSheet` per catalog table page, its `PROCESS_NOTES`; nothing else
+  changes. Other series (1700, 2000, 2600, 4300, 4400, 4500, 4900, 7000, 7300, 9000…) still show "לאימות".
+- Known: AP template t110 has 7525 H-52 (catalog ב9: H-53) and 5967 (series 7000, not in the 7600 tables);
+  t114 uses 7485 (not in the 7600 tables) and "L-23H" for 3911 (catalog: L-23).
+
+## Divisions in the drawing → cutting, glass and cost (drawingBuild.ts, divisionRules.ts) — Dec 2026
+
+When a quotation line's drawing is divided (mullion / transom = frame split, fixed light next to a sash, glazing bar =
+glass split), the line is built from the drawing instead of only from the template's formulas:
+
+- `divisionRules.ts` holds per-series construction rules taken from the Klil assembly drawings: mullion end
+  deductions (at the frame / at another mullion), sash deduction per side (frame / mullion), sash glass, sash beads,
+  fixed-light glass and beads per side kind (frame / mullion / glazing bar), glazing-bar length over the glass. Each
+  value carries its catalog page and a `verified` flag; inferred values are "לאימות". Edited copies live in
+  `settings.divisionRules` (מחירון ייצור → חלוקות בחלון), with "חזרה לערכי הקטלוג".
+- `buildFromDrawing` walks `layoutGeometry` (sizes from the outer frame edge / divider centre lines, as dimensioned in
+  the catalog) and returns a `TemplateDef` with the lengths already worked out: the template's frame, trims and other
+  parts are kept (with their catalog cut shape), and mullions, sashes, drip, glazing bars, beads and every glass unit
+  come from the drawing. Cut shapes come with the rule's catalog source (status "catalog").
+- `computeProject` uses that build for pieces, cut list, glass order, hardware (sash count, glass perimeter) and cost,
+  so they all follow the drawing. `ProjectLine.fromDrawing = false` switches a line back to the template's formulas
+  (checkbox "בנייה לפי השרטוט" on the line).
+- Not built from the drawing (the template is used, with a note on the line): sliding sashes and doors, two sashes that
+  meet without a mullion (נושק) when the template has no mullion, and series without rules.
+- Rules so far: 4300 (פרק ב עמ׳ 6–7, 19; ד4) and 4500 (ב10–11, ב17, fixed window). Tests in
+  `__tests__/drawingBuild.test.ts` rebuild those catalog windows and compare with every catalog formula.
+- The customer's selling price is still per m² from the price profile; divisions change the production cost only.

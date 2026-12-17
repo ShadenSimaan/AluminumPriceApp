@@ -9,6 +9,9 @@ import type { EffectiveCatalog } from "./catalog";
 import { isNonAluminum } from "./catalogScan";
 import { glassConfigFor, glassConfigText } from "./catalog";
 import { barPatterns, optimizeCuts, type CutPiece, type CutPlan } from "./cutting";
+import { resolveTemplateCuts } from "./cutShapes";
+import { buildFromDrawing, hasDivisions, type DrawingBuild } from "./drawingBuild";
+import { divisionRulesFor } from "./divisionRules";
 import { computeFormula, normalizeFormula, formulaSubVariables, type FormulaVars } from "./formula";
 import {
   layoutVars,
@@ -145,6 +148,8 @@ export type LineCosting = {
   series?: string;
   template?: TemplateDef;
   templateSuggested: boolean;
+  /** Pieces, glass and beads were built from the drawing's divisions (drawingBuild.ts), not only the template. */
+  drawingBuilt?: boolean;
   kind: OpeningKind | null;
   sashCount: number;
   units: number;
@@ -369,17 +374,33 @@ export function computeProject(
     if (bought) return purchasedLineCosting(item, bought, index, pl, settings, defaultGlass, lineTotal(item) * netFactor);
     const issues: LineIssue[] = [];
     const spec = lineProfile(item, profiles)?.spec;
-    const { template, suggested } = resolveTemplate(item, pl, catalog, spec);
+    const { template: chosenTemplate, suggested } = resolveTemplate(item, pl, catalog, spec);
     const units = Math.max(0, lineQuantity(item));
     const { widthMm, heightMm } = lineDimensionsMm(item);
     const areaM2 = (widthMm * heightMm) / 1e6;
-    const series = template?.series ?? lineProductionSeries(item, catalog.series, spec);
-    const kind = lineKind(item, template) ?? specKind(spec);
-    // No drawing and no template: a sliding window has at least two sashes.
-    const sashCount = pl?.sashCount ?? (!template && !item.configuration && kind === "sliding" ? 2 : lineSashCount(item, template));
-    const vars: FormulaVars = { ...layoutVars(item), ...(pl?.vars ?? {}), L: widthMm, H: heightMm };
-    const requiredVars = templateVars(template);
+    const series = chosenTemplate?.series ?? lineProductionSeries(item, catalog.series, spec);
+    const kind = lineKind(item, chosenTemplate) ?? specKind(spec);
     const glassType = (pl?.glassTypeId && glassTypeById.get(pl.glassTypeId)) || defaultGlass;
+    const cfg = series ? glassConfigFor(settings, series) : undefined;
+    // The line's own choice, then the glass the price profile names ("בטחון 4+4"), then the series build-up.
+    const lineBuild = normalizeBuild(pl?.glassBuild) ?? buildFromGlazing(spec?.glazing, glassType.id) ?? defaultBuild(cfg, glassType.id);
+
+    // A drawing with divisions (mullions, transoms, glazing bars) is built from the drawing itself, so every division
+    // is cut, glazed and costed; the template still gives the frame and whatever the drawing does not describe.
+    const divRules = divisionRulesFor(series, settings.divisionRules);
+    let drawing: DrawingBuild | undefined;
+    let drawingSkip: string | undefined;
+    if (pl?.fromDrawing !== false && divRules && series && hasDivisions(item) && widthMm && heightMm) {
+      const r = buildFromDrawing({ item, series, rules: divRules, template: chosenTemplate, catalog, widthMm, heightMm, glassMm: buildThicknessMm(lineBuild) });
+      if (r.ok) drawing = r.build;
+      else drawingSkip = r.reason;
+    }
+    /** What is cut and glazed: the drawing build, or the template. */
+    const template = drawing?.template ?? chosenTemplate;
+    // No drawing and no template: a sliding window has at least two sashes.
+    const sashCount = pl?.sashCount ?? (drawing ? drawing.sashes : !chosenTemplate && !item.configuration && kind === "sliding" ? 2 : lineSashCount(item, chosenTemplate));
+    const vars: FormulaVars = { ...layoutVars(item), ...(pl?.vars ?? {}), L: widthMm, H: heightMm };
+    const requiredVars = drawing ? [] : templateVars(chosenTemplate);
     const shutter = pl?.shutter ?? (lineHasShutter(item) || (spec ? spec.shutter !== "none" : false));
     const screen = pl?.screen ?? (lineHasScreen(item) || Boolean(spec?.screen));
     const noCutting = Boolean(spec && !isWindowProduct(spec.category));
@@ -400,13 +421,27 @@ export function computeProject(
     else if (!template && spec?.series && !spec.production.series)
       issues.push({ level: "warn", text: `אין תבניות חיתוך לסדרה ${spec.series} — יש להוסיף תבנית במחירון הייצור או לקשר סדרה בקטלוג הפרופילים` });
     else if (!template) issues.push({ level: "warn", text: series ? `לא נבחרה תבנית ייצור לסדרה ${series}` : "לא זוהתה סדרה — בחרו תבנית ייצור" });
-    if (template && suggested) issues.push({ level: "warn", text: "התבנית נבחרה אוטומטית — יש לאשר" });
+    if (chosenTemplate && suggested) issues.push({ level: "warn", text: "התבנית נבחרה אוטומטית — יש לאשר" });
+    if (drawing) {
+      const what = [
+        drawing.mullions && `${drawing.mullions} חציצים`,
+        drawing.bars && `${drawing.bars} חציצי זיגוג`,
+        drawing.fixedLights && `${drawing.fixedLights} קבועים`,
+        drawing.sashes && `${drawing.sashes} כנפיים`,
+      ].filter(Boolean);
+      issues.push({ level: "info", text: `חיתוך, זכוכית ועלות נבנו לפי השרטוט (${what.join(", ")}) — ${divRules!.title}` });
+      for (const i of drawing.issues) issues.push(i);
+    } else if (drawingSkip) issues.push({ level: "info", text: `השרטוט כולל חלוקות אך החיתוך לפי התבנית: ${drawingSkip}` });
+    else if (hasDivisions(item) && pl?.fromDrawing !== false && series && !divRules)
+      issues.push({ level: "warn", text: `לשרטוט יש חלוקות, אך לסדרה ${series} עדיין אין כללי חלוקה — החיתוך לפי נוסחאות התבנית בלבד; יש לוודא שהתבנית תואמת את השרטוט` });
     for (const v of requiredVars) if (vars[v as keyof FormulaVars] == null) issues.push({ level: "error", text: `התבנית דורשת מידה ${v} (מ״מ)` });
 
     // ----- profiles -----
     const pieces: ProfilePiece[] = [];
     if (template && widthMm && heightMm && units > 0) {
-      for (const part of template.parts) {
+      const cuts = resolveTemplateCuts(template, (id) => catalog.profiles.get(id));
+      let unverifiedCuts = 0;
+      for (const [partIndex, part] of template.parts.entries()) {
         const profile = catalog.profiles.get(part.profileId);
         if (!profile) {
           issues.push({ level: "error", text: `פרופיל לא קיים בקטלוג (${part.label || part.profileId})` });
@@ -430,11 +465,19 @@ export function computeProject(
         }
         const count = Math.round(part.qty * units);
         if (count <= 0) continue;
+        const cut = cuts[partIndex] ?? undefined;
+        if (cut?.status === "unverified") unverifiedCuts++;
+        if (cut?.catalogEq)
+          issues.push({
+            level: "warn",
+            text: `${profile.makat} ${part.label || profile.name}: נוסחת החיתוך בתבנית (${part.eq}) שונה מהקטלוג (${cut.catalogEq} · ${cut.source})`,
+          });
         pieces.push({
           lengthMm: r.value,
           label: `${reference}${location ? ` · ${location}` : ""} · ${part.label || profile.name}`,
           ref: reference,
           angle: part.angle,
+          cut,
           profileId: profile.id,
           makat: profile.makat,
           series: profile.series,
@@ -448,6 +491,8 @@ export function computeProject(
         });
         if (!profile.weightGm && !isNonAluminum(profile)) missing.add(`משקל למטר חסר לפרופיל ${profile.makat}`);
       }
+      if (unverifiedCuts)
+        issues.push({ level: "info", text: `${unverifiedCuts} חלקים ללא צורת חיתוך מאומתת מקטלוג קליל — מסומנים "לאימות" ברשימת החיתוך` });
     }
     // Plastic parts (no weight) are cut and ordered with the profiles but weigh nothing in the aluminium cost.
     const nonAlu = (p: ProfilePiece) => !p.weightGm && isNonAluminum({ name: p.profileName, weightGm: p.weightGm });
@@ -489,10 +534,7 @@ export function computeProject(
     }
 
     // ----- glass -----
-    const cfg = series ? glassConfigFor(settings, series) : undefined;
     const glass: GlassRow[] = [];
-    // The line's own choice, then the glass the price profile names ("בטחון 4+4"), then the series build-up.
-    const lineBuild = normalizeBuild(pl?.glassBuild) ?? buildFromGlazing(spec?.glazing, glassType.id) ?? defaultBuild(cfg, glassType.id);
     const fromRule = !template?.glass.length ? glassFromDeduction(series, kind, sashCount) : null;
     const glassDefs = template?.glass.length
       ? template.glass
@@ -705,7 +747,8 @@ export function computeProject(
       location,
       description: lineDescription(item),
       series,
-      template,
+      template: chosenTemplate,
+      drawingBuilt: Boolean(drawing),
       templateSuggested: suggested,
       kind,
       sashCount,
@@ -758,7 +801,7 @@ export function computeProject(
     const first = pieces[0];
     const profile = catalog.profiles.get(first.profileId);
     const stockMm = profile?.stockLengthMm || settings.cutting.stockLengthMm;
-    const expanded: CutPiece[] = pieces.flatMap((p) => Array.from({ length: p.count }, () => ({ lengthMm: p.lengthMm, label: p.label, ref: p.ref, angle: p.angle })));
+    const expanded: CutPiece[] = pieces.flatMap((p) => Array.from({ length: p.count }, () => ({ lengthMm: p.lengthMm, label: p.label, ref: p.ref, angle: p.angle, cut: p.cut })));
     const plan = optimizeCuts(expanded, { ...settings.cutting, stockMm });
     const weightEstimated = !first.weightGm;
     const kgPerMm = (first.weightGm || (isNonAluminum({ name: first.profileName, weightGm: first.weightGm }) ? 0 : ESTIMATE_RATES.profileWeightGm)) / 1e6;

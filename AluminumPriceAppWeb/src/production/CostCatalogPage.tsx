@@ -2,7 +2,7 @@
 // editable in one place. Catalog data imported from Alumin-Packer stays intact; edits are stored as
 // an overlay so "reset to original" is always possible.
 import type { OrderKind } from "./ProductionPage";
-import { useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Copy, Hammer, Layers, Package, Plus, RotateCcw, Scissors, Settings2, Trash2, Zap } from "lucide-react";
 import { DEFAULT_COSTING_SETTINGS, KLIL_CATALOG, effectiveCatalog } from "./catalog";
 import { computeFormula, normalizeFormula } from "./formula";
@@ -13,6 +13,9 @@ import { OPENING_KINDS } from "./types";
 import { Collapsible as Block, NumberField, TextField, VerifyBadge } from "./ui";
 import type { Manufacturer, Profile } from "../types";
 import { CatalogScanPanel } from "./CatalogScanPanel";
+import { DivisionRulesPanel } from "./DivisionRulesPanel";
+import { endCode, endLabel, parseEnd, resolveTemplateCuts, STATUS_LABEL, type CutAxis, type CutInfo, type CutOverride } from "./cutShapes";
+import { AxisTag, CutShapeSvg, CutStatusTag } from "./CutShapeSvg";
 import { BASIS_LABELS } from "./accessoryLibrary";
 import type { SupplierPriceRow } from "../quote/supplierCost";
 
@@ -113,6 +116,10 @@ export default function CostCatalogPage({
         button="מחירון מנועים"
         onClick={onOpenOrderSettings && (() => onOpenOrderSettings("motors"))}
       />
+
+      <Block title="חלוקות בחלון — חציצים, קבועים וחציצי זיגוג" subtitle="איך נחתך ומזוגג חלון שחולק בשרטוט, לפי קטלוג קליל">
+        <DivisionRulesPanel s={s} set={set} />
+      </Block>
 
       <Block title="תבניות ייצור (נוסחאות חיתוך וזכוכית)" subtitle={`${catalog.templates.length} תבניות חלונות ודלתות`}>
         <Templates s={s} set={set} catalog={catalog} />
@@ -488,7 +495,7 @@ function Templates({ s, set, catalog }: { s: CostingSettings; set: SetFn; catalo
                   </button>
                 )}
               </div>
-              {editing === t.id && <TemplateEditor template={t} profiles={profiles.length ? profiles : [...catalog.profiles.values()]} onSave={save} />}
+              {editing === t.id && <TemplateEditor template={t} profiles={profiles.length ? profiles : [...catalog.profiles.values()]} catalogProfiles={catalog.profiles} onSave={save} />}
             </div>
           );
         })}
@@ -506,9 +513,122 @@ function FormulaCheck({ eq }: { eq: string }) {
   return <span className="text-xs text-emerald-700" title={`ב-1500×1500: ${r.value}`}>✓</span>;
 }
 
-function TemplateEditor({ template, profiles, onSave }: { template: TemplateDef; profiles: { id: string; makat: string; name: string }[]; onSave: (t: TemplateDef) => void }) {
+type ProfileRef = { id: string; makat: string; name: string; series: string };
+
+const withCut = (part: TemplateDef["parts"][number], cut: CutOverride | undefined, angle: string | undefined): TemplateDef["parts"][number] => {
+  const { cut: _c, angle: _a, ...rest } = part;
+  void _c;
+  void _a;
+  return { ...rest, ...(angle ? { angle } : {}), ...(cut && Object.keys(cut).length ? { cut } : {}) };
+};
+
+const END_OPTIONS = ["90", "45b", "45t", "30b", "30t", "60b", "60t"];
+
+/**
+ * Manual cutting shape of a template part. The catalog shape stays the default; setting either end makes the shape
+ * manual (the other end is filled from the catalog shape, or 90°). "איפוס לקטלוג" removes every manual value.
+ */
+function PartCutEditor({ cut, override, angle, onChange }: { cut: CutInfo | undefined; override: CutOverride | undefined; angle?: string; onChange: (cut: CutOverride | undefined, angle: string | undefined) => void }) {
+  const ov = override ?? {};
+  const manual = Boolean(parseEnd(ov.left) && parseEnd(ov.right));
+  const current = (side: "left" | "right") => ov[side] ?? (cut?.shape ? endCode(cut.shape[side]) : "");
+  const setEnd = (side: "left" | "right", value: string) => {
+    if (!value) {
+      const { left: _l, right: _r, ...rest } = ov;
+      void _l;
+      void _r;
+      onChange(rest, angle);
+      return;
+    }
+    const other = side === "left" ? "right" : "left";
+    onChange({ ...ov, [side]: value, [other]: current(other) || "90" }, angle);
+  };
+  const set = (k: "axis" | "position" | "note", v: string) => {
+    const next: CutOverride = { ...ov };
+    if (v) (next as Record<string, string>)[k] = v;
+    else delete next[k];
+    onChange(next, angle);
+  };
+  const endSelect = (side: "left" | "right") => (
+    <label className="grid gap-0.5 text-xs">
+      {side === "right" ? "קצה ימין (בציור)" : "קצה שמאל (בציור)"}
+      <select className="rounded-md border border-slate-300 bg-white px-1 py-1 text-sm" value={manual ? (ov[side] ?? "") : ""} onChange={(e) => setEnd(side, e.target.value)}>
+        <option value="">{cut?.shape && cut.status !== "manual" ? `לפי קטלוג (${endLabel(cut.shape[side], side)})` : "—"}</option>
+        {END_OPTIONS.map((o) => (
+          <option key={o} value={o}>
+            {endLabel(parseEnd(o)!, side)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  return (
+    <div className="grid gap-2 text-sm">
+      <div className="flex flex-wrap items-center gap-3">
+        <CutShapeSvg cut={cut} className="w-36 h-10" />
+        <CutStatusTag cut={cut} />
+        {cut && <span className="text-xs text-slate-600">{cut.component} · {cut.side}</span>}
+        {cut?.catalogEq && <VerifyBadge>נוסחה בקטלוג: {cut.catalogEq}</VerifyBadge>}
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        {endSelect("right")}
+        {endSelect("left")}
+        <label className="grid gap-0.5 text-xs">
+          כיוון
+          <select className="rounded-md border border-slate-300 bg-white px-1 py-1 text-sm" value={ov.axis ?? ""} onChange={(e) => set("axis", e.target.value as CutAxis)}>
+            <option value="">לפי הנוסחה{cut?.axis ? ` (${cut.axis})` : ""}</option>
+            <option value="L">L — רוחב (אופקי)</option>
+            <option value="H">H — גובה (אנכי)</option>
+          </select>
+        </label>
+        <label className="grid gap-0.5 text-xs">
+          מיקום
+          <TextField className="w-44" value={ov.position ?? ""} placeholder={cut?.side ?? ""} onCommit={(v) => set("position", v.trim())} />
+        </label>
+        <label className="grid gap-0.5 text-xs">
+          הערה לחיתוך
+          <TextField className="w-56" value={ov.note ?? ""} onCommit={(v) => set("note", v.trim())} />
+        </label>
+        <label className="grid gap-0.5 text-xs">
+          הערת זווית (חופשי)
+          <TextField className="w-20" value={angle ?? ""} placeholder="90°/45°" onCommit={(v) => onChange(ov, v.trim() || undefined)} />
+        </label>
+        {override && Object.keys(override).length > 0 && (
+          <button type="button" className="btn btn-ghost text-xs" onClick={() => onChange(undefined, angle)}>
+            <RotateCcw className="w-3.5 h-3.5" aria-hidden />
+            איפוס לקטלוג
+          </button>
+        )}
+      </div>
+      {cut && cut.notes.length > 0 && (
+        <ul className="text-xs text-slate-600 list-disc ps-5">
+          {cut.notes.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
+      )}
+      <div className="text-[11px] text-slate-500">
+        L = רוחב (אופקי) · H = גובה (אנכי). הקצוות כפי שבציור הקטלוג: ״/״ ו-״\״ מראים את כיוון הלכסון. ערך ידני גובר על הקטלוג ומסומן ״ידני״ ברשימת החיתוך.
+      </div>
+    </div>
+  );
+}
+
+function TemplateEditor({
+  template,
+  profiles,
+  catalogProfiles,
+  onSave,
+}: {
+  template: TemplateDef;
+  profiles: { id: string; makat: string; name: string }[];
+  catalogProfiles: Map<string, ProfileRef>;
+  onSave: (t: TemplateDef) => void;
+}) {
   const t = template;
   const patch = (p: Partial<TemplateDef>) => onSave({ ...t, ...p });
+  const cuts = useMemo(() => resolveTemplateCuts(t, (id) => catalogProfiles.get(id)), [t, catalogProfiles]);
+  const [cutOpen, setCutOpen] = useState<number | null>(null);
   return (
     <div className="border-t border-slate-100 p-3 grid gap-3 text-sm">
       <div className="grid sm:grid-cols-2 gap-2">
@@ -531,13 +651,14 @@ function TemplateEditor({ template, profiles, onSave }: { template: TemplateDef;
               <th className="text-start py-1 px-1">נוסחת אורך</th>
               <th />
               <th className="text-start py-1 px-1">כמות</th>
-              <th className="text-start py-1 px-1">זווית</th>
+              <th className="text-start py-1 px-1">צורת חיתוך</th>
               <th />
             </tr>
           </thead>
           <tbody>
             {t.parts.map((part, i) => (
-              <tr key={i} className="border-b border-slate-100">
+              <Fragment key={i}>
+              <tr className="border-b border-slate-100">
                 <td className="py-1 px-1">
                   <select className="rounded-md border border-slate-300 bg-white px-1 py-1 max-w-[16rem]" value={part.profileId} onChange={(e) => patch({ parts: t.parts.map((x, k) => (k === i ? { ...x, profileId: e.target.value } : x)) })}>
                     {!profiles.some((p) => p.id === part.profileId) && <option value={part.profileId}>{part.profileId}</option>}
@@ -561,7 +682,19 @@ function TemplateEditor({ template, profiles, onSave }: { template: TemplateDef;
                   <NumberField className="w-14" value={part.qty} allowEmpty={false} onCommit={(qty) => patch({ parts: t.parts.map((x, k) => (k === i ? { ...x, qty: qty ?? 0 } : x)) })} />
                 </td>
                 <td className="py-1 px-1">
-                  <TextField className="w-16" value={part.angle ?? ""} placeholder="90°/45°" onCommit={(angle) => patch({ parts: t.parts.map((x, k) => (k === i ? { ...x, angle: angle || undefined } : x)) })} />
+                  <button
+                    type="button"
+                    className="flex items-center gap-1.5 rounded-md border border-slate-200 px-1 hover:bg-sky-50 text-start"
+                    onClick={() => setCutOpen(cutOpen === i ? null : i)}
+                    aria-expanded={cutOpen === i}
+                    title="עריכת צורת החיתוך"
+                  >
+                    <AxisTag axis={cuts[i]?.axis} />
+                    <CutShapeSvg cut={cuts[i] ?? undefined} className="w-20 h-6" />
+                    <span className={`text-[11px] ${cuts[i]?.status === "unverified" ? "text-amber-700" : cuts[i]?.status === "manual" ? "text-violet-700" : "text-emerald-700"}`}>
+                      {cuts[i] ? STATUS_LABEL[cuts[i]!.status] : "—"}
+                    </span>
+                  </button>
                 </td>
                 <td className="py-1 px-1">
                   <button type="button" className="btn btn-ghost px-1.5 text-rose-600" aria-label="מחיקה" onClick={() => patch({ parts: t.parts.filter((_, k) => k !== i) })}>
@@ -569,6 +702,19 @@ function TemplateEditor({ template, profiles, onSave }: { template: TemplateDef;
                   </button>
                 </td>
               </tr>
+              {cutOpen === i && (
+                <tr className="border-b border-slate-100 bg-slate-50/70">
+                  <td colSpan={7} className="px-2 py-2">
+                    <PartCutEditor
+                      cut={cuts[i] ?? undefined}
+                      override={part.cut}
+                      angle={part.angle}
+                      onChange={(cut, angle) => patch({ parts: t.parts.map((x, k) => (k === i ? withCut(x, cut, angle) : x)) })}
+                    />
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
         </table>

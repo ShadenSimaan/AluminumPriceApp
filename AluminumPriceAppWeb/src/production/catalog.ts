@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- saved settings from older versions are untyped */
 import { emptyPreframeOrder, normalizePreframeOrder } from "./preframeOrder";
 import seed from "./data/klilCatalog.json";
+import type { CutOverride } from "./cutShapes";
 import type {
   AccessoryDef,
   AccessoryOverride,
@@ -216,6 +217,14 @@ const arr = <T>(v: unknown, map: (x: any) => T | null): T[] =>
   Array.isArray(v) ? v.map(map).filter((x): x is T => x !== null) : [];
 const rec = (v: unknown): Record<string, any> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, any>) : {});
 
+function normalizeCutOverride(v: unknown): CutOverride | undefined {
+  const c = rec(v);
+  const out: CutOverride = {};
+  for (const k of ["left", "right", "position", "note"] as const) if (str(c[k]).trim()) out[k] = str(c[k]).trim();
+  if (c.axis === "L" || c.axis === "H") out.axis = c.axis;
+  return Object.keys(out).length ? out : undefined;
+}
+
 function normalizeTemplate(t: any): TemplateDef | null {
   if (!t || typeof t !== "object" || !str(t.id)) return null;
   return {
@@ -226,7 +235,14 @@ function normalizeTemplate(t: any): TemplateDef | null {
     custom: true,
     parts: arr(t.parts, (p) =>
       p && str(p.profileId)
-        ? { profileId: str(p.profileId), label: str(p.label), eq: str(p.eq), qty: num(p.qty), ...(str(p.angle) ? { angle: str(p.angle) } : {}) }
+        ? {
+            profileId: str(p.profileId),
+            label: str(p.label),
+            eq: str(p.eq),
+            qty: num(p.qty),
+            ...(str(p.angle) ? { angle: str(p.angle) } : {}),
+            ...(normalizeCutOverride(p.cut) ? { cut: normalizeCutOverride(p.cut) } : {}),
+          }
         : null
     ),
     glass: arr(t.glass, (g) => (g ? { label: str(g.label), eqW: str(g.eqW), eqH: str(g.eqH), qty: num(g.qty), note: str(g.note) } : null)),
@@ -397,6 +413,10 @@ export function normalizeCostingSettings(raw: unknown): CostingSettings {
         : null
     ),
     customTemplates: arr(r.customTemplates, normalizeTemplate),
+    // Edited construction rules: kept whole (they are only written by the rules editor), one per series.
+    divisionRules: Array.isArray(r.divisionRules)
+      ? (r.divisionRules as any[]).filter((x) => x && typeof x.series === "string" && Array.isArray(x.frameMakats))
+      : undefined,
   };
 }
 

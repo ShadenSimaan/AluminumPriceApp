@@ -1,12 +1,15 @@
 // חיתוך פרופילים — one job's cutting plan: per series → per makat, a card with the profile's drawing and numbers,
-// the bars drawn to scale (trim, pieces with length and item number, kerf, offcut) and the lengths to cut.
-import { useMemo, useState } from "react";
+// the bars drawn to scale (trim, pieces with length and item number, kerf, offcut) and the lengths to cut with their
+// direction (L = width, H = height), position and cutting shape from the Klil catalog; then the same pieces per window.
+import { useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, FileDown, Settings2 } from "lucide-react";
 import type { ProjectCosting } from "./compute";
 import type { CostingSettings } from "./types";
 import { makatImageUrl } from "./profileImages";
 import { ils, num1 } from "./format";
 import { Kpi, Section, VerifyBadge } from "./ui";
+import type { CutInfo } from "./cutShapes";
+import { kerfAlongBar } from "./cutting";
 
 type Group = ProjectCosting["groups"][number];
 type Bar = Group["plan"]["bars"][number];
@@ -43,6 +46,7 @@ export function CuttingView({ costing, settings, onExport, onOpenSettings }: { c
   const [open, setOpen] = useState<Set<string>>(() => new Set(groups.slice(0, 1).map((g) => g.key)));
   const toggle = (key: string) => setOpen((s) => (s.has(key) ? new Set([...s].filter((k) => k !== key)) : new Set([...s, key])));
   const series = [...new Set(groups.map((g) => g.series))];
+  const unverified = groups.reduce((n, g) => n + g.pieces.filter((p) => p.cut?.status === "unverified").reduce((m, p) => m + p.count, 0), 0);
 
   return (
     <Section
@@ -82,6 +86,13 @@ export function CuttingView({ costing, settings, onExport, onOpenSettings }: { c
             <Legend className="bg-slate-700" text={`מסור (${c.kerfMm} מ״מ)`} />
             <Legend className="bg-emerald-100 border border-emerald-600" text={`שארית לשימוש (מ-${c.minReusableMm} מ״מ)`} />
             <Legend className="bg-amber-50 border border-amber-500" text="פחת" />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+            <span>
+              <b dir="ltr">L</b> = רוחב (אופקי) · <b dir="ltr">H</b> = גובה (אנכי)
+            </span>
+            <span>כל חלק במוט מצויר בצורת החיתוך שלו (ישר / 45°) כפי שבטבלאות קטלוג קליל · מסגרת מקווקוות = צורה לאימות · חיתוך 45° מוריד מהמוט מסור ×1.41</span>
+            {unverified > 0 && <VerifyBadge>{unverified} חיתוכים ללא צורה מאומתת — לאימות</VerifyBadge>}
           </div>
           {series.map((s) => (
             <div key={s} className="grid gap-2">
@@ -129,21 +140,6 @@ function MakatCard({
   const img = makatImageUrl(g.makat);
   const pieces = g.pieces.reduce((n, p) => n + p.count, 0);
   const util = g.plan.purchasedMm ? (g.plan.netMm / g.plan.purchasedMm) * 100 : 0;
-  const lengths = useMemo(() => {
-    const map = new Map<string, { len: number; count: number; angle?: string; parts: Map<string, Set<number>> }>();
-    for (const p of g.pieces) {
-      const key = `${p.lengthMm}|${p.angle ?? ""}`;
-      const e = map.get(key) ?? { len: p.lengthMm, count: 0, angle: p.angle, parts: new Map<string, Set<number>>() };
-      e.count += p.count;
-      const label = p.partLabel || "חלק";
-      const set = e.parts.get(label) ?? new Set<number>();
-      const n = p.ref ? itemNo.get(p.ref) : undefined;
-      if (n) set.add(n);
-      e.parts.set(label, set);
-      map.set(key, e);
-    }
-    return [...map.values()].sort((a, b) => b.len - a.len);
-  }, [g.pieces, itemNo]);
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
@@ -182,32 +178,64 @@ function MakatCard({
           {g.plan.oversize.length > 0 && (
             <div className="text-xs text-rose-700">ארוכים מהמוט (לא בתכנית): {g.plan.oversize.map((p) => `${num1.format(p.lengthMm)} (${p.label})`).join(", ")}</div>
           )}
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-xs text-slate-500 border-b">
-                  <th className="text-start py-1 px-1.5 w-24">אורך (מ״מ)</th>
-                  <th className="text-start py-1 px-1.5 w-14">כמות</th>
-                  <th className="text-start py-1 px-1.5 w-14">זווית</th>
-                  <th className="text-start py-1 px-1.5">חלק ומספרי פריטים</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lengths.map((e) => (
-                  <tr key={`${e.len}|${e.angle ?? ""}`} className="border-b border-slate-100">
-                    <td className="py-1 px-1.5 font-semibold tabular-nums">{num1.format(e.len)}</td>
-                    <td className="py-1 px-1.5 tabular-nums">{e.count}</td>
-                    <td className="py-1 px-1.5">{e.angle || "—"}</td>
-                    <td className="py-1 px-1.5 text-slate-700">
-                      {[...e.parts.entries()].map(([part, nums]) => (nums.size ? `${part} (${[...nums].sort((a, b) => a - b).join(", ")})` : part)).join(" · ")}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         </div>
       )}
+    </div>
+  );
+}
+
+const pieceTitle = (len: number, label: string, cut: CutInfo | undefined, kerf: number) =>
+  [
+    `${len} מ״מ — ${label}`,
+    cut?.axis ? `${cut.axis} = ${cut.axis === "L" ? "רוחב (אופקי)" : "גובה (אנכי)"}` : "",
+    cut ? (cut.shape ? `קצוות: ${cut.shape.left.deg}° / ${cut.shape.right.deg}°` : "צורת חיתוך לאימות") : "",
+    cut ? `${cut.component} · ${cut.side}` : "",
+    cut?.source ?? "",
+    `מסור לאורך המוט ${num1.format(kerf)} מ״מ`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+/** Horizontal run of a slanted end at the piece's height (30 px), so 45° is drawn as 45°; at most 45% of the piece. */
+const endRun = (deg: number) => `min(${(30 / Math.tan((deg * Math.PI) / 180)).toFixed(1)}px, 45%)`;
+
+/**
+ * One piece inside a drawn bar, in its cutting shape (as in the Klil catalog): straight ends are vertical, slanted
+ * ends are drawn with their slant, a piece without a verified shape gets a dashed outline.
+ */
+function PieceInBar({ cut, alt, title, children }: { cut: CutInfo | undefined; alt: boolean; title: string; children: ReactNode }) {
+  const fill = alt ? "bg-sky-100" : "bg-sky-200";
+  const shape = cut?.shape;
+  if (!shape)
+    return (
+      <div
+        className={`flex-1 min-w-0 border border-dashed ${cut ? "border-amber-600" : "border-sky-600"} ${fill} text-[11px] leading-[30px] text-center overflow-hidden whitespace-nowrap tabular-nums font-semibold`}
+        title={title}
+        dir="ltr"
+      >
+        {children}
+      </div>
+    );
+  const { left, right } = shape;
+  const l = left.deg < 90 ? endRun(left.deg) : "0px";
+  const r = right.deg < 90 ? endRun(right.deg) : "0px";
+  const tl = left.long === "bottom" ? l : "0px";
+  const bl = left.long === "top" ? l : "0px";
+  const tr = right.long === "bottom" ? `calc(100% - ${r})` : "100%";
+  const br = right.long === "top" ? `calc(100% - ${r})` : "100%";
+  const slant = (side: "left" | "right", run: string, down: boolean) => (
+    <svg className="absolute top-0 h-full pointer-events-none" style={{ [side]: 0, width: run }} viewBox="0 0 10 10" preserveAspectRatio="none" aria-hidden>
+      <line x1="0" y1={down ? 0 : 10} x2="10" y2={down ? 10 : 0} stroke="#0369a1" strokeWidth={1.3} vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+  return (
+    <div className="relative flex-1 min-w-0 text-[11px] leading-8 text-center overflow-hidden whitespace-nowrap tabular-nums font-semibold" title={title}>
+      <div className={`absolute inset-0 ${fill}`} style={{ clipPath: `polygon(${tl} 0, ${tr} 0, ${br} 100%, ${bl} 100%)` }} />
+      <div className="absolute inset-x-0 top-0 border-t border-sky-600 pointer-events-none" style={{ left: tl, right: `calc(100% - ${tr})` }} />
+      <div className="absolute inset-x-0 bottom-0 border-b border-sky-600 pointer-events-none" style={{ left: bl, right: `calc(100% - ${br})` }} />
+      {left.deg < 90 ? slant("left", l, left.long === "top") : <div className="absolute inset-y-0 left-0 border-l border-sky-600" />}
+      {right.deg < 90 ? slant("right", r, right.long === "bottom") : <div className="absolute inset-y-0 right-0 border-r border-sky-600" />}
+      <span className="relative" dir="ltr">{children}</span>
     </div>
   );
 }
@@ -225,17 +253,18 @@ function BarRow({ bar, count, first, itemNo, kerf, trim, minReusable }: { bar: B
       <div className="flex-1 min-w-0">
         <div className="flex h-8 rounded border border-slate-300 bg-slate-50 overflow-hidden">
           <div className="bg-slate-300 shrink-0" style={{ width: pct(trim) }} title={`חיתוך קצה ${trim} מ״מ`} />
-          {bar.cuts.map((c, i) => (
-            <div key={i} className="flex shrink-0" style={{ width: pct(c.lengthMm + kerf) }}>
-              <div
-                className={`flex-1 min-w-0 border-x border-sky-600 text-[11px] leading-8 text-center overflow-hidden whitespace-nowrap tabular-nums font-semibold ${i % 2 ? "bg-sky-100" : "bg-sky-200"}`}
-                title={`${c.lengthMm} מ״מ — ${c.label}`}
-              >
-                {Math.round(c.lengthMm)}
+          {bar.cuts.map((c, i) => {
+            const k = kerfAlongBar(c, kerf);
+            return (
+              <div key={i} className="flex shrink-0" style={{ width: pct(c.lengthMm + k) }}>
+                <PieceInBar cut={c.cut} alt={i % 2 === 1} title={pieceTitle(c.lengthMm, c.label, c.cut, k)}>
+                  {Math.round(c.lengthMm)}
+                  {c.cut?.axis && <span className={`ms-1 font-bold ${c.cut.axis === "H" ? "text-slate-900" : "text-sky-900"}`}>{c.cut.axis}</span>}
+                </PieceInBar>
+                <div className="shrink-0 bg-slate-700" style={{ width: `${(k / (c.lengthMm + k)) * 100}%` }} />
               </div>
-              <div className="shrink-0 bg-slate-700" style={{ width: `${(kerf / (c.lengthMm + kerf)) * 100}%` }} />
-            </div>
-          ))}
+            );
+          })}
           <div
             className={`flex-1 text-[11px] leading-8 text-center whitespace-nowrap overflow-hidden ${off >= 1 ? (reusable ? "bg-emerald-100 text-emerald-800" : "bg-amber-50 text-amber-800") : ""}`}
             title={`שארית ${Math.round(off)} מ״מ`}
@@ -246,7 +275,7 @@ function BarRow({ bar, count, first, itemNo, kerf, trim, minReusable }: { bar: B
         <div className="flex h-4 text-[10px] text-slate-500" aria-hidden>
           <div className="shrink-0" style={{ width: pct(trim) }} />
           {bar.cuts.map((c, i) => (
-            <div key={i} className="shrink-0 text-center overflow-hidden whitespace-nowrap tabular-nums" style={{ width: pct(c.lengthMm + kerf) }}>
+            <div key={i} className="shrink-0 text-center overflow-hidden whitespace-nowrap tabular-nums" style={{ width: pct(c.lengthMm + kerfAlongBar(c, kerf)) }}>
               {c.ref && itemNo.has(c.ref) ? `(${itemNo.get(c.ref)})` : ""}
             </div>
           ))}
