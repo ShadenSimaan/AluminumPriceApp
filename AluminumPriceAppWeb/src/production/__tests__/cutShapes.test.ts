@@ -16,7 +16,8 @@ describe("cutting shapes from the Klil catalogs", () => {
   it("has a shape (or an explicit '+') for every catalog row", () => {
     for (const s of CUT_SHEETS)
       for (const r of s.rows) {
-        if (r.eq === "+") expect(r.shape).toBeNull();
+        // "+" and "***" are the catalog's "no cut length" (bought to size, or set by the hardware).
+        if (r.eq === "+" || r.eq === "***") expect(r.shape).toBeNull();
         else expect(r.shape, `${s.id} ${r.makat} ${r.eq}`).toMatch(/^(90|45b|45t)\|(90|45b|45t)$/);
       }
   });
