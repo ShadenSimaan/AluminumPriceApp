@@ -96,7 +96,7 @@ export function DivisionRulesPanel({ s, set }: { s: CostingSettings; set: SetFn 
                 <Num label="זכוכית מהכנף, לכל צד" value={rules.sash.glassPerSide} onChange={(n) => save((r) => ({ ...r, sash: { ...r.sash!, glassPerSide: n } }))} />
                 {rules.sash.bead && (
                   <>
-                    <Num label={`סרגל ${rules.sash.bead.makat} רוחב: כנף −`} value={rules.sash.bead.w} onChange={(n) => save((r) => ({ ...r, sash: { ...r.sash!, bead: { ...r.sash!.bead!, w: n } } }))} />
+                    <Num label={`סרגל ${rules.sash.bead.byThickness ? "(לפי עובי הזכוכית)" : rules.sash.bead.makat} רוחב: כנף −`} value={rules.sash.bead.w} onChange={(n) => save((r) => ({ ...r, sash: { ...r.sash!, bead: { ...r.sash!.bead!, w: n } } }))} />
                     <Num label="גובה: כנף −" value={rules.sash.bead.h} onChange={(n) => save((r) => ({ ...r, sash: { ...r.sash!, bead: { ...r.sash!.bead!, h: n } } }))} />
                   </>
                 )}

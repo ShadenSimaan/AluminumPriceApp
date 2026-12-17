@@ -260,6 +260,6 @@ glass split), the line is built from the drawing instead of only from the templa
   (checkbox "בנייה לפי השרטוט" on the line).
 - Not built from the drawing (the template is used, with a note on the line): sliding sashes and doors, two sashes that
   meet without a mullion (נושק) when the template has no mullion, and series without rules.
-- Rules so far: 4300 (פרק ב עמ׳ 6–7, 19; ד4) and 4500 (ב10–11, ב17, fixed window). Tests in
+- Rules so far: 4300 (פרק ב עמ׳ 6–7, 19; ד4), 4500 (ב10–11, ב17, fixed window) and 4400 (ב2, ב40, glazing table ד3; sashes and mullions only — the catalog has no fixed-light glass formula). The 2000 storefront has no Klil catalog here (the downloaded "2000" file is 2200 lift-and-slide), so its templates stay the workshop's own. Tests in
   `__tests__/drawingBuild.test.ts` rebuild those catalog windows and compare with every catalog formula.
 - The customer's selling price is still per m² from the price profile; divisions change the production cost only.
