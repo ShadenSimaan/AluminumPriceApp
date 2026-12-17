@@ -1921,7 +1921,7 @@ export const SERIES_CUT_SHEETS: CutSheet[] = [
 ];
 
 export const SERIES_PROCESS_NOTES: ProcessNote[] = [
-
+  { series: "4300", makats: ["04892", "04893"], text: "פינוי בחציץ להתקנת \"צלב\" (חציץ זיגוג חוצה): 2 מוטות פלב\"מ ⌀1/8\" (⌀3.2 מ\"מ) באורך 60 מ\"מ ו-2 קדחים ⌀3 מ\"מ, 11 ו-24.6 מ\"מ מפני החציץ", chapter: "ד", page: 18, pdfPage: 92 },
 ];
 
 export const SERIES_EQUIVALENT_GROUPS: EquivalentGroup[] = [

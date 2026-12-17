@@ -123,4 +123,33 @@ describe("cutting shapes from the Klil catalogs", () => {
     expect(straight.bars).toHaveLength(1); // 5 × 1196 = 5980 ≤ 5980
     expect(mitred.bars).toHaveLength(2); // 5 × 1197.66 > 5980
   });
+  it("2600 lift-and-slide (kt-2600-b2): sash and interlock mitred, rails and jambs straight", () => {
+    const rows = cutsOf("kt-2600-b2");
+    expect(shapeKey(find(rows, "7704", "L/2+16").shape)).toBe("45b|45b");
+    expect(shapeKey(find(rows, "7705", "H-106").shape)).toBe("45b|45b");
+    expect(shapeKey(find(rows, "7707", "L-57").shape)).toBe("90|90");
+    expect(find(rows, "7704", "L/2+16").source).toBe("קליל 2600 · פרק ב עמ׳ 2");
+  });
+
+  it("4900 door (t102): frame and leaf jambs 45° at the head, 90° at the floor; bottom rail straight", () => {
+    const rows = cutsOf("t102");
+    expect(shapeKey(find(rows, "5276", "h").shape)).toBe("45b|90");
+    expect(shapeKey(find(rows, "5276", "l").shape)).toBe("45b|45b");
+    expect(shapeKey(find(rows, "5467", "l-135").shape)).toBe("90|90");
+    expect(find(rows, "5276", "h").status).toBe("catalog");
+  });
+
+  it("4400 (t5): the shared frame / sash profile 04221 is mitred, from the catalog", () => {
+    const rows = cutsOf("t5");
+    const sash = rows.find((r) => r.makat.replace(/^0+/, "") === "4221" && r.cut.status === "catalog")!;
+    expect(shapeKey(sash.cut.shape)).toBe("45b|45b");
+    expect(sash.cut.source).toMatch(/^קליל 4400 · פרק ב עמ׳ /);
+  });
+
+  it("4300 mullion 04892 carries the ד18 note for a glazing-bar cross", () => {
+    const t = catalog.templates.find((x) => x.parts.some((p) => catalog.profiles.get(p.profileId)!.makat.replace(/^0+/, "") === "4892"))!;
+    const cuts = resolveTemplateCuts(t, (id) => catalog.profiles.get(id));
+    const i = t.parts.findIndex((p) => catalog.profiles.get(p.profileId)!.makat.replace(/^0+/, "") === "4892");
+    expect((cuts[i] as CutInfo).notes.join()).toContain("פרק ד עמ׳ 18");
+  });
 });

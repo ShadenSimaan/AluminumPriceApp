@@ -237,7 +237,15 @@ user's own edits:
   window, series, makat – L/H, description, L/H, position, length, quantity, right angle, the shape drawn as vectors
   (`CellDrawing` in docKit tables), left angle and source, then the catalog manufacturing notes and sources.
 - Adding a series: add its `CutSource`, one `CutSheet` per catalog table page, its `PROCESS_NOTES`; nothing else
-  changes. Other series (1700, 2000, 2600, 4300, 4400, 4500, 4900, 7000, 7300, 9000…) still show "לאימות".
+  changes. The other series are hand transcriptions in `scripts/klil-cuts/<series>.txt` (format in `gen.py`), run
+  `python -P scripts/klil-cuts/gen.py scripts/klil-cuts src/production/data/klilCutSheetsSeries.ts`.
+- Covered (Dec 2026): 5600, 7600 (hand-coded), 1700, 4300, 4500, 7300 (ב2–ב25), 4400 (ב2–ב38 + ד3 beads),
+  4900 (doors ב2–ב23), 2600 Bauhaus lift-and-slide (ב2–ב15). Workshop-template parts with a catalog cut:
+  2600 98/98, 4900 27/27, 7300 179/189, 1700 217/228, 4500 140/152, 4300 233/264, 4400 46/68. What stays
+  "לאימות" are pieces the catalog tables don't list (e.g. 7300 jambs 05960/05973 — the catalog uses 05997/05998;
+  4400 04573, 1300; shutter-box pieces of other series). No catalog here for 2000 (the "2000" file is 2200),
+  7000, S350, M9660; the 9000 catalog (034xx) doesn't cover template t100 (9200, 059xx/060xx).
+- "***" in a catalog length cell (e.g. 4400 scissor adapters) = no cut length, like "+".
 - Known: AP template t110 has 7525 H-52 (catalog ב9: H-53) and 5967 (series 7000, not in the 7600 tables);
   t114 uses 7485 (not in the 7600 tables) and "L-23H" for 3911 (catalog: L-23).
 
