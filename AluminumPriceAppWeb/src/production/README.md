@@ -189,6 +189,27 @@ user's own edits:
 - A makat whose Alumin-Packer name is another item on the Klil site keeps its own data and drawing; the catalog
   scan lists it ("באתר קליל המק״ט הזה הוא …"). Klil weights show in the scan as corrections.
 
+## Supplier accessory price lists (priceLists.ts, scripts/price-lists) — Dec 2026
+
+The Klil accessories price list (15/01/2026) and the Alumil price list of הפרופיל אלומיניום חיפה, bundled as
+`data/accessoryPriceLists.json`:
+- `klil_lookup.py <klil.xlsx>` asks the Klil site search for the name and picture of each makat (list code = makat +
+  2-digit colour suffix: 108036 = 1080 black) → `klil-lookup.json`.
+- `alumil_pictures.py <alumil.xlsx> <catalog-dir>` cuts each Alumil code's picture out of the technical catalogues
+  (S350, M9660, M630, S650 in `AluPrice\Catalogs\Alumil`): the typology accessory tables (row between the table
+  rules, text removed) and the accessory cards → `public/accessories/alumil`.
+- `build.py <klil.xlsx> <alumil.xlsx>` prices the matching catalog items (same makat and series) and adds the rest
+  as new items `pl-k-<series>-<makat>` / `pl-a-<series>-<code>`, one per series: Klil series from the Klil centre
+  pages, else a series number in the name, else Graziani's series for that makat, else general (`*`); Alumil series
+  from the description (S650, M9660, M630, S350, S560, S700, M450…), else the catalogue the picture came from.
+  Colour variants are one item (plain / natural price; the other colours in its notes). Dies, templates, spray
+  paints and milling machines are left out. Klil site pictures go to `public/accessories/klil`.
+- The app's other accessories (Graziani's, written with Klil codes such as 220200 or (108036)) get the Klil list price
+  when the code matches and the two descriptions agree (`price_by_name`); the source is in `priceSources` and shown on
+  the "מחירון" tag. Graziani reuses some numbers for other items (1602 = a tilt handle, Klil 1602 = wheels): no price.
+- `accessoryPrice(settings, id)` = the user's own price, else the list price; the library marks list prices with
+  "מחירון". Saving an item without changing the shown list price does not store it as the user's price.
+
 ## Templates ↔ catalog scan (catalogScan.ts)
 
 - `PROFILE_CORRECTIONS` fixes data the data itself proves wrong (makat 5922 in 9000 = 209 g/m as in 7600).

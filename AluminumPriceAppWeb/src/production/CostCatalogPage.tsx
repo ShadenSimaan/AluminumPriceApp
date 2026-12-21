@@ -17,6 +17,7 @@ import { DivisionRulesPanel } from "./DivisionRulesPanel";
 import { endCode, endLabel, parseEnd, resolveTemplateCuts, STATUS_LABEL, type CutAxis, type CutInfo, type CutOverride } from "./cutShapes";
 import { AxisTag, CutShapeSvg, CutStatusTag } from "./CutShapeSvg";
 import { BASIS_LABELS } from "./accessoryLibrary";
+import { accessoryPrice } from "./priceLists";
 import type { SupplierPriceRow } from "../quote/supplierCost";
 
 const SHUTTER_UNITS: Record<ShutterUnit, string> = {
@@ -371,7 +372,7 @@ export function HardwareRules({ s, set, accessories, series }: { s: CostingSetti
                     {r.accessoryId ? (
                       <NumberField
                         className="w-20"
-                        value={s.accessoryPrices[r.accessoryId] ?? null}
+                        value={accessoryPrice(s, r.accessoryId) ?? null}
                         placeholder="חסר"
                         onCommit={(v) =>
                           set((x) => {

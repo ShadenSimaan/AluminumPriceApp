@@ -22,6 +22,7 @@ import {
 } from "./accessoryLibrary";
 import type { AccessoryDef, CostingSettings, HardwareBasis, HardwareRule, OpeningKind, TemplateDef } from "./types";
 import { NumberField } from "./ui";
+import { LIST_PRICES, LIST_PRICE_SOURCES, accessoryPrice, usesListPrice } from "./priceLists";
 import { RfqModal } from "../rfq/ui";
 import { Chip, Field, PhotoPicker } from "./libraryUi";
 
@@ -56,7 +57,8 @@ export function AccessoriesManager({ s, set, catalog }: { s: CostingSettings; se
 
   const isEdited = (a: AccessoryDef) => !!s.accessoryOverrides[a.id] && Object.keys(s.accessoryOverrides[a.id]).length > 0;
   const isCustom = (a: AccessoryDef) => !baseById.has(a.id);
-  const priceOf = (a: AccessoryDef) => s.accessoryPrices[a.id];
+  const priceOf = (a: AccessoryDef) => accessoryPrice(s, a.id);
+  const listed = (a: AccessoryDef) => usesListPrice(s, a.id);
   const matchesFilter = (a: AccessoryDef) => {
     if (filter === "hidden") return !!a.hidden;
     if (a.hidden) return false;
@@ -89,7 +91,7 @@ export function AccessoriesManager({ s, set, catalog }: { s: CostingSettings; se
       c.all++;
       if (rulesOf.has(a.id)) c.used++;
       else c.unused++;
-      if (s.accessoryPrices[a.id] == null) c.noprice++;
+      if ((s.accessoryPrices[a.id] ?? LIST_PRICES[a.id]) == null) c.noprice++;
       if (s.accessoryOverrides[a.id] && Object.keys(s.accessoryOverrides[a.id]).length) c.edited++;
       if (!baseById.has(a.id)) c.custom++;
     }
@@ -134,7 +136,9 @@ export function AccessoriesManager({ s, set, catalog }: { s: CostingSettings; se
         : { id: `ca-${crypto.randomUUID()}`, series: series === ALL ? seriesList[0] ?? GENERAL_SERIES : series, makat: "", name: "", supplier: supplier || "גרציאני", unit: "יח׳" },
     });
   const save = (next: AccessoryDef, price: number | null, rules: HardwareRule[]) => {
-    set((x) => saveAccessoryEdit(x, next, baseById.get(next.id), price, rules));
+    // The list price shown in the editor is not stored as the user's own price unless it was changed.
+    const own = price != null && s.accessoryPrices[next.id] == null && price === LIST_PRICES[next.id] ? null : price;
+    set((x) => saveAccessoryEdit(x, next, baseById.get(next.id), own, rules));
     setEditing(null);
     if (!searching && series !== ALL && next.series !== series) setSeries(next.series);
     if (supplier && next.supplier !== supplier) setSupplier("");
@@ -168,7 +172,7 @@ export function AccessoriesManager({ s, set, catalog }: { s: CostingSettings; se
           {view === "cards" ? (
             <div className="grid gap-2 grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))]">
               {items.map((a) => (
-                <AccessoryCard key={a.id} a={a} price={priceOf(a)} rules={rulesOf.get(a.id)} edited={isEdited(a)} custom={isCustom(a)} flash={flash === a.id} onOpen={() => open(a)} />
+                <AccessoryCard key={a.id} a={a} price={priceOf(a)} listed={listed(a)} rules={rulesOf.get(a.id)} edited={isEdited(a)} custom={isCustom(a)} flash={flash === a.id} onOpen={() => open(a)} />
               ))}
             </div>
           ) : (
@@ -199,7 +203,7 @@ export function AccessoriesManager({ s, set, catalog }: { s: CostingSettings; se
                         <td className="py-1 px-2">
                           <div>{a.name}</div>
                           <div className="flex gap-1 flex-wrap">
-                            <Badges a={a} price={priceOf(a)} edited={isEdited(a)} custom={isCustom(a)} />
+                            <Badges a={a} price={priceOf(a)} listed={listed(a)} edited={isEdited(a)} custom={isCustom(a)} />
                           </div>
                         </td>
                         <td className="py-1 px-2 text-xs">{a.supplier}</td>
@@ -236,7 +240,7 @@ export function AccessoriesManager({ s, set, catalog }: { s: CostingSettings; se
         <div className="flex flex-wrap lg:grid gap-1">
           {seriesList.map((x) => {
             const n = all.filter((a) => a.series === x && !a.hidden).length;
-            const missing = all.some((a) => a.series === x && !a.hidden && s.accessoryPrices[a.id] == null && rulesOf.has(a.id));
+            const missing = all.some((a) => a.series === x && !a.hidden && accessoryPrice(s, a.id) == null && rulesOf.has(a.id));
             const active = !searching && series === x;
             return (
               <button key={x} type="button" onClick={() => chooseSeries(x)} aria-current={active ? "true" : undefined} className={navBtn(active)} title={x === GENERAL_SERIES ? "פריטים לכל הסדרות (מנועים, רשתות, צילינדרים…)" : undefined}>
@@ -415,18 +419,23 @@ function Thumb({ a, className }: { a: Pick<AccessoryDef, "makat" | "image">; cla
   );
 }
 
-function Badges({ a, price, edited, custom }: { a: AccessoryDef; price?: number; edited: boolean; custom: boolean }) {
+function Badges({ a, price, listed, edited, custom }: { a: AccessoryDef; price?: number; listed?: boolean; edited: boolean; custom: boolean }) {
   return (
     <>
       {custom && <span className="rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] px-1.5 leading-4">חדש</span>}
       {edited && <span className="rounded-full bg-sky-50 border border-sky-200 text-sky-800 text-[10px] px-1.5 leading-4">נערך</span>}
       {price == null && <span className="rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] px-1.5 leading-4">חסר מחיר</span>}
+      {listed && (
+        <span className="rounded-full bg-sky-50 border border-sky-200 text-sky-800 text-[10px] px-1.5 leading-4" title={LIST_PRICE_SOURCES[a.id] ?? a.section ?? "מחירון הספק"}>
+          מחירון
+        </span>
+      )}
       {a.hidden && <span className="rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[10px] px-1.5 leading-4">מוסתר</span>}
     </>
   );
 }
 
-function AccessoryCard({ a, price, rules, edited, custom, flash, onOpen }: { a: AccessoryDef; price?: number; rules?: HardwareRule[]; edited: boolean; custom: boolean; flash: boolean; onOpen: () => void }) {
+function AccessoryCard({ a, price, listed, rules, edited, custom, flash, onOpen }: { a: AccessoryDef; price?: number; listed?: boolean; rules?: HardwareRule[]; edited: boolean; custom: boolean; flash: boolean; onOpen: () => void }) {
   return (
     <button
       id={`acc-${a.id}`}
@@ -444,7 +453,7 @@ function AccessoryCard({ a, price, rules, edited, custom, flash, onOpen }: { a: 
         <bdi dir="ltr" className="font-bold tabular-nums">
           {a.makat}
         </bdi>
-        <Badges a={a} price={price} edited={edited} custom={custom} />
+        <Badges a={a} price={price} listed={listed} edited={edited} custom={custom} />
       </div>
       <div className="text-sm leading-snug line-clamp-2 min-h-[2.5em]">{a.name || <span className="text-slate-400">ללא תיאור</span>}</div>
       <div className="text-xs text-slate-500 flex flex-wrap gap-x-2">

@@ -26,6 +26,7 @@ import {
 import type { CostingSettings, GlassBuild, GlassType, HardwareRule, OpeningKind, ProjectLine, ProjectRecord, TemplateDef } from "./types";
 import { DEFAULT_SHUTTER_MOTORS, sizedMotor, type ShutterMotorSettings } from "../quote/shutterMotors";
 import { buildCode, buildFromGlazing, buildText, buildThicknessMm, defaultBuild, glassFromDeduction, glazingIssue, normalizeBuild, priceOfBuild } from "./glassRules";
+import { accessoryPrice } from "./priceLists";
 import {
   ESTIMATE_RATES,
   estimatedGlassPrice,
@@ -647,7 +648,7 @@ export function computeProject(
         if (rule.glassMm && (lineThickness < rule.glassMm[0] || lineThickness > rule.glassMm[1])) continue;
         const perUnit = hardwareQty(rule, sashCount, widthMm, heightMm, glassPerimeterM);
         if (perUnit <= 0) continue;
-        const unitPrice = rule.accessoryId ? settings.accessoryPrices[rule.accessoryId] ?? 0 : 0;
+        const unitPrice = accessoryPrice(settings, rule.accessoryId) ?? 0;
         // Unpriced item: marked on the line, listed once in the consolidated hardware order.
         if (!unitPrice) addEstimate("hardware", perUnit * units * hardwareEstimatePrice(rule.basis), "", "", "low", false);
         hardware.push({

@@ -28,12 +28,16 @@ import { templateKind } from "./matching";
 import { setUploadedMakatImages } from "./profileImages";
 import { KLIL_WEIGHT_CORRECTIONS, withKlilSystem } from "./klilSystem";
 import { withAlumilSystem } from "./alumilSystem";
+import { withPriceLists } from "./priceLists";
 import type { LinkCatalog } from "../quote/profileSpec";
 import { GRAZIANI_ACCESSORIES, GRAZIANI_RULES, HARDWARE_RULES_VERSION, LEGACY_RULE_ID } from "./graziani";
 import { BUNDLED_GLASS_CONFIGS, DEFAULT_GLASS_PRICES, GLASS_CONFIGS_VERSION, findGlassConfig, glassConfigCode, normalizeBuild } from "./glassRules";
 
-/** Alumin-Packer export with the Klil professional-centre layer (klilSystem.ts) and the Alumil catalogues (alumilSystem.ts). */
-export const KLIL_CATALOG = withAlumilSystem(withKlilSystem(seed as KlilCatalog));
+/**
+ * Alumin-Packer export with the Klil professional-centre layer (klilSystem.ts), the Alumil catalogues (alumilSystem.ts)
+ * and the accessories of the suppliers' price lists (priceLists.ts).
+ */
+export const KLIL_CATALOG = withPriceLists(withAlumilSystem(withKlilSystem(seed as KlilCatalog)));
 
 /**
  * Corrections of errors in the Alumin-Packer data, applied under the user's own overrides. Only values the
