@@ -1,4 +1,6 @@
 // FILE: src/App.tsx
+import MissingDataSetup from "./production/MissingDataSetup";
+import { withAutoAddons } from "./quote/productConfig";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Settings } from "lucide-react";
 import { buildQuotePdfForSharing, exportQuotePdf, getPdfFilename, openPdfSaveFolder, pdfCompanyNames, printQuotePdf } from "./pdfExporter";
@@ -6,7 +8,10 @@ import { buildWhatsappMessage, normalizeWhatsappPhone, sendPdfOnWhatsapp, whatsa
 import { AppCurrentState, AppState, Customer, LineItem, Profile, FreeFormAddition, Addon, Quote, documentTypeLabel, normalizeDocumentType } from "./types";
 import { readStateFromFile, writeStateToFile, isTauri, getDataFilePath, SAVED_AT_KEY, chooseStartupSource, stateHasData, logDataEvent } from "./storage";
 import QuotePage from "./QuotePage";
-import AppSidebar, { tabLabel } from "./shell/AppSidebar";
+import AppSidebar, { PROJECT_TABS, type AddAction, type AppTab } from "./shell/AppSidebar";
+import { ensureSupplierRequest, isProjectQuote, projectRequests, supplierRequestFromQuote } from "./projects/projects";
+import ProjectHeader from "./projects/ProjectHeader";
+import { customerName, quoteDisplayNumber } from "./quote/status";
 import QuotesPage from "./pages/QuotesPage";
 import type { QuoteStatus } from "./quote/status";
 import { CustomerFormDialog, type CustomerDraft } from "./pages/customerUi";
@@ -37,11 +42,11 @@ import { ProfileMarketCell, ProfileMarketDetails, ProfileMarketToolbar, useProfi
 import { profileMarketStats } from "./market/profileCheck";
 import { useCloudSync } from "./cloud/useCloudSync";
 import CloudDialog from "./cloud/CloudDialog";
-import { isEklienOnly } from "./quote/manufacturers";
 import { EklienPriceListCard } from "./quote/EklienPriceListCard";
-import { supplierPriceRows } from "./quote/supplierCost";
 import { eklienPriceListSummary, eklienSeriesForProfile, repriceEklienProfiles } from "./quote/eklienCatalog";
-import { applyEklienPriceOverrides, DEFAULT_EKLIEN_DEFAULTS, type EklienDefaults } from "./quote/eklienPricing";
+import { eklienSeriesOfLine, priceLineByEklienList } from "./quote/eklienLink";
+import { normalizeEklienCatalogSettings } from "./quote/eklienOptions";
+import { applyEklienSettings, DEFAULT_EKLIEN_DEFAULTS, type EklienDefaults } from "./quote/eklienPricing";
 
 /** =========================
  *  Constants & Utilities
@@ -50,10 +55,12 @@ const LS_KEY = "aluminum-quote-app:new-mobile-style-v1";
 
 const RfqPage = React.lazy(() => import("./rfq/RfqPage"));
 const ProductionPage = React.lazy(() => import("./production/ProductionPage"));
-const CostCatalogPage = React.lazy(() => import("./production/CostCatalogPage"));
+const LaborSettings = React.lazy(() => import("./production/CostSettingsPanels"));
 const GlassOrdersPage = React.lazy(() => import("./production/GlassOrdersPage"));
 const JobOrdersPage = React.lazy(() => import("./production/JobOrdersPage"));
 const CustomerHubPage = React.lazy(() => import("./pages/CustomerHubPage"));
+const ProjectsPage = React.lazy(() => import("./projects/ProjectsPage"));
+const AnalyticsPage = React.lazy(() => import("./analytics/AnalyticsPage"));
 /** Sidebar tab of each job page (order pages and the cutting list), and back. */
 const JOB_PAGE_TAB = { profiles: "profileOrders", hardware: "hardwareOrders", motors: "motorOrders", preframes: "preframeOrders", cutting: "cuttingJobs" } as const;
 const JOB_PAGE_KIND = { profileOrders: "profiles", hardwareOrders: "hardware", motorOrders: "motors", preframeOrders: "preframes", cuttingJobs: "cutting" } as const;
@@ -292,6 +299,7 @@ function buildQuoteContentSnapshotFromCurrent(current: AppCurrentState) {
     includeProductDetails: current.includeProductDetails !== false,
     seriesAppendix: normalizeSeriesAppendix(current.seriesAppendix),
     glassOptionsSection: current.glassOptionsSection !== false,
+    eklienCatalog: normalizeEklienCatalogSettings(current.eklienCatalog),
     originalHardwareNote: current.originalHardwareNote !== false,
   };
 }
@@ -319,6 +327,7 @@ function buildQuoteContentSnapshotFromQuote(q: Quote) {
     includeProductDetails: q.includeProductDetails !== false,
     seriesAppendix: normalizeSeriesAppendix(q.seriesAppendix),
     glassOptionsSection: q.glassOptionsSection !== false,
+    eklienCatalog: normalizeEklienCatalogSettings(q.eklienCatalog),
     originalHardwareNote: q.originalHardwareNote !== false,
   };
 }
@@ -449,6 +458,7 @@ function saveQuoteToState(
     includeProductDetails: withCustomer.current.includeProductDetails,
     seriesAppendix: normalizeSeriesAppendix(withCustomer.current.seriesAppendix),
     glassOptionsSection: withCustomer.current.glassOptionsSection !== false,
+    ...(withCustomer.current.eklienCatalog ? { eklienCatalog: withCustomer.current.eklienCatalog } : {}),
     originalHardwareNote: withCustomer.current.originalHardwareNote !== false,
     totals,
     status: existingQuote?.status,
@@ -501,6 +511,7 @@ function currentFromQuote(base: AppCurrentState, q: Quote, customer: Customer): 
         includeProductDetails: q.includeProductDetails !== false,
         seriesAppendix: normalizeSeriesAppendix(q.seriesAppendix),
         glassOptionsSection: q.glassOptionsSection !== false,
+        ...(q.eklienCatalog ? { eklienCatalog: q.eklienCatalog } : {}),
         originalHardwareNote: q.originalHardwareNote !== false,
   };
 }
@@ -536,9 +547,9 @@ type ToastState = {
 export default function App() {
   const [state, setState] = useState<AppState>(() => hydrateState());
   // The EKLIEN price list in use = printed list + the changes saved in the EKLIEN settings (also after a cloud sync).
-  applyEklienPriceOverrides(state.eklienDefaults?.prices);
+  applyEklienSettings(state.eklienDefaults);
   const saveEklienDefaults = (eklienDefaults: EklienDefaults) => {
-    applyEklienPriceOverrides(eklienDefaults.prices);
+    applyEklienSettings(eklienDefaults);
     setState((s) => ({ ...s, eklienDefaults, profiles: repriceEklienProfiles(s.profiles, eklienDefaults) }));
   };
 
@@ -724,11 +735,25 @@ export default function App() {
     setState((s) => {
       const withItem: AppState = {
         ...s,
-        current: { ...s.current, items: [...s.current.items, ...lines.map(withSubtotal)] },
+        // Lines from a window list or a supplier request get the same automatic add-ons as the item calculator.
+        current: { ...s.current, items: [...s.current.items, ...lines.map((l) => withSubtotal(configuredLine(l, s)))] },
       };
       if (!withItem.current.customerName.trim()) return withItem;
       return saveQuoteToState(withItem).nextState;
     });
+  }
+
+  /** Required add-ons for a line built outside the item calculator: shutter motor (by size) and tilt-and-turn mechanism. */
+  function configuredLine(line: LineItem, s: AppState): LineItem {
+    // EKLIEN windows are priced by the EKLIEN calculator (the same engine as the item dialog); the Klil / Alumil
+    // add-ons (dreikip, shutter motor) do not apply to them.
+    if (eklienSeriesOfLine(line, s.profiles)) {
+      return line.eklien && !line.supplierCost ? line : priceLineByEklienList(line, s.profiles, s.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS);
+    }
+    const profile = s.profiles.find((p) => p.id === line.profileId);
+    let addons = withAutoMotor(line.addons, s.addons, profile, parseLooseNumber(line.widthCm), parseLooseNumber(line.heightCm), s.shutterMotors, uuid);
+    addons = withAutoAddons(addons, s.addons, line.configuration, profile);
+    return addons === line.addons ? line : { ...line, addons };
   }
 
   function duplicateItem(id: string) {
@@ -1090,7 +1115,7 @@ export default function App() {
       const saved = !quoteId || quoteId === s.current.quoteId ? saveQuoteToState(s).nextState : s;
       const id = quoteId ?? saved.current.quoteId;
       const owner = saved.quotes.find((q) => q.id === id)?.customerId;
-      return { ...saved, ui: { ...saved.ui, tab: "production", productionQuoteId: id ?? saved.ui.productionQuoteId, customerId: owner ?? saved.ui.customerId } };
+      return { ...saved, ui: { ...saved.ui, tab: "production", productionQuoteId: id ?? saved.ui.productionQuoteId, projectQuoteId: id ?? saved.ui.projectQuoteId, customerId: owner ?? saved.ui.customerId } };
     });
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   }
@@ -1119,19 +1144,13 @@ export default function App() {
       openGlassOrder(latest ? { orderId: latest.id } : { quoteId });
       return;
     }
-    setState((s) => ({ ...s, ui: { ...s.ui, tab: JOB_PAGE_TAB[kind], orderQuoteId: quoteId, orderSettings: false, customerId: s.quotes.find((q) => q.id === quoteId)?.customerId ?? s.ui.customerId } }));
+    setState((s) => ({ ...s, ui: { ...s.ui, tab: JOB_PAGE_TAB[kind], orderQuoteId: quoteId, projectQuoteId: quoteId, orderSettings: false, customerId: s.quotes.find((q) => q.id === quoteId)?.customerId ?? s.ui.customerId } }));
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   }
 
-  /** Opens the settings of an order page (the prices that moved out of מחירון ייצור). */
-  function openOrderSettings(kind: OrderKind) {
-    setState((s) => ({
-      ...s,
-      ui:
-        kind === "glass"
-          ? { ...s.ui, tab: "glassOrders", glassOrderId: undefined, glassSettings: true }
-          : { ...s.ui, tab: JOB_PAGE_TAB[kind], orderSettings: true },
-    }));
+  /** Opens the motor price list (הזמנת מנועים ← מחירון מנועים ותריסים). */
+  function openMotorSettings() {
+    setState((s) => ({ ...s, ui: { ...s.ui, tab: JOB_PAGE_TAB.motors, orderSettings: true } }));
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   }
 
@@ -1294,6 +1313,7 @@ export default function App() {
           profiles: nextState.profiles,
           manufacturers: nextState.manufacturers,
           glassTypes: nextState.production.settings.glassTypes,
+          eklienDefaults: nextState.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS,
         })
       );
 
@@ -1335,6 +1355,7 @@ export default function App() {
           profiles: nextState.profiles,
           manufacturers: nextState.manufacturers,
           glassTypes: nextState.production.settings.glassTypes,
+          eklienDefaults: nextState.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS,
         })
       );
 
@@ -1379,6 +1400,7 @@ export default function App() {
         profiles: nextState.profiles,
         manufacturers: nextState.manufacturers,
         glassTypes: nextState.production.settings.glassTypes,
+        eklienDefaults: nextState.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS,
       });
       // Desktop: the same file as יצוא PDF, saved in the PDF folder but not opened in a viewer. Browser / phone: built
       // in memory, so it can go to the share sheet (or be downloaded once) instead of opening a tab.
@@ -1508,19 +1530,66 @@ export default function App() {
 
   /** Move a saved document along: draft → sent → approved / rejected. */
   function setQuoteStatus(quoteId: string, status: QuoteStatus) {
-    setState((s) => ({
-      ...s,
-      quotes: s.quotes.map((q) => (q.id === quoteId ? { ...q, status, statusChangedAt: Date.now() } : q)),
-    }));
-    if (status === "approved") showToast("ההצעה אושרה — ב\"ייצור ועלויות\" מפיקים חיתוך, הזמנת זכוכית ופרזול", "info");
+    setState((s) => {
+      const next = { ...s, quotes: s.quotes.map((q) => (q.id === quoteId ? { ...q, status, statusChangedAt: Date.now() } : q)) };
+      // Approved: the job appears under עבודות ביצוע, with its supplier request prepared (saved, never sent).
+      return status === "approved" ? ensureSupplierRequest(next, quoteId) : next;
+    });
+    const q = state.quotes.find((x) => x.id === quoteId);
+    if (status === "approved" && q?.documentType !== "payment_request") showToast("ההצעה אושרה ונוספה לעבודות ביצוע — בקשה לספק הוכנה לבדיקה", "success");
+  }
+
+  /** Opens an approved job under עבודות ביצוע, on its first section (ייצור ועלויות) unless another is given. */
+  function openProject(quoteId: string, section: AppTab = "production") {
+    const q = state.quotes.find((x) => x.id === quoteId);
+    if (!q) return;
+    setState((s) => {
+      const base = { ...s, ui: { ...s.ui, projectQuoteId: quoteId, customerId: q.customerId } };
+      return sectionState(ensureSupplierRequest(base, quoteId), quoteId, section);
+    });
+    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+  }
+
+  /** The state with one section of a job open (the page ids each section reads). */
+  function sectionState(s: AppState, quoteId: string, section: AppTab): AppState {
+    const ui = { ...s.ui, projectQuoteId: quoteId, orderSettings: false, glassSettings: false, settingsOpen: false, profilesSettingsOpen: false };
+    if (section === "production") return { ...s, ui: { ...ui, tab: "production", productionQuoteId: quoteId } };
+    if (section === "glassOrders") {
+      const latest = [...s.production.glassOrders].filter((o) => o.quoteId === quoteId).sort((a, b) => b.number - a.number)[0];
+      if (latest) return { ...s, ui: { ...ui, tab: "glassOrders", glassOrderId: latest.id } };
+      const { production, order } = createGlassOrder(s, quoteId);
+      return { ...s, production, ui: { ...ui, tab: "glassOrders", glassOrderId: order.id } };
+    }
+    if (section === "rfq") {
+      const quote = s.quotes.find((q) => q.id === quoteId);
+      const mine = quote ? projectRequests(s, quote) : [];
+      const draftIsMine = s.rfqDraft && mine.some((r) => r.id === s.rfqDraft!.id);
+      // Open the job's newest request, unless one of its requests is already open (maybe with unsaved edits).
+      const rfqDraft = draftIsMine ? s.rfqDraft : mine[0] ? structuredClone(mine[0]) : s.rfqDraft;
+      return { ...s, rfqDraft, ui: { ...ui, tab: "rfq" } };
+    }
+    if (section in JOB_PAGE_KIND) return { ...s, ui: { ...ui, tab: section, orderQuoteId: quoteId } };
+    return { ...s, ui: { ...ui, tab: section } };
+  }
+
+  function openSection(section: AppTab) {
+    const id = state.ui.projectQuoteId;
+    if (!id) return navigateTo(section);
+    setState((s) => sectionState(s, id, section));
+    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   }
 
   function navigateTo(tab: AppState["ui"]["tab"]) {
     setState((s) => ({ ...s, ui: { ...s.ui, tab, settingsOpen: false, profilesSettingsOpen: false, orderSettings: false, glassSettings: false } }));
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   }
+  // Settings and the catalog return to the page they were opened from (the open customer / quote / job stay as they were).
+  const returnTabRef = useRef<AppState["ui"]["tab"]>("customers");
+  useEffect(() => {
+    if (state.ui.tab !== "settings" && state.ui.tab !== "catalog") returnTabRef.current = state.ui.tab;
+  }, [state.ui.tab]);
   function closeSettings() {
-    navigateTo("customers");
+    navigateTo(returnTabRef.current);
   }
 
   /** ======= Customers first: the customer's card is the starting point for their documents and orders ======= */
@@ -1574,16 +1643,15 @@ export default function App() {
   }
 
   /** "Back" from a job page: to the customer's card when the job is theirs, otherwise to the page's own list. */
-  function backFromJob(quoteId: string | undefined, fallback: () => void) {
-    const owner = state.quotes.find((q) => q.id === quoteId)?.customerId;
-    if (owner && owner === state.ui.customerId && state.customers.some((c) => c.id === owner)) openCustomer(owner);
+  function backFromJob(_quoteId: string | undefined, fallback: () => void) {
+    if (projectQuote) navigateTo("projects");
     else fallback();
   }
   function openProfilesSettings() {
     navigateTo("catalog");
   }
   function closeProfilesSettings() {
-    navigateTo("quote");
+    navigateTo(returnTabRef.current);
     setProfileDraft({ name: "", unitPrice: "" });
     setAddonDraft({ name: "", price: "" });
     setEditingProfileCell(null);
@@ -1925,20 +1993,35 @@ export default function App() {
     }
     return c;
   })();
-  /** All the open customer's documents are EKLIEN products only: the menu leaves out glass, profiles, hardware and cutting. */
-  const activeCustomerEklienOnly = useMemo(() => {
-    if (!activeCustomer) return false;
-    const items = state.quotes.filter((q) => q.customerId === activeCustomer.id).flatMap((q) => q.items);
-    return isEklienOnly(items, state.profiles, state.manufacturers);
-  }, [activeCustomer?.id, state.quotes, state.profiles, state.manufacturers]);
-  /** Page name for the breadcrumb on the customer's pages; null = no breadcrumb (lists, tools, the card itself). */
-  const contextPage: string | null = (() => {
+  /** The approved job open under עבודות ביצוע (only while on one of its sections). */
+  const projectQuote = (() => {
+    const q = state.quotes.find((x) => x.id === state.ui.projectQuoteId);
+    return q && isProjectQuote(q) ? q : undefined;
+  })();
+  const inProject = Boolean(projectQuote && PROJECT_TABS.includes(state.ui.tab));
+  /** The open customer's folder, shown in the quote pages' breadcrumb. */
+  const contextPage: string | null = state.ui.tab === "quote" ? documentTypeLabel(state.current.documentType) : null;
+
+  /** What + does on this page (phones: the raised button; wide screens: the button at the top of the menu). */
+  const addAction: AddAction | undefined = (() => {
     const t = state.ui.tab;
-    if (t === "quote") return documentTypeLabel(state.current.documentType);
-    if (t === "production" && state.ui.productionQuoteId) return "ייצור ועלויות";
-    if (t === "glassOrders" && state.ui.glassOrderId && !state.ui.glassSettings) return "הזמנת זכוכית";
-    if (t in JOB_PAGE_KIND && state.ui.orderQuoteId && !state.ui.orderSettings) return tabLabel(t);
-    return null;
+    if (t === "customers" || t === "quotes" || t === "dashboard") return { label: "לקוח חדש", run: () => setCustomerForm({ mode: "new" }) };
+    if (t === "customer" && state.ui.customerId) return { label: "הצעת מחיר חדשה", run: () => newQuoteForCustomer(state.ui.customerId!) };
+    if (t === "quote") return { label: "הוספת מוצר", run: () => window.dispatchEvent(new CustomEvent("aluprice:add-item")) };
+    if (t === "catalog") return { label: "פרופיל חדש", run: () => addProfile() };
+    if (inProject && projectQuote) {
+      if (t === "glassOrders" && !state.ui.glassSettings)
+        return {
+          label: "הזמנת זכוכית נוספת",
+          run: () =>
+            setState((s) => {
+              const { production, order } = createGlassOrder(s, projectQuote.id);
+              return { ...s, production, ui: { ...s.ui, glassOrderId: order.id, glassSettings: false } };
+            }),
+        };
+      if (t === "rfq") return { label: "בקשה חדשה לספק", run: () => window.dispatchEvent(new CustomEvent("aluprice:new-project-request")) };
+    }
+    return undefined;
   })();
 
   /** ======= UI ========= */
@@ -1947,11 +2030,11 @@ export default function App() {
       <AppSidebar
         tab={state.ui.tab}
         onNavigate={navigateTo}
-        onNewQuote={() => (activeCustomer ? newQuoteForCustomer(activeCustomer.id) : startNewEmptyQuote())}
-        onNewCustomer={() => setCustomerForm({ mode: "new" })}
-        customer={activeCustomer ? { id: activeCustomer.id, name: activeCustomer.name, eklienOnly: activeCustomerEklienOnly } : undefined}
+        addAction={addAction}
+        customer={activeCustomer ? { id: activeCustomer.id, name: activeCustomer.name } : undefined}
         onOpenCustomer={openCustomer}
-        quoteCount={state.quotes.length}
+        project={projectQuote ? { id: projectQuote.id, label: `${customerName(state.customers, projectQuote.customerId)} · ${quoteDisplayNumber(projectQuote)}` } : undefined}
+        onOpenProject={(id) => openProject(id)}
         cloud={cloud}
         onOpenCloud={() => setCloudOpen(true)}
       />
@@ -1959,6 +2042,18 @@ export default function App() {
       <main className="app-main">
         {activeCustomer && contextPage !== null && (
           <CustomerContextBar customerName={activeCustomer.name} page={contextPage} onCustomers={() => navigateTo("customers")} onCustomer={() => openCustomer(activeCustomer.id)} />
+        )}
+        {inProject && projectQuote && (
+          <ProjectHeader
+            state={state}
+            quote={projectQuote}
+            tab={state.ui.tab}
+            onSection={openSection}
+            onBack={() => navigateTo("projects")}
+            onOpenQuote={openQuote}
+            onSetStatus={setQuoteStatus}
+            onUpdateProduction={updateProduction}
+          />
         )}
         {customerForm && (
           <CustomerFormDialog
@@ -1971,7 +2066,15 @@ export default function App() {
           />
         )}
         {/* Pages */}
-        {state.ui.tab === "quotes" || state.ui.tab === "dashboard" || state.ui.tab === "customers" ? (
+        {state.ui.tab === "projects" ? (
+          <React.Suspense fallback={<div className="card p-6 text-center text-slate-500">…</div>}>
+            <ProjectsPage state={state} onOpenProject={(id) => openProject(id)} onOpenCustomers={() => navigateTo("customers")} onOpenAllRequests={() => setState((s) => ({ ...s, ui: { ...s.ui, tab: "rfq", projectQuoteId: undefined } }))} />
+          </React.Suspense>
+        ) : state.ui.tab === "analytics" ? (
+          <React.Suspense fallback={<div className="card p-6 text-center text-slate-500">…</div>}>
+            <AnalyticsPage state={state} onOpenProject={(id) => openProject(id)} />
+          </React.Suspense>
+        ) : state.ui.tab === "quotes" || state.ui.tab === "dashboard" || state.ui.tab === "customers" ? (
           <QuotesPage
             onOpenCustomer={openCustomer}
             onNewCustomer={() => setCustomerForm({ mode: "new" })}
@@ -2021,17 +2124,31 @@ export default function App() {
             onRemapQuoteProfiles={remapQuoteProfiles}
             savedQuote={state.quotes.find((q) => q.id === state.current.quoteId)}
             onSetQuoteStatus={setQuoteStatus}
-            onOpenProduction={() => openProduction()}
+            onOpenProduction={() => {
+              if (state.current.quoteId) openProject(state.current.quoteId);
+            }}
           />
         ) : state.ui.tab === "rfq" ? (
           <React.Suspense fallback={<div className="card p-6 text-center text-slate-500">…</div>}>
             <RfqPage
+              key={inProject ? `project-${projectQuote?.id}` : "all"}
               slice={rfqSlice}
               onChange={updateRfqSlice}
               appDimensionUnit={state.dimensionUnit ?? "cm"}
               pdfSaveFolder={state.pdfSaveFolder}
               showToast={showToast}
-              onConvertToCustomerQuote={convertRfqToCustomerQuote}
+              onConvertToCustomerQuote={inProject ? undefined : convertRfqToCustomerQuote}
+              project={
+                inProject && projectQuote
+                  ? {
+                      quoteId: projectQuote.id,
+                      requestIds: projectRequests(state, projectQuote).map((r) => r.id),
+                      prepare: () => {
+                        setState((s) => ({ ...s, rfqDraft: supplierRequestFromQuote(s, projectQuote) }));
+                      },
+                    }
+                  : undefined
+              }
             />
           </React.Suspense>
         ) : state.ui.tab === "customer" && state.ui.customerId ? (
@@ -2046,8 +2163,7 @@ export default function App() {
               onDuplicateQuote={duplicateQuote}
               onDeleteQuote={deleteQuote}
               onSetStatus={setQuoteStatus}
-              onOpenProduction={openProduction}
-              onOpenOrders={openOrders}
+              onOpenProject={(id) => openProject(id)}
               onDuplicateCustomer={() => duplicateCustomer(state.ui.customerId!)}
               onDeleteCustomer={async () => {
                 const id = state.ui.customerId!;
@@ -2059,6 +2175,7 @@ export default function App() {
         ) : state.ui.tab === "production" ? (
           <React.Suspense fallback={<div className="card p-6 text-center text-slate-500">…</div>}>
             <ProductionPage
+              embedded={inProject}
               state={state}
               quoteId={state.ui.productionQuoteId}
               initialCustomerId={state.ui.customerId}
@@ -2069,7 +2186,6 @@ export default function App() {
               onUpdateProduction={updateProduction}
               onOpenQuote={openQuote}
               onSetStatus={setQuoteStatus}
-              onGoToCatalog={() => navigateTo("costCatalog")}
               onOpenOrders={openOrders}
               showToast={showToast}
             />
@@ -2077,6 +2193,7 @@ export default function App() {
         ) : state.ui.tab === "glassOrders" ? (
           <React.Suspense fallback={<div className="card p-6 text-center text-slate-500">…</div>}>
             <GlassOrdersPage
+              embedded={inProject}
               state={state}
               orderId={state.ui.glassOrderId}
               initialCustomerId={state.ui.customerId}
@@ -2092,6 +2209,7 @@ export default function App() {
               }}
               onUpdateProduction={updateProduction}
               onOpenProduction={openProduction}
+              onOpenQuote={openQuote}
               onOpenOrders={openOrders}
               showToast={showToast}
             />
@@ -2099,6 +2217,7 @@ export default function App() {
         ) : state.ui.tab in JOB_PAGE_KIND ? (
           <React.Suspense fallback={<div className="card p-6 text-center text-slate-500">…</div>}>
             <JobOrdersPage
+              embedded={inProject}
               key={state.ui.tab}
               kind={JOB_PAGE_KIND[state.ui.tab as keyof typeof JOB_PAGE_KIND]}
               state={state}
@@ -2117,21 +2236,9 @@ export default function App() {
               onUpdateProduction={updateProduction}
               onUpdateMotors={(shutterMotors) => setState((s) => ({ ...s, shutterMotors }))}
               onOpenProduction={openProduction}
+              onOpenQuote={openQuote}
               onOpenOrders={openOrders}
               showToast={showToast}
-            />
-          </React.Suspense>
-        ) : state.ui.tab === "costCatalog" ? (
-          <React.Suspense fallback={<div className="card p-6 text-center text-slate-500">…</div>}>
-            <CostCatalogPage
-              production={state.production}
-              onUpdate={updateProduction}
-              onBack={state.ui.productionQuoteId ? () => navigateTo("production") : undefined}
-              onOpenOrderSettings={openOrderSettings}
-              profiles={state.profiles}
-              manufacturers={state.manufacturers}
-              supplierRows={supplierPriceRows(state.quotes, state.customers)}
-              onOpenQuote={openQuote}
             />
           </React.Suspense>
         ) : null}
@@ -2148,6 +2255,12 @@ export default function App() {
             }
           >
             <div className="modal-body p-3 sm:p-4 space-y-3 sm:space-y-4 overflow-y-auto max-h-[80vh]">
+              <MissingDataSetup
+                state={state}
+                onUpdateProduction={updateProduction}
+                onOpenProject={(id) => openProject(id)}
+                showToast={showToast}
+              />
               {/* Default PDF save folder – chosen folder is saved and used every time */}
               <div className="border rounded-lg p-4 bg-blue-50 border-blue-200">
                 <div className="text-base font-semibold text-slate-800 mb-2">
@@ -2236,6 +2349,11 @@ export default function App() {
                   </label>
                 </div>
               </div>
+
+              {/* Labour and default project expenses */}
+              <React.Suspense fallback={null}>
+                <LaborSettings production={state.production} onUpdate={updateProduction} />
+              </React.Suspense>
 
               {/* App data file location (Tauri) */}
               {isTauri() && (
@@ -2602,7 +2720,7 @@ export default function App() {
                           ? [
                               <tr key={`${p.id}-cost`} className="border-t border-slate-200">
                                 <td colSpan={7} className="p-0">
-                                  <ProfileUnitCostDetails profile={p} cost={profileCosts.get(p.id)!} />
+                                  <ProfileUnitCostDetails profile={p} cost={profileCosts.get(p.id)!} settings={state.production.settings} onUpdateProduction={updateProduction} />
                                 </td>
                               </tr>,
                             ]
@@ -2633,7 +2751,7 @@ export default function App() {
                     {state.shutterMotors.autoAdd ? " · נוסף אוטומטית לפריט עם תריס גלילה" : ""}.
                   </div>
                 </div>
-                <button type="button" className="btn btn-secondary" onClick={() => openOrderSettings("motors")}>
+                <button type="button" className="btn btn-secondary" onClick={openMotorSettings}>
                   מחירון מנועים
                 </button>
               </div>
@@ -2890,7 +3008,7 @@ function PageView({
       <div className="px-4 sm:px-5 py-3 border-b flex items-center justify-between gap-2">
         <h2 className="text-xl font-semibold flex items-center gap-2">{title}</h2>
         <button type="button" className="btn btn-ghost" onClick={onClose}>
-          חזרה להצעה
+          חזרה
         </button>
       </div>
       {children}

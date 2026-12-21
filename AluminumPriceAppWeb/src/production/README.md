@@ -10,7 +10,7 @@ only receives glass *names and descriptions* (`toCustomerPdfPayload`, tested in
 | Layer | Where | Editable |
 |---|---|---|
 | Kalil technical catalog: 686 profiles (makat, g/m), 104 window/door templates (cutting + glass formulas), 153 accessories | `data/klilCatalog.json` (generated) | read-only |
-| Price list & specs: glass types, glass build-ups per series, kg prices, shutters, screens, labour, cutting settings, hardware rules, accessory prices, profile corrections, custom/edited templates | `AppState.production.settings` | מחירון ייצור page |
+| Price list & specs: glass types, glass build-ups per series, kg prices, shutters, screens, labour, cutting settings, hardware rules, accessory prices, profile corrections, custom/edited templates | `AppState.production.settings` | the settings of the page that uses each one (see CostSettingsPanels.tsx below) |
 | Per-quotation project: template per line, glass type, shutter/screen, sub-dimensions, glass edits, hardware edits, extra costs, suppliers | `AppState.production.projects[quoteId]` | ייצור ועלויות page |
 
 Edited catalog templates are stored as a copy with the same id, so "reset to original" is always possible.
@@ -25,7 +25,13 @@ Edited catalog templates are stored as a copy with the same id, so "reset to ori
 - `cutShapes.ts` + `data/klilCutSheets.ts` — cutting shape (צורת חיתוך), L/H direction and position of every piece,
   from the Klil catalog tables; `CutShapeSvg.tsx` draws it (see "Cutting shapes" below).
 - `pdf/` — glass order, hardware order, cutting list and cost report PDFs + CSV.
-- `ProductionPage.tsx`, `CostCatalogPage.tsx` — UI.
+- `ProductionPage.tsx` — items, costs and profit of one job. It holds no settings.
+- `CostSettingsPanels.tsx` — the editable prices and rules, each shown only on the page that uses it: aluminium →
+  הגדרות פרופילים; hardware rules and screens → הגדרות פרזול; shutters → מחירון מנועים ותריסים; cutting, templates and
+  divisions → הגדרות חיתוך; labour and default expenses → הגדרות. Glass settings live in `GlassOrdersPage.tsx`.
+- `missingNeeds.ts`, `missingData.ts`, `MissingDataDialog.tsx`, `useMissingData.tsx` — השלמת נתונים: `computeProject` lists what it lacks
+  (`needs`), a pop-up asks for it on the page where it is missing, and `applyMissing` stores each answer on the job,
+  the template or the price list, then fills the unsized rows of the job's draft glass orders.
 
 ## Refreshing the catalog from Alumin-Packer
 
@@ -58,7 +64,7 @@ opening system, glass / screen / shutter / box, glazing, configuration extras, a
   the series/opening come from the spec when the line has no drawing. Service, pergola and railing
   profiles are not asked for a cutting template.
 - Series with no templates in Alumin-Packer (7500, 2600, 1600, S560; 5500 is linked through 4500) are
-  reported in the catalog's analysis panel until a template is added in מחירון ייצור.
+  reported in the catalog's analysis panel until a template is added in הגדרות חיתוך.
 - Alumil "9960" in the old price list is the SMARTIA M9660 system.
 
 ## Glass sizes and build-ups (glassRules.ts)
@@ -84,7 +90,7 @@ opening system, glass / screen / shutter / box, glazing, configuration extras, a
 - The hardware order PDF shows each item's photo, number, quantity and which quotation items use it, plus a
   per-item breakdown. Bauhaus series (5600, 7600, 2600) and Alumil are not in the Graziani catalog.
 
-## Glass per series and glass prices (glassRules.ts, מחירון ייצור)
+## Glass per series and glass prices (glassRules.ts, הגדרות זכוכית)
 
 - `BUNDLED_GLASS_CONFIGS`: build-up per series. The workshop's own (1700, 7000, 7300, 7600, 5600, 4400, 4300, 4900)
   plus researched ones marked `verified: false` (1600, 2600, 4500, 5500, 7500, 7800, 9000, 9200, S350, S560, M9660,
@@ -111,15 +117,14 @@ opening system, glass / screen / shutter / box, glazing, configuration extras, a
 - The factory PDF writes the build-up as numbers in columns חוץ | מרווח | פנים (e.g. "6 Low-E | 10 | 5"; T =
   tempered, Ar = argon, BL/WE = spacer), with "הסברים וקיצורים" and "הצהרה" at the end.
 - The home shows every approved job; "בחירה מרשימת הלקוחות" opens the full customer list (columns and order as on the customers page) to show one customer's quotations (same on every order page and the cutting page). "הגדרות זכוכית" holds every glass
-  setting — factories, glass types, build-up per series, price list by pane, profile ↔ glass links — moved out of
-  מחירון ייצור (which keeps a link to it). UI flag: `ui.glassSettings`.
+  setting — factories, glass types, build-up per series, price list by pane, profile ↔ glass links — in one place. UI flag: `ui.glassSettings`.
 
 ## Order pages (Dec 2026)
 
 - Sidebar group "הזמנות לספקים": הזמנת זכוכית (GlassOrdersPage), הזמנת פרופילים and פרזול ואביזרים (both
   JobOrdersPage, `kind`). Each: customer picker (CustomerPicker.tsx) → job → order, and a settings view holding the
   prices that feed it (glass: everything glass; profiles: kg prices + makat list; hardware: rules + accessory prices).
-  מחירון ייצור keeps labour, shutters/screens, cutting settings and templates, with cards linking to those settings.
+  There is no general price-list page any more; labour and default expenses are in the app's הגדרות.
 - ייצור ועלויות keeps only items/templates and costs, plus a strip linking the job to its orders and cutting list.
   It opens on the customer list (CustomerTable in CustomerPicker.tsx) → that customer's quotations → the job; back
   returns to the customer's quotations, and the job's quotation dropdown lists only that customer's quotations.
@@ -161,7 +166,7 @@ opening system, glass / screen / shutter / box, glazing, configuration extras, a
   (`ProjectRecord.motorEdits/motorNotes`); PDF for the factory (with/without prices) and Excel.
 - Sidebar "חיתוך פרופילים" (kind "cutting", `CuttingView.tsx`): the cutting plan per series → per makat with the
   drawing, bars to scale with lengths and item numbers, and the length check list. Removed from ייצור ועלויות.
-  "הגדרות חיתוך" moved there from מחירון ייצור.
+  "הגדרות חיתוך" moved there from the former מחירון ייצור page.
 - Cutting PDF (`buildCuttingPdf`): KPI tiles, summary per makat with drawings, how-to-read legend, per series →
   makat card (drawing, bars, utilisation, waste, reusable), bars drawn right-to-left (trim, pieces with length and
   item number, kerf, green reusable / orange waste offcut, used/offcut/waste per bar), a tick list of lengths, then the
@@ -216,7 +221,7 @@ The Klil accessories price list (15/01/2026) and the Alumil price list of הפר
 - Plastic parts without weight are not costed as aluminium.
 - Price profiles are re-linked once (`PROFILE_LINK_VERSION`) when not confirmed by hand: with two series named,
   the one with templates of the profile's kind wins (4400/4500 smoke-release top-hung → 4500 t34/t37).
-- The scan panel in מחירון ייצור lists doubtful weights, unreadable/empty formulas, company/series mismatches,
+- The scan panel in הגדרות חיתוך lists doubtful weights, unreadable/empty formulas, company/series mismatches,
   profiles without fitting templates and missing kg prices.
 
 ## Settings per page and the cutting PDF
@@ -279,7 +284,7 @@ glass split), the line is built from the drawing instead of only from the templa
   deductions (at the frame / at another mullion), sash deduction per side (frame / mullion), sash glass, sash beads,
   fixed-light glass and beads per side kind (frame / mullion / glazing bar), glazing-bar length over the glass. Each
   value carries its catalog page and a `verified` flag; inferred values are "לאימות". Edited copies live in
-  `settings.divisionRules` (מחירון ייצור → חלוקות בחלון), with "חזרה לערכי הקטלוג".
+  `settings.divisionRules` (הגדרות חיתוך → חלוקות בחלון), with "חזרה לערכי הקטלוג".
 - `buildFromDrawing` walks `layoutGeometry` (sizes from the outer frame edge / divider centre lines, as dimensioned in
   the catalog) and returns a `TemplateDef` with the lengths already worked out: the template's frame, trims and other
   parts are kept (with their catalog cut shape), and mullions, sashes, drip, glazing bars, beads and every glass unit
@@ -292,3 +297,9 @@ glass split), the line is built from the drawing instead of only from the templa
 - Rules so far: 4300 (פרק ב עמ׳ 6–7, 19; ד4), 4500 (ב10–11, ב17, fixed window) and 4400 (ב2, ב40, glazing table ד3; sashes and mullions only — the catalog has no fixed-light glass formula). The 2000 storefront has no Klil catalog here (the downloaded "2000" file is 2200 lift-and-slide), so its templates stay the workshop's own. Tests in
   `__tests__/drawingBuild.test.ts` rebuild those catalog windows and compare with every catalog formula.
 - The customer's selling price is still per m² from the price profile; divisions change the production cost only.
+
+## PDF layout
+
+- Every production PDF is A4 portrait with large print (`pdf/docKit.ts`: sizes are enlarged by `TEXT_SCALE`; tables keep
+  words and numbers whole and shrink only when the columns cannot fit). `__tests__/portraitPdfs.test.ts` builds them all;
+  run it with `PDF_SAMPLES=<folder>` to write samples to look at.

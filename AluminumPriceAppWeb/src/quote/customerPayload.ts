@@ -2,6 +2,8 @@ import type { AppCurrentState, FreeFormAddition, LineItem, Manufacturer, Profile
 import type { PdfFreeFormAddition, PdfLineItem, PdfManufacturer, PdfQuotePayload } from "../pdfExporter";
 import type { RfqItem } from "../rfq/types";
 import { lineManufacturer } from "./manufacturers";
+import type { EklienDefaults } from "./eklienPricing";
+import { eklienCustomerCatalog, normalizeEklienCatalogSettings } from "./eklienOptions";
 
 /** Fields a customer document is allowed to contain. Supplier cost, markup and exchange rate are not among them. */
 const LINE_KEYS = [
@@ -77,6 +79,8 @@ export function toCustomerPdfPayload(
     manufacturers?: Manufacturer[];
     /** Glass types from the production price list; only names and customer descriptions are copied. */
     glassTypes?: { name: string; nameEn?: string; description?: string; supplierOnly?: boolean }[];
+    /** EKLIEN settings: the customer catalog is built from them (selling prices only, never supplier costs). */
+    eklienDefaults?: EklienDefaults;
   }
 ): PdfQuotePayload {
   const profiles = extra.profiles ?? [];
@@ -117,5 +121,15 @@ export function toCustomerPdfPayload(
             .map((g) => ({ name: g.name, nameEn: g.nameEn && g.nameEn !== g.name ? g.nameEn : undefined, description: g.description!.trim() }))
         : undefined,
     originalHardwareNote: current.originalHardwareNote !== false,
+    eklienCatalog: customerEklienCatalog(current, extra.eklienDefaults),
   };
+}
+
+/** The EKLIEN catalog pages as the quotation's settings ask for them; undefined when the quote has no EKLIEN window. */
+export function customerEklienCatalog(current: Pick<AppCurrentState, "items" | "eklienCatalog">, defaults: EklienDefaults | undefined) {
+  if (!defaults || !current.items.some((i) => i.eklien)) return undefined;
+  const settings = normalizeEklienCatalogSettings(current.eklienCatalog);
+  if (!settings.catalog && !settings.upgrades) return undefined;
+  const { entries, upgrades } = eklienCustomerCatalog(current.items, defaults, settings);
+  return { entries: settings.catalog ? entries : [], upgrades: settings.upgrades ? upgrades : [] };
 }

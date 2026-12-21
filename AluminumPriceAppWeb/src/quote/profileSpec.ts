@@ -546,7 +546,7 @@ export function profileIssues(profiles: Profile[], kgPriceSeries: Set<string>): 
     if (product && s.series && !s.production.series) issues.push({ profileId: p.id, level: "warn", text: `אין תבניות חיתוך לסדרה ${s.series}` });
     else if (product && s.production.series && !s.production.templateIds.length) issues.push({ profileId: p.id, level: "warn", text: "לא נמצאה תבנית מתאימה" });
     if (product && s.production.series && !kgPriceSeries.has(s.production.series)) {
-      issues.push({ profileId: p.id, level: "info", text: `אין מחיר לק״ג לסדרה ${s.production.series} במחירון הייצור` });
+      issues.push({ profileId: p.id, level: "info", text: `אין מחיר לק״ג לסדרה ${s.production.series} (הגדרות פרופילים)` });
     }
     for (const n of s.notes) if (n.startsWith("כפול") || n.includes("רק מספר סדרה") || n.includes("לבדוק")) issues.push({ profileId: p.id, level: "warn", text: n });
   }

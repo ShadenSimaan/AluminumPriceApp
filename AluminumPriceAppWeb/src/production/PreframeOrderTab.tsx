@@ -170,7 +170,7 @@ export function PreframeOrderTab({
       </div>
 
       {view === "blind" ? (
-        <BlindFramesSection order={order} set={set} unit={unit} adding={adding} onAddClose={() => setAdding(false)} />
+        <BlindFramesSection order={order} set={set} unit={unit} adding={adding} onAddClose={() => setAdding(false)} items={items} />
       ) : (
       <>
       {/* Adding a pre-frame: a window over the page (the button is in the bar pinned to the bottom) */}

@@ -22,6 +22,9 @@ export type Column = {
   align?: "start" | "end" | "center";
   /** Numbers and codes are laid out left-to-right. */
   ltr?: boolean;
+  /** The figures the reader looks for (sizes, quantities): bold, and larger by `scale`. */
+  bold?: boolean;
+  scale?: number;
 };
 
 export type TableRow = {
@@ -39,6 +42,41 @@ export type TableRow = {
 
 /** Vector content of a table cell: `height` is reserved in the row, `draw` gets the cell box (PDF units, y = bottom). */
 export type CellDrawing = { height: number; draw: (page: PDFPage, box: { x: number; y: number; w: number; h: number }) => void };
+
+/** Every document is an A4 portrait page with medium-large print: the sizes written in the documents are enlarged by this. */
+const TEXT_SCALE = 1.12;
+export const large = (size: number) => Math.round(size * TEXT_SCALE * 2) / 2;
+/** Tables with many columns may shrink down to this, rather than break words and numbers. */
+const MIN_TABLE_SIZE = 8;
+
+/**
+ * Column widths that keep every word and number whole: each column gets at least its longest word, and the rest is
+ * shared by the relative widths. When they cannot all fit, the text shrinks step by step.
+ */
+function fitColumns(columns: Column[], rows: TableRow[], fonts: PdfFonts, contentW: number, pad: number, wanted: number): { size: number; widths: number[] } {
+  const cap = contentW * 0.4;
+  const longest = (text: string, size: number, bold: boolean) => Math.max(0, ...text.split(/[ \t\r\n]+/).map((w) => measure(w, fonts, size, bold)));
+  // Text width grows linearly with the size, so measuring once is enough.
+  const unit = columns.map((c, i) =>
+    Math.max(longest(c.header, 100, true), ...rows.map((r) => longest(r.cells[i] ?? "", 100 * (c.scale ?? 1), Boolean(r.bold || c.bold)))) / 100
+  );
+  const minsAt = (size: number) => unit.map((u) => Math.min(cap, u * size + 2 * pad + 0.5));
+  let size = wanted;
+  while (size > MIN_TABLE_SIZE && minsAt(size).reduce((a, b) => a + b, 0) > contentW) size -= 0.5;
+  const mins = minsAt(size);
+  const need = mins.reduce((a, b) => a + b, 0);
+  if (need >= contentW) return { size, widths: mins.map((m) => (m / need) * contentW) };
+  // Columns whose share is below their minimum take the minimum; the others split what is left.
+  const fixed = new Set<number>();
+  for (;;) {
+    const left = contentW - [...fixed].reduce((a, i) => a + mins[i], 0);
+    const total = columns.reduce((a, c, i) => a + (fixed.has(i) ? 0 : c.width), 0);
+    const widths = columns.map((c, i) => (fixed.has(i) ? mins[i] : (c.width / total) * left));
+    const short = widths.findIndex((w, i) => !fixed.has(i) && w < mins[i] - 0.01);
+    if (short < 0) return { size, widths };
+    fixed.add(short);
+  }
+}
 
 export type DocKit = {
   doc: PDFDocument;
@@ -59,7 +97,7 @@ export type DocKit = {
   finish(footer: string): Promise<Uint8Array>;
 };
 
-export async function createDoc(opts: { title: string; subtitle?: string; landscape?: boolean; internal?: boolean }): Promise<DocKit> {
+export async function createDoc(opts: { title: string; subtitle?: string; internal?: boolean }): Promise<DocKit> {
   const fontBytes = await (await import("../../buildPdfWithPdfLib")).loadHebrewFontBytes();
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
@@ -73,8 +111,8 @@ export async function createDoc(opts: { title: string; subtitle?: string; landsc
   doc.setTitle(opts.title);
   doc.setLanguage("he-IL");
   doc.setCreator("AluPrice");
-  const [W, H] = opts.landscape ? [841.89, 595.28] : [595.28, 841.89];
-  const M = 32;
+  const [W, H] = [595.28, 841.89]; // A4 portrait
+  const M = 26;
   const BOTTOM = M + 18;
   const contentW = W - 2 * M;
   const right = W - M;
@@ -91,9 +129,9 @@ export async function createDoc(opts: { title: string; subtitle?: string; landsc
     addPage() {
       kit.page = doc.addPage([W, H]);
       kit.y = H - M;
-      drawLine(kit.page, fonts, `${opts.title}${opts.subtitle ? ` · ${opts.subtitle}` : ""} — המשך`, right, kit.y - 8, { size: 8, color: MUTED, align: "right", docRtl: true });
-      kit.page.drawLine({ start: { x: M, y: kit.y - 13 }, end: { x: right, y: kit.y - 13 }, thickness: 0.5, color: RULE });
-      kit.y -= 22;
+      drawLine(kit.page, fonts, `${opts.title}${opts.subtitle ? ` · ${opts.subtitle}` : ""} — המשך`, right, kit.y - 10, { size: 10, color: MUTED, align: "right", docRtl: true });
+      kit.page.drawLine({ start: { x: M, y: kit.y - 16 }, end: { x: right, y: kit.y - 16 }, thickness: 0.5, color: RULE });
+      kit.y -= 26;
     },
     ensure(h) {
       if (kit.y - h >= BOTTOM) return false;
@@ -101,7 +139,7 @@ export async function createDoc(opts: { title: string; subtitle?: string; landsc
       return true;
     },
     text(t, o = {}) {
-      const size = o.size ?? 9.5;
+      const size = large(o.size ?? 9.5);
       const indent = o.indent ?? 0;
       for (const line of wrap(t, fonts, size, contentW - indent, o.bold)) {
         kit.ensure(size * 1.4);
@@ -111,8 +149,9 @@ export async function createDoc(opts: { title: string; subtitle?: string; landsc
         kit.y -= size * 1.4;
       }
     },
-    heading(t, size = 12) {
-      kit.ensure(size + 30);
+    heading(t, wanted = 12) {
+      const size = large(wanted);
+      kit.ensure(size + 60); // never a heading alone at the bottom of a page
       kit.y -= 6;
       drawLine(kit.page, fonts, t, right, kit.y - size, { size, bold: true, color: ACCENT, align: "right", docRtl: true });
       kit.y -= size + 5;
@@ -123,27 +162,32 @@ export async function createDoc(opts: { title: string; subtitle?: string; landsc
       // Label: value pairs laid out in two columns from the right.
       const colW = contentW / 2;
       for (let i = 0; i < pairs.length; i += 2) {
-        kit.ensure(16);
-        for (let j = 0; j < 2 && i + j < pairs.length; j++) {
-          const [label, value] = pairs[i + j];
+        const size = 11;
+        const lh = 15;
+        const pair = pairs.slice(i, i + 2).map(([label, value]) => {
+          const lw = measure(`${label}:`, fonts, size, true);
+          return { label, lw, lines: wrap(value || "—", fonts, size, colW - lw - 14) };
+        });
+        const h = Math.max(...pair.map((p) => p.lines.length)) * lh + 2;
+        kit.ensure(h);
+        pair.forEach((p, j) => {
           const x = right - j * colW;
-          const lw = drawLine(kit.page, fonts, `${label}:`, x, kit.y - 10, { size: 9.5, bold: true, color: MUTED, align: "right", docRtl: true });
-          drawLine(kit.page, fonts, value || "—", x - lw - 5, kit.y - 10, { size: 9.5, align: "right", docRtl: true });
-        }
-        kit.y -= 15;
+          drawLine(kit.page, fonts, `${p.label}:`, x, kit.y - 12, { size, bold: true, color: MUTED, align: "right", docRtl: true });
+          p.lines.forEach((line, n) => drawLine(kit.page, fonts, line, x - p.lw - 5, kit.y - 12 - n * lh, { size, align: "right", docRtl: true }));
+        });
+        kit.y -= h;
       }
     },
     table(columns, rows, o = {}) {
-      const size = o.size ?? 8.5;
-      const total = columns.reduce((s, c) => s + c.width, 0);
-      const widths = columns.map((c) => (c.width / total) * contentW);
-      const pad = 3;
+      const pad = 4;
+      const { size, widths } = fitColumns(columns, rows, fonts, contentW, pad, large(o.size ?? 9));
+      const sizeOf = (c: Column) => size * (c.scale ?? 1);
       const lh = size * 1.3;
-      const drawHeader = () => {
+      const drawHeader = (firstRowH: number) => {
         const hh = Math.max(
           ...columns.map((c, i) => wrap(c.header, fonts, size, widths[i] - 2 * pad, true).length)
-        ) * lh + 6;
-        kit.ensure(hh + lh + 6);
+        ) * lh + 8;
+        kit.ensure(hh + firstRowH); // the header never stands without a row under it
         kit.page.drawRectangle({ x: M, y: kit.y - hh, width: contentW, height: hh, color: FILL });
         let x = right;
         columns.forEach((c, i) => {
@@ -154,13 +198,17 @@ export async function createDoc(opts: { title: string; subtitle?: string; landsc
         });
         kit.y -= hh;
       };
-      drawHeader();
-      rows.forEach((row, ri) => {
-        const wrapped = row.cells.map((cell, i) => wrap(cell ?? "", fonts, size, widths[i] - 2 * pad, row.bold));
+      const layout = rows.map((row) => {
+        const wrapped = row.cells.map((cell, i) => wrap(cell ?? "", fonts, sizeOf(columns[i]), widths[i] - 2 * pad, row.bold || columns[i].bold));
         const imgH = row.images?.some(Boolean) ? row.imageH ?? 46 : 0;
         const drawH = Math.max(0, ...(row.drawings ?? []).map((d) => d?.height ?? 0));
-        const rh = Math.max(Math.max(1, ...wrapped.map((w) => w.length)) * lh + 5, imgH ? imgH + 6 : 0, drawH ? drawH + 6 : 0);
-        if (kit.ensure(rh)) drawHeader();
+        const rh = Math.max(Math.max(lh, ...wrapped.map((w, i) => w.length * sizeOf(columns[i]) * 1.3)) + 8, imgH ? imgH + 6 : 0, drawH ? drawH + 6 : 0);
+        return { wrapped, imgH, rh };
+      });
+      drawHeader(layout[0]?.rh ?? 0);
+      rows.forEach((row, ri) => {
+        const { wrapped, imgH, rh } = layout[ri];
+        if (kit.ensure(rh)) drawHeader(rh);
         const fill = row.fill ?? (ri % 2 === 1 ? FILL_ALT : undefined);
         if (fill) kit.page.drawRectangle({ x: M, y: kit.y - rh, width: contentW, height: rh, color: fill });
         let x = right;
@@ -176,13 +224,16 @@ export async function createDoc(opts: { title: string; subtitle?: string; landsc
           const drawing = row.drawings?.[i];
           if (drawing) drawing.draw(kit.page, { x: x - w + pad, y: kit.y - rh + 3, w: w - 2 * pad, h: rh - 6 });
           wrapped[i].forEach((line, li) => {
-            const by = kit.y - 3 - size - li * lh;
+            // Centred in the row's height, so the numbers stand beside the middle of the photo or of a long description.
+            const cs = sizeOf(c);
+            const clh = cs * 1.3;
+            const by = kit.y - (rh - wrapped[i].length * clh) / 2 - cs * 0.98 - li * clh;
             const a = c.align ?? "start";
             const align = a === "center" ? "center" : a === "start" ? "right" : "left";
             const ax = align === "center" ? x - w / 2 : align === "right" ? x - pad : x - w + pad;
             drawLine(kit.page, fonts, line, ax, by, {
-              size,
-              bold: row.bold,
+              size: cs,
+              bold: row.bold || c.bold,
               color: row.color ?? INK,
               align,
               docRtl: true,
@@ -203,9 +254,9 @@ export async function createDoc(opts: { title: string; subtitle?: string; landsc
       const pages = doc.getPages();
       pages.forEach((p, i) => {
         p.drawLine({ start: { x: M, y: 26 }, end: { x: right, y: 26 }, thickness: 0.4, color: RULE });
-        drawLine(p, fonts, footer, right, 14, { size: 7.5, color: MUTED, align: "right", docRtl: true });
+        drawLine(p, fonts, footer, right, 13, { size: 9, color: MUTED, align: "right", docRtl: true });
         const pageText = `עמוד ${i + 1} מתוך ${pages.length}`;
-        drawLine(p, fonts, pageText, M + measure(pageText, fonts, 7.5), 14, { size: 7.5, color: MUTED, align: "right", docRtl: true });
+        drawLine(p, fonts, pageText, M + measure(pageText, fonts, 9), 13, { size: 9, color: MUTED, align: "right", docRtl: true });
       });
       return doc.save();
     },
@@ -213,17 +264,17 @@ export async function createDoc(opts: { title: string; subtitle?: string; landsc
 
   // First-page header: logo, title, internal marker.
   kit.y = drawCompanyLogoHeader(kit.page, await embedCompanyLogo(doc), kit.y);
-  drawLine(kit.page, fonts, opts.title, right, kit.y - 18, { size: 18, bold: true, color: ACCENT, align: "right", docRtl: true });
+  drawLine(kit.page, fonts, opts.title, right, kit.y - 20, { size: 22, bold: true, color: ACCENT, align: "right", docRtl: true });
   if (opts.internal) {
     const label = "מסמך פנימי — לא להעברה ללקוח";
-    const w = measure(label, fonts, 8.5, true) + 12;
-    kit.page.drawRectangle({ x: M, y: kit.y - 21, width: w, height: 15, color: WARN_FILL, borderColor: WARN, borderWidth: 0.6 });
-    drawLine(kit.page, fonts, label, M + w / 2, kit.y - 17, { size: 8.5, bold: true, color: WARN, align: "center", docRtl: true });
+    const w = measure(label, fonts, 10, true) + 12;
+    kit.page.drawRectangle({ x: M, y: kit.y - 22, width: w, height: 18, color: WARN_FILL, borderColor: WARN, borderWidth: 0.6 });
+    drawLine(kit.page, fonts, label, M + w / 2, kit.y - 16.5, { size: 10, bold: true, color: WARN, align: "center", docRtl: true });
   }
-  kit.y -= 26;
+  kit.y -= 30;
   if (opts.subtitle) {
-    drawLine(kit.page, fonts, opts.subtitle, right, kit.y - 10, { size: 10, color: MUTED, align: "right", docRtl: true });
-    kit.y -= 16;
+    drawLine(kit.page, fonts, opts.subtitle, right, kit.y - 12, { size: 13, color: MUTED, align: "right", docRtl: true });
+    kit.y -= 20;
   }
   kit.page.drawLine({ start: { x: M, y: kit.y }, end: { x: right, y: kit.y }, thickness: 1.1, color: ACCENT });
   kit.y -= 12;

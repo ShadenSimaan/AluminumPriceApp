@@ -1,24 +1,20 @@
-// מחירון ייצור — every purchase price and technical specification used by the costing engine,
-// editable in one place. Catalog data imported from Alumin-Packer stays intact; edits are stored as
-// an overlay so "reset to original" is always possible.
-import type { OrderKind } from "./ProductionPage";
-import { Fragment, useMemo, useState, type ReactNode } from "react";
-import { Copy, Hammer, Layers, Package, Plus, RotateCcw, Scissors, Settings2, Trash2, Zap } from "lucide-react";
+// Settings panels of the costing engine, each shown on the page that uses it: aluminium prices (הגדרות פרופילים),
+// hardware rules and mosquito screens (הגדרות פרזול), shutters (מחירון מנועים), templates, drawing divisions and the
+// cutting settings (הגדרות חיתוך), labour and default project expenses (הגדרות). Catalog data imported from
+// Alumin-Packer stays intact; edits are stored as an overlay so "reset to original" is always possible.
+import { Fragment, useMemo, useState } from "react";
+import { Copy, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { DEFAULT_COSTING_SETTINGS, KLIL_CATALOG, effectiveCatalog } from "./catalog";
 import { computeFormula, normalizeFormula } from "./formula";
 import { OPENING_KIND_LABELS } from "./compute";
 import { templateKind } from "./matching";
 import type { AccessoryDef, CostingSettings, HardwareBasis, HardwareRule, OpeningKind, ProductionState, ShutterUnit, TemplateDef } from "./types";
 import { OPENING_KINDS } from "./types";
-import { Collapsible as Block, NumberField, TextField, VerifyBadge } from "./ui";
-import type { Manufacturer, Profile } from "../types";
-import { CatalogScanPanel } from "./CatalogScanPanel";
-import { DivisionRulesPanel } from "./DivisionRulesPanel";
+import { NumberField, TextField, VerifyBadge } from "./ui";
 import { endCode, endLabel, parseEnd, resolveTemplateCuts, STATUS_LABEL, type CutAxis, type CutInfo, type CutOverride } from "./cutShapes";
 import { AxisTag, CutShapeSvg, CutStatusTag } from "./CutShapeSvg";
 import { BASIS_LABELS } from "./accessoryLibrary";
 import { accessoryPrice } from "./priceLists";
-import type { SupplierPriceRow } from "../quote/supplierCost";
 
 const SHUTTER_UNITS: Record<ShutterUnit, string> = {
   m2: "למ״ר",
@@ -28,140 +24,6 @@ const SHUTTER_UNITS: Record<ShutterUnit, string> = {
 };
 
 const newId = () => crypto.randomUUID();
-
-export default function CostCatalogPage({
-  production,
-  onUpdate,
-  onBack,
-  profiles = [],
-  manufacturers = [],
-  onOpenOrderSettings,
-}: {
-  production: ProductionState;
-  onUpdate: (fn: (p: ProductionState) => ProductionState) => void;
-  onBack?: () => void;
-  /** Opens the settings of an order page (glass, profiles, hardware), where those prices now live. */
-  onOpenOrderSettings?: (kind: OrderKind) => void;
-  profiles?: Profile[];
-  manufacturers?: Manufacturer[];
-  /** No longer shown here: the supplier's real prices are only on each job's internal costs tab. */
-  supplierRows?: SupplierPriceRow[];
-  onOpenQuote?: (quoteId: string) => void;
-}) {
-  const s = production.settings;
-  const set = (fn: (s: CostingSettings) => CostingSettings) => onUpdate((p) => ({ ...p, settings: fn(p.settings) }));
-  const catalog = useMemo(() => effectiveCatalog(s), [s]);
-  const missingKg = catalog.series.filter((x) => s.kgPriceBySeries[x] == null && KLIL_CATALOG.templates.some((t) => t.series === x));
-
-  return (
-    <div className="grid gap-3 w-full min-w-0">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-xl font-semibold">מחירון ייצור ונתונים טכניים</h2>
-          <p className="text-sm text-slate-500">
-            עלויות עבודה, תריסים, רשתות ותבניות. מחירי הזכוכית, הפרופילים, הפרזול והמנועים והגדרות החיתוך נמצאים בדפים שלהם. פנימי בלבד — לא מופיע בהצעות ללקוח. מקור הנתונים הטכניים: {KLIL_CATALOG.source}, יוצא ב-{KLIL_CATALOG.exportedAt}.
-          </p>
-        </div>
-        {onBack && (
-          <button type="button" className="btn btn-secondary" onClick={onBack}>
-            חזרה לפרויקט
-          </button>
-        )}
-      </div>
-
-      {profiles.length > 0 && (
-        <Block title="בדיקת התאמה — תבניות ייצור ↔ קטלוג" subtitle="משקלים, נוסחאות, חברה וסדרה, וקישור כל פרופיל במחירון לתבניות">
-          <CatalogScanPanel s={s} catalog={catalog} profiles={profiles} manufacturers={manufacturers} />
-        </Block>
-      )}
-
-      <MovedCard
-        icon={Package}
-        title="אלומיניום ופרופילים — מחיר לק״ג לפי סדרה ורשימת המק״טים"
-        text="מחירי הקנייה לק״ג, משקל ואורך מוט לכל מק״ט, עם שרטוט הפרופיל — בדף הזמנת פרופילים ← הגדרות פרופילים."
-        button="הגדרות פרופילים"
-        badge={missingKg.length ? <VerifyBadge>{missingKg.length} סדרות ללא מחיר</VerifyBadge> : undefined}
-        onClick={onOpenOrderSettings && (() => onOpenOrderSettings("profiles"))}
-      />
-      <MovedCard
-        icon={Layers}
-        title="זכוכית — סוגים, הרכבים לפי סדרה, מחירון ומפעלים"
-        text="כל נתוני ומחירי הזכוכית — בדף הזמנת זכוכית ← הגדרות זכוכית."
-        button="הגדרות זכוכית"
-        onClick={onOpenOrderSettings && (() => onOpenOrderSettings("glass"))}
-      />
-      <MovedCard
-        icon={Hammer}
-        title="פרזול ואביזרים — כללים לפי סדרה ומחירון אביזרים"
-        text="איזה פרזול נדרש לכל סדרה וסוג פתיחה, ומחיר כל מק״ט — בדף הזמנת פרזול ואביזרים ← הגדרות פרזול."
-        button="הגדרות פרזול"
-        badge={s.hardwareRules.some((r) => !r.verified) ? <VerifyBadge>כמויות לאימות</VerifyBadge> : undefined}
-        onClick={onOpenOrderSettings && (() => onOpenOrderSettings("hardware"))}
-      />
-
-      <Block title="תריסים, רשתות, ייצור והתקנה" subtitle="מחירי רכישה ועלויות עבודה">
-        <OtherPrices s={s} set={set} />
-      </Block>
-
-      <MovedCard
-        icon={Scissors}
-        title="חיתוך פרופילים — אורך מוט, מסור, קצוות ושאריות"
-        text="הגדרות המיטוב ורשימות החיתוך לכל עבודה — בדף חיתוך פרופילים ← הגדרות חיתוך."
-        button="הגדרות חיתוך"
-        onClick={onOpenOrderSettings && (() => onOpenOrderSettings("cutting"))}
-      />
-      <MovedCard
-        icon={Zap}
-        title="מנועים לתריסים — מחירון לפי משקל ותוספת ללקוח"
-        text="מחירון המנועים לפי כושר הרמה, משקל לכל מ״ר, התוספת למנוע והוספה אוטומטית — בדף הזמנת מנועים ← מחירון מנועים."
-        button="מחירון מנועים"
-        onClick={onOpenOrderSettings && (() => onOpenOrderSettings("motors"))}
-      />
-
-      <Block title="חלוקות בחלון — חציצים, קבועים וחציצי זיגוג" subtitle="איך נחתך ומזוגג חלון שחולק בשרטוט, לפי קטלוג קליל">
-        <DivisionRulesPanel s={s} set={set} />
-      </Block>
-
-      <Block title="תבניות ייצור (נוסחאות חיתוך וזכוכית)" subtitle={`${catalog.templates.length} תבניות חלונות ודלתות`}>
-        <Templates s={s} set={set} catalog={catalog} />
-      </Block>
-
-      <div className="flex justify-end">
-        <button
-          type="button"
-          className="btn btn-ghost text-rose-700"
-          onClick={() => {
-            if (window.confirm("לאפס את כל מחירון הייצור לברירת המחדל? פרויקטים שמורים לא יימחקו.")) set(() => structuredClone(DEFAULT_COSTING_SETTINGS));
-          }}
-        >
-          <RotateCcw className="w-4 h-4" aria-hidden />
-          איפוס המחירון לברירת מחדל
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/** A section that moved to an order page: what it holds and a button there. */
-function MovedCard({ icon: Icon, title, text, button, badge, onClick }: { icon: typeof Layers; title: string; text: string; button: string; badge?: ReactNode; onClick?: () => void }) {
-  return (
-    <section className="card w-full min-w-0 px-4 py-3 flex flex-wrap items-center gap-3 border-sky-200 bg-sky-50/40">
-      <Icon className="w-5 h-5 text-sky-700 shrink-0" aria-hidden />
-      <div className="flex-1 min-w-[14rem]">
-        <div className="font-semibold">
-          {title} {badge}
-        </div>
-        <div className="text-sm text-slate-500">{text}</div>
-      </div>
-      {onClick && (
-        <button type="button" className="btn btn-secondary" onClick={onClick}>
-          <Settings2 className="w-4 h-4" aria-hidden />
-          {button}
-        </button>
-      )}
-    </section>
-  );
-}
 
 type SetFn = (fn: (s: CostingSettings) => CostingSettings) => void;
 
@@ -208,7 +70,45 @@ export function KgPrices({ s, set, series }: { s: CostingSettings; set: SetFn; s
   );
 }
 
-function OtherPrices({ s, set }: { s: CostingSettings; set: SetFn }) {
+/** Purchase price of a roller shutter (הזמנת מנועים ← מחירון מנועים). */
+export function ShutterPriceFields({ s, set }: { s: CostingSettings; set: SetFn }) {
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <NumberField className="w-24" value={s.shutter.price} allowEmpty={false} onCommit={(v) => set((x) => ({ ...x, shutter: { ...x.shutter, price: v ?? 0 } }))} ariaLabel="מחיר תריס" />
+      <span>₪</span>
+      <select className="rounded-md border border-slate-300 bg-white px-2 py-1" value={s.shutter.unit} onChange={(e) => set((x) => ({ ...x, shutter: { ...x.shutter, unit: e.target.value as ShutterUnit } }))}>
+        {(Object.keys(SHUTTER_UNITS) as ShutterUnit[]).map((u) => (
+          <option key={u} value={u}>
+            {SHUTTER_UNITS[u]}
+          </option>
+        ))}
+      </select>
+      <span className="text-slate-500">לפני מע״מ</span>
+    </div>
+  );
+}
+
+/** Purchase price of a mosquito screen (הזמנת פרזול ← הגדרות פרזול). */
+export function ScreenPriceFields({ s, set }: { s: CostingSettings; set: SetFn }) {
+  return (
+    <>
+      <div className="flex items-center gap-2 text-sm">
+        <NumberField className="w-24" value={s.screen.price} allowEmpty={false} onCommit={(v) => set((x) => ({ ...x, screen: { ...x.screen, price: v ?? 0 } }))} ariaLabel="מחיר רשת" />
+        <span>₪</span>
+        <select className="rounded-md border border-slate-300 bg-white px-2 py-1" value={s.screen.unit} onChange={(e) => set((x) => ({ ...x, screen: { ...x.screen, unit: e.target.value === "unit" ? "unit" : "m2" } }))}>
+          <option value="m2">למ״ר (שטח החלון)</option>
+          <option value="unit">ליחידה</option>
+        </select>
+      </div>
+      <div className="text-xs text-slate-500">פרופילי כנף הרשת עצמם נכללים בחישוב האלומיניום מהתבנית.</div>
+    </>
+  );
+}
+
+/** What no order page owns: labour and the expenses every new project starts with (הגדרות). */
+export default function LaborSettings({ production, onUpdate }: { production: ProductionState; onUpdate: (fn: (p: ProductionState) => ProductionState) => void }) {
+  const s = production.settings;
+  const set: SetFn = (fn) => onUpdate((p) => ({ ...p, settings: fn(p.settings) }));
   const labor = (k: keyof CostingSettings["labor"], label: string) => (
     <label className="grid gap-1 text-sm">
       {label}
@@ -216,37 +116,12 @@ function OtherPrices({ s, set }: { s: CostingSettings; set: SetFn }) {
     </label>
   );
   return (
-    <div className="grid gap-4">
-      <div className="grid sm:grid-cols-2 gap-3">
-        <div className="rounded-lg border border-slate-200 p-3 grid gap-2">
-          <div className="font-medium">תריסים</div>
-          <div className="flex items-center gap-2 text-sm">
-            <NumberField className="w-24" value={s.shutter.price} allowEmpty={false} onCommit={(v) => set((x) => ({ ...x, shutter: { ...x.shutter, price: v ?? 0 } }))} ariaLabel="מחיר תריס" />
-            <span>₪</span>
-            <select className="rounded-md border border-slate-300 bg-white px-2 py-1" value={s.shutter.unit} onChange={(e) => set((x) => ({ ...x, shutter: { ...x.shutter, unit: e.target.value as ShutterUnit } }))}>
-              {(Object.keys(SHUTTER_UNITS) as ShutterUnit[]).map((u) => (
-                <option key={u} value={u}>
-                  {SHUTTER_UNITS[u]}
-                </option>
-              ))}
-            </select>
-            <span className="text-slate-500">לפני מע״מ</span>
-          </div>
-        </div>
-        <div className="rounded-lg border border-slate-200 p-3 grid gap-2">
-          <div className="font-medium">רשתות יתושים (רשת ואביזרים, ללא פרופיל)</div>
-          <div className="flex items-center gap-2 text-sm">
-            <NumberField className="w-24" value={s.screen.price} allowEmpty={false} onCommit={(v) => set((x) => ({ ...x, screen: { ...x.screen, price: v ?? 0 } }))} ariaLabel="מחיר רשת" />
-            <span>₪</span>
-            <select className="rounded-md border border-slate-300 bg-white px-2 py-1" value={s.screen.unit} onChange={(e) => set((x) => ({ ...x, screen: { ...x.screen, unit: e.target.value === "unit" ? "unit" : "m2" } }))}>
-              <option value="m2">למ״ר (שטח החלון)</option>
-              <option value="unit">ליחידה</option>
-            </select>
-          </div>
-          <div className="text-xs text-slate-500">פרופילי כנף הרשת עצמם נכללים בחישוב האלומיניום מהתבנית.</div>
-        </div>
+    <div className="border rounded-lg p-4 bg-slate-50 border-slate-200 grid gap-3">
+      <div>
+        <div className="text-base font-semibold text-slate-800">עלויות עבודה והוצאות קבועות</div>
+        <div className="text-sm text-slate-600">לפני מע״מ. נכנסות לחישוב הרווחיות של כל עבודה; פנימי בלבד.</div>
       </div>
-      <div className="rounded-lg border border-slate-200 p-3 grid gap-2">
+      <div className="rounded-lg border border-slate-200 bg-white p-3 grid gap-2">
         <div className="font-medium">ייצור והתקנה</div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {labor("manufacturingPerUnit", "ייצור — ₪ לפריט")}
@@ -255,7 +130,7 @@ function OtherPrices({ s, set }: { s: CostingSettings; set: SetFn }) {
           {labor("installationPerM2", "התקנה — ₪ למ״ר")}
         </div>
       </div>
-      <div className="rounded-lg border border-slate-200 p-3 grid gap-2">
+      <div className="rounded-lg border border-slate-200 bg-white p-3 grid gap-2">
         <div className="font-medium">הוצאות ברירת מחדל לכל פרויקט חדש</div>
         {s.defaultExtraCosts.map((c) => (
           <div key={c.id} className="flex items-center gap-2">
@@ -273,6 +148,18 @@ function OtherPrices({ s, set }: { s: CostingSettings; set: SetFn }) {
             הוספה
           </button>
         </div>
+      </div>
+      <div>
+        <button
+          type="button"
+          className="btn btn-ghost text-rose-700"
+          onClick={() => {
+            if (window.confirm("לאפס את כל מחירי הייצור (פרופילים, זכוכית, פרזול, תריסים, חיתוך ותבניות) לברירת המחדל? פרויקטים שמורים לא יימחקו.")) set(() => structuredClone(DEFAULT_COSTING_SETTINGS));
+          }}
+        >
+          <RotateCcw className="w-4 h-4" aria-hidden />
+          איפוס כל מחירי הייצור לברירת מחדל
+        </button>
       </div>
     </div>
   );
@@ -428,7 +315,8 @@ export function HardwareRules({ s, set, accessories, series }: { s: CostingSetti
   );
 }
 
-function Templates({ s, set, catalog }: { s: CostingSettings; set: SetFn; catalog: ReturnType<typeof effectiveCatalog> }) {
+/** Cutting and glass formulas of every window and door (הגדרות חיתוך). */
+export function Templates({ s, set, catalog }: { s: CostingSettings; set: SetFn; catalog: ReturnType<typeof effectiveCatalog> }) {
   const [series, setSeries] = useState(catalog.series.find((x) => catalog.templates.some((t) => t.series === x)) ?? "");
   const [editing, setEditing] = useState<string | null>(null);
   const list = catalog.templates.filter((t) => t.series === series);
@@ -774,7 +662,7 @@ export function CuttingSettingsFields({ s, set }: { s: CostingSettings; set: Set
           </label>
         ))}
       </div>
-      <div className="text-xs text-slate-500">פרופיל שנמכר באורך אחר (למשל 6.5 מ׳) — מגדירים אורך מוט לפרופיל בהגדרות הזמנת פרופילים.</div>
+      <div className="text-xs text-slate-500">פרופיל שנמכר באורך אחר (למשל 6.5 מ׳) — מגדירים אורך מוט לפרופיל בהגדרות הזמנת חומר.</div>
     </>
   );
 }

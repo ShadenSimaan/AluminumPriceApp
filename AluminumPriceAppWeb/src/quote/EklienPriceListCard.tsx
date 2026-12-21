@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, RotateCcw } from "lucide-react";
+import { EklienOptionsSettings } from "./EklienOptionsSettings";
 import {
   CASEMENT_MIN_M2,
   EKLIEN_GLASS,
@@ -102,7 +103,7 @@ export function EklienPriceListCard({ defaults, onChange }: { defaults: EklienDe
       <button type="button" className="w-full flex items-center justify-between gap-2 p-3 sm:p-4 text-right" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <span className="flex items-center gap-2 flex-wrap">
           <img src="/brand/eklien-wordmark.png" alt="EKLIEN" className="h-4 w-auto" />
-          <span className="text-base font-semibold text-slate-800">הגדרות EKLIEN — מחירי ספק, שער ורווח</span>
+          <span className="text-base font-semibold text-slate-800">הגדרות EKLIEN — מחירי ספק, שער, רווח ותמונות</span>
           <span className="text-xs text-slate-500">
             (פנימי · שער {defaults.usdToIls} · רווח {defaults.markupPercent}%{hasChanges ? " · מחירים שעודכנו" : ""})
           </span>
@@ -138,7 +139,7 @@ export function EklienPriceListCard({ defaults, onChange }: { defaults: EklienDe
               <button
                 type="button"
                 className="ms-auto text-xs text-slate-600 hover:text-slate-900 inline-flex items-center gap-1 underline"
-                onClick={() => savePrices({})}
+                onClick={() => savePrices({ confirmed: prices.confirmed })}
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden />
                 חזרה למחירון המקורי
@@ -317,6 +318,7 @@ export function EklienPriceListCard({ defaults, onChange }: { defaults: EklienDe
               </p>
             </div>
           </div>
+          <EklienOptionsSettings defaults={defaults} onChange={onChange} />
         </div>
       )}
     </div>

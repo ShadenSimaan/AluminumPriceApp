@@ -454,6 +454,8 @@ export type SupplierRequest = {
   quotationStatus: QuotationStatus;
   /** Last imported supplier quotation (expense tracking; not on the outbound RFQ PDF) */
   supplierQuotation?: SupplierQuotationInfo;
+  /** Approved job (quote id) this request was prepared for under עבודות ביצוע. */
+  projectQuoteId?: string;
 };
 
 export type RfqSettings = {

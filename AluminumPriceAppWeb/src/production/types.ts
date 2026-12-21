@@ -282,6 +282,8 @@ export type GlassOrderEdit = {
 
 export type ManualGlassRow = {
   id: string;
+  /** Item the pane belongs to, when it was added for one. */
+  lineId?: string;
   reference: string;
   location: string;
   widthMm: number;
@@ -314,6 +316,8 @@ export type ProjectRecord = {
   /** Motor order: cable side, control, capacity / quantity corrections by row key (line id | add-on id), notes. */
   motorEdits: Record<string, MotorEdit>;
   motorNotes: string;
+  /** Motor supplier of this job (ShutterMotorSettings.suppliers id); unset = the main price list. */
+  motorSupplierId?: string;
   /** הזמנת פריקסטים: sizes typed by the user (or copied from the items), supplier, material and price per metre. */
   preframes: PreframeOrder;
   /**
@@ -321,7 +325,11 @@ export type ProjectRecord = {
    * percentage (instead of the quote's selling prices).
    */
   customerMarkup?: { enabled: boolean; percent: number };
+  /** Payments actually received from the customer for this job (analytics: received vs. approved value). */
+  payments?: ProjectPayment[];
 };
+
+export type ProjectPayment = { id: string; date: number; amount: number; note: string };
 
 /** A bar added by hand to the profile order (spare, a profile not in the templates). */
 export type ExtraProfileRow = {
@@ -362,6 +370,8 @@ export type GlassOrderStatus = "draft" | "sent" | "confirmed" | "supplied" | "ca
 /** One glass unit line sent to the factory (sizes are finished glass sizes, mm). */
 export type GlassOrderLine = {
   id: string;
+  /** The job's calculated row this line was copied from (GlassRow.key). */
+  rowKey?: string;
   reference: string;
   location: string;
   series: string;

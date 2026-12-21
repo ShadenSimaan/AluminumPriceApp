@@ -2,7 +2,7 @@
 // motor for the customer, automatic motor on roller-shutter lines and a quick size check. Motor add-ons on a
 // quotation line and the motor order are priced from here.
 import { useState } from "react";
-import { DEFAULT_SHUTTER_MOTORS, OPEN_ART_CAPACITIES, sizedMotor, type MotorCapacity, type ShutterMotorSettings } from "./shutterMotors";
+import { DEFAULT_SHUTTER_MOTORS, OPEN_ART_CAPACITIES, sizedMotor, type MotorCapacity, type MotorSupplier, type ShutterMotorSettings } from "./shutterMotors";
 
 const n = (v: string) => (v.trim() === "" || !isFinite(Number(v)) ? null : Number(v));
 const ils = (v: number) => `₪${v.toLocaleString("he-IL")}`;
@@ -148,6 +148,152 @@ export default function ShutterMotorPanel({ value, onChange }: { value: ShutterM
         ) : (
           <span className="text-slate-500">—</span>
         )}
+      </div>
+      <OtherMotorSuppliers value={value} onChange={onChange} />
+      <BoxShutterPrices value={value} onChange={onChange} />
+    </div>
+  );
+}
+
+/** Other motor suppliers (Graziani, אור תריס…): each its own products and prices; a job chooses its supplier. */
+function OtherMotorSuppliers({ value, onChange }: { value: ShutterMotorSettings; onChange: (v: ShutterMotorSettings) => void }) {
+  const setSupplier = (id: string, patch: Partial<MotorSupplier>) => onChange({ ...value, suppliers: value.suppliers.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-3" data-testid="motor-suppliers">
+      <div>
+        <div className="font-semibold text-slate-800">ספקי מנועים נוספים</div>
+        <div className="text-xs text-slate-600">לכל ספק מוצרים ומחירים משלו. בהזמנת המנועים של כל עבודה בוחרים את הספק; ספק בלי מחירון מתומחר ידנית.</div>
+      </div>
+      {value.suppliers.map((sup) => {
+        const sorted = [...sup.capacities].sort((a, b) => a.maxKg - b.maxKg);
+        return (
+          <div key={sup.id} className="rounded-lg border border-slate-200 p-2 space-y-2">
+            <div className="flex flex-wrap items-end gap-2 text-sm">
+              <label className="grid gap-0.5">
+                <span className="text-xs text-slate-500">שם הספק</span>
+                <input className="w-44 rounded-md border border-slate-300 px-2 py-0.5" defaultValue={sup.name} onBlur={(e) => e.target.value.trim() && e.target.value !== sup.name && setSupplier(sup.id, { name: e.target.value.trim() })} />
+              </label>
+              <label className="grid gap-0.5">
+                <span className="text-xs text-slate-500">טלפון</span>
+                <input className="w-32 rounded-md border border-slate-300 px-2 py-0.5" dir="ltr" defaultValue={sup.phone} onBlur={(e) => e.target.value !== sup.phone && setSupplier(sup.id, { phone: e.target.value.trim() })} />
+              </label>
+              <label className="grid gap-0.5">
+                <span className="text-xs text-slate-500">דוא״ל</span>
+                <input className="w-44 rounded-md border border-slate-300 px-2 py-0.5" dir="ltr" defaultValue={sup.email} onBlur={(e) => e.target.value !== sup.email && setSupplier(sup.id, { email: e.target.value.trim() })} />
+              </label>
+              <button type="button" className="ms-auto text-xs text-rose-700 hover:underline" onClick={() => onChange({ ...value, suppliers: value.suppliers.filter((x) => x.id !== sup.id) })}>
+                הסרת הספק
+              </button>
+            </div>
+            {sorted.length === 0 ? (
+              <div className="text-xs text-amber-700">אין עדיין מחירון — מוסיפים מנוע לכל כושר הרמה עם המחיר והדגם של הספק.</div>
+            ) : (
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-xs text-slate-500 border-b">
+                    <th className="text-start py-1 px-1">מרים עד (ק״ג)</th>
+                    <th className="text-start py-1 px-1">מחיר (₪)</th>
+                    <th className="text-start py-1 px-1">דגם / מק״ט</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {sorted.map((c, i) => (
+                    <tr key={`${i}-${c.maxKg}`} className="border-b border-slate-100">
+                      <td className="py-1 px-1">
+                        <Num value={c.maxKg} w="w-16" label="משקל מרבי" onChange={(v) => setSupplier(sup.id, { capacities: sorted.map((x, k) => (k === i ? { ...x, maxKg: v } : x)) })} />
+                      </td>
+                      <td className="py-1 px-1">
+                        <Num value={c.price} label="מחיר" onChange={(v) => setSupplier(sup.id, { capacities: sorted.map((x, k) => (k === i ? { ...x, price: v } : x)) })} />
+                      </td>
+                      <td className="py-1 px-1">
+                        <input className="w-36 rounded-md border border-slate-300 px-1.5 py-0.5 text-sm" dir="ltr" defaultValue={c.model} aria-label="דגם" onBlur={(e) => e.target.value !== c.model && setSupplier(sup.id, { capacities: sorted.map((x, k) => (k === i ? { ...x, model: e.target.value.trim() } : x)) })} />
+                      </td>
+                      <td className="py-1 px-1 text-end">
+                        <button type="button" className="text-xs text-rose-700 hover:underline" onClick={() => setSupplier(sup.id, { capacities: sorted.filter((_, k) => k !== i) })}>
+                          הסרה
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <button
+              type="button"
+              className="text-sm text-sky-700 hover:underline"
+              onClick={() => setSupplier(sup.id, { capacities: [...sorted, { maxKg: (sorted[sorted.length - 1]?.maxKg ?? 0) + 20, price: 0, model: "" }] })}
+            >
+              + הוספת מנוע
+            </button>
+          </div>
+        );
+      })}
+      <button
+        type="button"
+        className="text-sm text-sky-700 hover:underline"
+        onClick={() => onChange({ ...value, suppliers: [...value.suppliers, { id: crypto.randomUUID(), name: "ספק חדש", capacities: [], phone: "", email: "" }] })}
+      >
+        + הוספת ספק מנועים
+      </button>
+    </div>
+  );
+}
+
+/** ארגזים (Open Art) and תריסים (אור תריס): sizes from the blind frames and the prices. */
+function BoxShutterPrices({ value, onChange }: { value: ShutterMotorSettings; onChange: (v: ShutterMotorSettings) => void }) {
+  const b = value.boxes;
+  const r = value.rollerShutters;
+  const setB = (patch: Partial<typeof b>) => onChange({ ...value, boxes: { ...b, ...patch } });
+  const setR = (patch: Partial<typeof r>) => onChange({ ...value, rollerShutters: { ...r, ...patch } });
+  const field = "grid gap-0.5 text-sm";
+  return (
+    <div className="grid gap-3 md:grid-cols-2" data-testid="box-shutter-prices">
+      <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
+        <div className="font-semibold text-slate-800">ארגזי תריס — לפי משקופי העיוור</div>
+        <div className="flex flex-wrap gap-3">
+          <label className={field}>
+            <span className="text-xs text-slate-500">ספק</span>
+            <input className="w-32 rounded-md border border-slate-300 px-2 py-0.5" defaultValue={b.supplier} onBlur={(e) => e.target.value.trim() && e.target.value !== b.supplier && setB({ supplier: e.target.value.trim() })} />
+          </label>
+          <label className={field}>
+            <span className="text-xs text-slate-500">₪ למטר רץ</span>
+            <Num value={b.pricePerM} label="מחיר למטר" onChange={(v) => setB({ pricePerM: v })} />
+          </label>
+          <label className={field}>
+            <span className="text-xs text-slate-500">מינימום לארגז (מ׳)</span>
+            <Num value={b.minM} w="w-16" label="מינימום" onChange={(v) => setB({ minM: v })} />
+          </label>
+          <label className={field}>
+            <span className="text-xs text-slate-500">הפחתה מהרוחב (ס״מ)</span>
+            <Num value={b.widthDeductCm} w="w-16" label="הפחתה מהרוחב" onChange={(v) => setB({ widthDeductCm: v })} />
+          </label>
+          <label className={field}>
+            <span className="text-xs text-slate-500">הפחתה מהגובה (ס״מ)</span>
+            <Num value={b.heightDeductCm} w="w-16" label="הפחתה מהגובה" onChange={(v) => setB({ heightDeductCm: v })} />
+          </label>
+        </div>
+      </div>
+      <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
+        <div className="font-semibold text-slate-800">תריסי גלילה — לפי משקופי העיוור</div>
+        <div className="flex flex-wrap gap-3">
+          <label className={field}>
+            <span className="text-xs text-slate-500">ספק</span>
+            <input className="w-32 rounded-md border border-slate-300 px-2 py-0.5" defaultValue={r.supplier} onBlur={(e) => e.target.value.trim() && e.target.value !== r.supplier && setR({ supplier: e.target.value.trim() })} />
+          </label>
+          <label className={field}>
+            <span className="text-xs text-slate-500">₪ למ״ר</span>
+            <Num value={r.pricePerM2} label="מחיר למ״ר" onChange={(v) => setR({ pricePerM2: v })} />
+          </label>
+          <label className={field}>
+            <span className="text-xs text-slate-500">הפחתה מהרוחב (מ״מ)</span>
+            <Num value={r.widthDeductMm} w="w-16" label="הפחתה מהרוחב" onChange={(v) => setR({ widthDeductMm: v })} />
+          </label>
+          <label className={field}>
+            <span className="text-xs text-slate-500">תוספת לגובה הצד (ס״מ)</span>
+            <Num value={r.heightAddCm} w="w-16" label="תוספת לגובה" onChange={(v) => setR({ heightAddCm: v })} />
+          </label>
+        </div>
       </div>
     </div>
   );

@@ -157,7 +157,7 @@ export function scanCatalog(settings: CostingSettings, catalog: EffectiveCatalog
       continue;
     }
     if (s.series && !s.production.series) {
-      out.push({ level: "warn", area: "link", text: `״${p.name}״: לסדרה ${s.series} אין תבניות חיתוך — העלות לפי שטח, מידות זכוכית ידניות. מוסיפים תבנית ב״תבניות ייצור״` });
+      out.push({ level: "warn", area: "link", text: `״${p.name}״: לסדרה ${s.series} אין תבניות חיתוך — העלות לפי שטח, מידות זכוכית ידניות. מוסיפים תבנית בהגדרות חיתוך` });
       continue;
     }
     const linked = s.production.templateIds.map((id) => catalog.templateById.get(id)).filter((t): t is NonNullable<typeof t> => Boolean(t));

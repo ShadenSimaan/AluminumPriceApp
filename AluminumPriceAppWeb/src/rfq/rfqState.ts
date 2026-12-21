@@ -311,6 +311,7 @@ export function normalizeSupplierRequest(raw: unknown): SupplierRequest | null {
   };
   if (typeof o.supplierProfileId === "string" && o.supplierProfileId) out.supplierProfileId = o.supplierProfileId;
   if (supplierQuotation) out.supplierQuotation = supplierQuotation;
+  if (typeof o.projectQuoteId === "string" && o.projectQuoteId) out.projectQuoteId = o.projectQuoteId;
   return out;
 }
 

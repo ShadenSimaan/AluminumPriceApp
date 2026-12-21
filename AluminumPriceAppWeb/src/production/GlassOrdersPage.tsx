@@ -30,7 +30,10 @@ import {
 import { productionFilename, saveCsv, saveProductionPdf } from "./exports";
 import { ils, num2 } from "./format";
 import type { CostingSettings, GlassOrder, GlassOrderLine, GlassOrderStatus, GlassSupplierContact, ProductionState } from "./types";
-import { effectiveCatalog } from "./catalog";
+import { effectiveCatalog, newProject } from "./catalog";
+import { computeProject, quoteLike } from "./compute";
+import { applyMissing, glassOrderNeeds, supplierNeed } from "./missingData";
+import { useMissingData } from "./useMissingData";
 import { GlassPriceListEditor, GlassTypesEditor, ProfileGlassLinks, SeriesGlassConfigs } from "./SeriesGlassPanels";
 import { Collapsible, NumberField, Section, TextField, VerifyBadge } from "./ui";
 
@@ -42,12 +45,16 @@ export type GlassOrdersPageProps = {
   onSelectOrder: (id: string | undefined) => void;
   onUpdateProduction: (fn: (p: ProductionState) => ProductionState) => void;
   onOpenProduction: (quoteId: string) => void;
+  /** Opens the quotation itself (window sizes). */
+  onOpenQuote: (quoteId: string) => void;
   /** Opens the same job on the profile / hardware order pages. */
   onOpenOrders?: (kind: OrderKind, quoteId: string) => void;
   /** The glass settings view (types, build-ups per series, price list, factories). */
   settingsOpen?: boolean;
   onSettingsOpen: (open: boolean) => void;
   showToast: (message: string, variant?: "success" | "error" | "info") => void;
+  /** Shown as a section of an approved job (עבודות ביצוע): the job's header and sections are above the page. */
+  embedded?: boolean;
 };
 
 const shortDate = new Intl.DateTimeFormat("he-IL", { day: "2-digit", month: "2-digit", year: "2-digit" });
@@ -320,7 +327,7 @@ function Suppliers({ suppliers, onChange }: { suppliers: GlassSupplierContact[];
 
 // ---------------------------------------------------------------- Order editor
 
-function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen, showToast }: GlassOrdersPageProps & { order: GlassOrder; onBack: () => void }) {
+function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen, onOpenQuote, showToast, embedded, onSelectOrder }: GlassOrdersPageProps & { order: GlassOrder; onBack: () => void }) {
   const prod = state.production;
   const settings = prod.settings;
   const types = useMemo(() => new Map(settings.glassTypes.map((t) => [t.id, t])), [settings.glassTypes]);
@@ -329,6 +336,22 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
   const supplier = prod.glassSuppliers.find((s) => s.id === order.supplierId) ?? prod.glassSuppliers.find((s) => s.name === order.supplierName);
   const quote = order.quoteId ? state.quotes.find((q) => q.id === order.quoteId) : undefined;
   const totals = orderTotals(order, settings);
+  const needs = useMemo(() => {
+    const project = quote && (prod.projects[quote.id] ?? newProject(quote.id, settings));
+    const costing = quote && project && computeProject(quoteLike(quote), project, settings, effectiveCatalog(settings), state.profiles, state.shutterMotors);
+    const contact = supplierNeed(prod, "glass", supplier?.name ?? order.supplierName, order.id);
+    return [...glassOrderNeeds(order, costing, settings), ...(contact ? [contact] : [])];
+  }, [order, quote, prod, settings, supplier?.name, state.profiles, state.shutterMotors]);
+  const missing = useMissingData({
+    scope: `glass:${order.id}`,
+    needs,
+    settings,
+    onOpenQuote: quote ? () => onOpenQuote(quote.id) : undefined,
+    onSave: (list, answers) => {
+      onUpdateProduction((p) => applyMissing(p, list, answers, { quote, profiles: state.profiles, shutterMotors: state.shutterMotors, orderId: order.id }));
+      showToast("הנתונים נשמרו", "success");
+    },
+  });
   const locked = order.status !== "draft";
 
   const patch = (fn: (o: GlassOrder) => GlassOrder) =>
@@ -406,6 +429,28 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
 
   return (
     <div className="grid gap-4 w-full min-w-0">
+      {embedded ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 -mb-2">
+          {(() => {
+            const jobOrders = prod.glassOrders.filter((o) => o.quoteId && o.quoteId === order.quoteId).sort((a, b) => b.number - a.number);
+            return jobOrders.length > 1 ? (
+              <select className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm" value={order.id} onChange={(e) => onSelectOrder(e.target.value)} aria-label="בחירת הזמנת זכוכית">
+                {jobOrders.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {orderNumberText(o)} · {GLASS_ORDER_STATUS_LABELS[o.status]}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="text-sm text-slate-500">הזמנה {orderNumberText(order)}</span>
+            );
+          })()}
+          <button type="button" className="btn btn-ghost text-sm" onClick={() => onSettingsOpen(true)} title="סוגי זכוכית, הרכבים לפי סדרה, מחירון ומפעלים">
+            <Settings2 className="w-4 h-4" aria-hidden />
+            הגדרות זכוכית
+          </button>
+        </div>
+      ) : (
       <div className="quote-toolbar lg:sticky lg:top-0 z-30 px-3 sm:px-4 py-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-sm flex flex-wrap items-center gap-x-3 gap-y-2">
         <button type="button" className="btn btn-ghost px-2" onClick={onBack} aria-label="חזרה לרשימת ההזמנות">
           <ArrowRight className="w-4 h-4" />
@@ -421,6 +466,10 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
           הגדרות זכוכית
         </button>
       </div>
+      )}
+
+      {missing.bar}
+      {missing.dialog}
 
       <Section
         title={`הזמנה ${orderNumberText(order)}`}
@@ -649,7 +698,13 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
                       <TextField className="w-full min-w-[10rem]" value={l.notes} onCommit={(notes) => setLine(l.id, { notes })} />
                     </td>
                     <td className="py-1 px-1 whitespace-nowrap">
-                      {review && <VerifyBadge />}
+                      {!area ? (
+                        <button type="button" className="btn btn-secondary py-0.5 px-2 text-xs" onClick={missing.open}>
+                          השלמה
+                        </button>
+                      ) : (
+                        review && <VerifyBadge />
+                      )}
                       <button type="button" className="btn btn-ghost px-1.5 text-rose-600" aria-label="הסרת שורה" onClick={() => patch((o) => ({ ...o, lines: o.lines.filter((x) => x.id !== l.id) }))}>
                         <Trash2 className="w-4 h-4" />
                       </button>

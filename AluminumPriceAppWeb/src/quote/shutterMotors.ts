@@ -38,7 +38,36 @@ export type ShutterMotorSettings = {
   supplierEmail: string;
   /** false = not yet checked against the supplier's current list. */
   verified: boolean;
+  /** Other motor suppliers, each with its own products and prices (a job chooses its motor supplier). */
+  suppliers: MotorSupplier[];
+  /** ארגזי תריס (Open Art), sized from the blind frames. */
+  boxes: ShutterBoxSettings;
+  /** תריסי גלילה (אור תריס), sized from the blind frames. */
+  rollerShutters: RollerShutterSettings;
 };
+
+/** A motor supplier besides the main price list above. Empty `capacities` = no price list yet (priced by hand). */
+export type MotorSupplier = { id: string; name: string; capacities: MotorCapacity[]; phone: string; email: string };
+
+/** Shutter boxes: width = blind-frame width − widthDeductCm, height = blind-frame height − heightDeductCm; priced per running metre of the width (at least minM per box). */
+export type ShutterBoxSettings = { supplier: string; pricePerM: number; minM: number; widthDeductCm: number; heightDeductCm: number };
+
+/** Roller shutters: width = blind-frame width − widthDeductMm, height = blind-frame (side) height + heightAddCm; priced per m². */
+export type RollerShutterSettings = { supplier: string; pricePerM2: number; widthDeductMm: number; heightAddCm: number };
+
+export const DEFAULT_MOTOR_SUPPLIERS: MotorSupplier[] = [
+  { id: "graziani", name: "גריציאני (Graziani)", capacities: [], phone: "", email: "" },
+  { id: "or-tris", name: "אור תריס", capacities: [], phone: "", email: "" },
+];
+
+export const DEFAULT_SHUTTER_BOXES: ShutterBoxSettings = { supplier: "Open Art", pricePerM: 237, minM: 1, widthDeductCm: 4.3, heightDeductCm: 7 };
+export const DEFAULT_ROLLER_SHUTTERS: RollerShutterSettings = { supplier: "אור תריס", pricePerM2: 460, widthDeductMm: 17, heightAddCm: 3 };
+
+/** The motor settings a job orders with: the main list, or one of the other suppliers' (id from the job). */
+export function motorsForSupplier(s: ShutterMotorSettings, supplierId: string | undefined): ShutterMotorSettings {
+  const x = supplierId ? s.suppliers.find((m) => m.id === supplierId) : undefined;
+  return x ? { ...s, supplier: x.name, capacities: x.capacities, supplierPhone: x.phone, supplierEmail: x.email } : s;
+}
 
 export const OPEN_ART_CAPACITIES: MotorCapacity[] = [
   { maxKg: 16, price: 517, model: "" },
@@ -66,6 +95,9 @@ export const DEFAULT_SHUTTER_MOTORS: ShutterMotorSettings = {
   supplierPhone: "",
   supplierEmail: "",
   verified: true,
+  suppliers: DEFAULT_MOTOR_SUPPLIERS,
+  boxes: DEFAULT_SHUTTER_BOXES,
+  rollerShutters: DEFAULT_ROLLER_SHUTTERS,
 };
 
 /** An add-on that stands for a shutter motor ("מנוע חשמלי סומפי/נייס", "מנוע סיני"…). */
@@ -152,10 +184,21 @@ export function normalizeShutterMotors(raw: unknown): ShutterMotorSettings {
   const d = DEFAULT_SHUTTER_MOTORS;
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   if (!Array.isArray(r.capacities)) return structuredClone(d);
-  const capacities = (r.capacities as Record<string, any>[])
-    .filter((c) => c && num(c.maxKg, 0) > 0)
-    .map((c) => ({ maxKg: num(c.maxKg, 0), price: num(c.price, 0), model: str(c.model) }))
-    .sort((a, b) => a.maxKg - b.maxKg);
+  const caps = (raw: unknown) =>
+    (Array.isArray(raw) ? (raw as Record<string, any>[]) : [])
+      .filter((c) => c && num(c.maxKg, 0) > 0)
+      .map((c) => ({ maxKg: num(c.maxKg, 0), price: num(c.price, 0), model: str(c.model) }))
+      .sort((a, b) => a.maxKg - b.maxKg);
+  const capacities = caps(r.capacities);
+  const suppliers: MotorSupplier[] = Array.isArray(r.suppliers)
+    ? (r.suppliers as Record<string, any>[])
+        .filter((x) => x && typeof x.id === "string")
+        .map((x) => ({ id: x.id, name: str(x.name), capacities: caps(x.capacities), phone: str(x.phone), email: str(x.email) }))
+    : structuredClone(DEFAULT_MOTOR_SUPPLIERS);
+  const b = (r.boxes && typeof r.boxes === "object" ? r.boxes : {}) as Record<string, unknown>;
+  const rs = (r.rollerShutters && typeof r.rollerShutters === "object" ? r.rollerShutters : {}) as Record<string, unknown>;
+  const db = DEFAULT_SHUTTER_BOXES;
+  const dr = DEFAULT_ROLLER_SHUTTERS;
   return {
     supplier: str(r.supplier, d.supplier) || d.supplier,
     kgPerM2: num(r.kgPerM2, d.kgPerM2) || d.kgPerM2,
@@ -166,5 +209,19 @@ export function normalizeShutterMotors(raw: unknown): ShutterMotorSettings {
     supplierPhone: str(r.supplierPhone),
     supplierEmail: str(r.supplierEmail),
     verified: r.verified !== false,
+    suppliers,
+    boxes: {
+      supplier: str(b.supplier, db.supplier) || db.supplier,
+      pricePerM: num(b.pricePerM, db.pricePerM),
+      minM: num(b.minM, db.minM),
+      widthDeductCm: num(b.widthDeductCm, db.widthDeductCm),
+      heightDeductCm: num(b.heightDeductCm, db.heightDeductCm),
+    },
+    rollerShutters: {
+      supplier: str(rs.supplier, dr.supplier) || dr.supplier,
+      pricePerM2: num(rs.pricePerM2, dr.pricePerM2),
+      widthDeductMm: num(rs.widthDeductMm, dr.widthDeductMm),
+      heightAddCm: num(rs.heightAddCm, dr.heightAddCm),
+    },
   };
 }

@@ -264,7 +264,7 @@ export function ProfilesManager({ s, set, catalog }: { s: CostingSettings; set: 
             <div className="grid gap-1">
               <div className="text-xs text-slate-500">חלונות ודלתות בסדרה — לחיצה מציגה רק את הפרופילים של אותו פריט, עם החלק והנוסחה:</div>
               {seriesTemplates.length === 0 ? (
-                <div className="text-xs text-slate-400">אין תבניות ייצור לסדרה זו. מוסיפים תבנית במחירון ייצור ← תבניות ייצור.</div>
+                <div className="text-xs text-slate-400">אין תבניות ייצור לסדרה זו. מוסיפים תבנית במידות חיתוך ← הגדרות חיתוך.</div>
               ) : (
                 <div className="grid gap-1">
                   <div className="flex flex-wrap gap-1.5">
@@ -813,7 +813,7 @@ function ProfileEditor({
             <div className="font-semibold text-sm">בשימוש בחלונות ודלתות</div>
             {uses.length === 0 ? (
               <div className="text-sm text-slate-500">
-                {editing.isNew ? "אחרי ההוספה אפשר לשייך את הפרופיל לחלון או דלת" : "הפרופיל לא משמש באף תבנית"} — במחירון ייצור ← תבניות ייצור, בעריכת התבנית מוסיפים חלק עם הפרופיל ונוסחת החיתוך.
+                {editing.isNew ? "אחרי ההוספה אפשר לשייך את הפרופיל לחלון או דלת" : "הפרופיל לא משמש באף תבנית"} — במידות חיתוך ← הגדרות חיתוך, בעריכת התבנית מוסיפים חלק עם הפרופיל ונוסחת החיתוך.
               </div>
             ) : (
               <div className="border rounded-lg overflow-hidden">

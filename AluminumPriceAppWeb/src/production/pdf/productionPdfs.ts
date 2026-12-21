@@ -1,7 +1,7 @@
 // Internal production documents. Glass and hardware orders go to suppliers and carry no customer
 // prices; the cutting list and the cost report are internal.
 import { rgb, type PDFDocument, type PDFImage } from "pdf-lib";
-import { drawLine, measure } from "../../rfq/pdf/pdfText";
+import { drawLine, measure, wrap } from "../../rfq/pdf/pdfText";
 import type { HardwareNeed, ProjectCosting } from "../compute";
 import type { CustomerCostView } from "../customerCosts";
 import { OPENING_KIND_LABELS } from "../compute";
@@ -16,7 +16,10 @@ import { AXIS_LABEL, shapeKey, shapePolygon, type CutInfo } from "../cutShapes";
 import { kerfAlongBar } from "../cutting";
 import { MOTOR_CONTROL_LABELS, MOTOR_SIDE_LABELS, motorOrderTotal, motorsByCapacity, type MotorOrderRow } from "../motorOrder";
 import { ANCHOR_LABELS, BOX_ANCHOR_LABELS, blindBox, blindFrameMeters, blindProductScene, profileOverrideText, blindSectionScene, blindTotals, isBlindRowComplete, mmPair, sillSectionScene, type BlindFrameRow, type BlindFrameSpec, type BlindScene } from "../blindFrame";
+import { paneShapeCell, windowShapeCell } from "./shapeCells";
+import type { RfqItem } from "../../rfq/types";
 import { hasShutter, preframeShape, preframeTotals, rowMeters, totalHeightCm, type PreframeOrder, type PreframeRow } from "../preframeOrder";
+import type { BoxOrderRow, ShutterOrderRow } from "../boxShutterOrder";
 
 export type ProjectDocContext = {
   customerName: string;
@@ -25,6 +28,8 @@ export type ProjectDocContext = {
   dateMs: number;
   supplierName?: string;
   notes?: string;
+  /** Drawing of every quote item, by line id and by item reference (see shapeCells.itemShapes): a small shape per row. */
+  shapes?: Map<string, RfqItem>;
 };
 
 const BASIS_UNIT: Record<HardwareNeed["basis"], string> = {
@@ -71,12 +76,17 @@ export async function buildHardwareOrderPdf(
   kit.gap(6);
   const photoOf = (h: HardwareNeed) => h.image || makatImageUrl(h.makat);
   const photos = opts.photos === false ? new Map<string, PDFImage>() : await loadImages(kit.doc, rows.map(photoOf).filter((x): x is string => Boolean(x)));
-  const withPhotos = photos.size > 0;
+  /** No photo: the window the item is for, when it is for one window only. */
+  const shapeOf = (h: HardwareNeed) => {
+    const refs = [...new Set((h.uses ?? []).map((u) => u.reference))];
+    return refs.length === 1 ? windowShapeCell(ctx.shapes?.get(refs[0]), 46) : undefined;
+  };
+  const withPhotos = photos.size > 0 || rows.some((h) => shapeOf(h));
   const cols = [
-    ...(withPhotos ? [{ header: "תמונה", width: 2.4, align: "center" as const }] : []),
-    { header: "מק״ט", width: 1.8, align: "center" as const, ltr: true },
+    ...(withPhotos ? [{ header: photos.size ? "תמונה" : "צורה", width: 2.4, align: "center" as const }] : []),
+    { header: "מק״ט", width: 1.8, align: "center" as const, ltr: true, bold: true },
     { header: "תיאור", width: 6.2 },
-    { header: "כמות", width: 1.3, align: "center" as const, ltr: true },
+    { header: "כמות", width: 1.3, align: "center" as const, ltr: true, bold: true, scale: 1.15 },
     { header: "יחידה", width: 1.1, align: "center" as const },
     { header: "עבור פריטים", width: 3.2 },
     ...(opts.withPrices
@@ -103,7 +113,7 @@ export async function buildHardwareOrderPdf(
         usesText(h),
         ...(opts.withPrices ? [h.unitPrice ? fmtMoney(h.unitPrice) : "—", h.unitPrice ? fmtMoney(h.unitPrice * h.qty) : "—"] : []),
       ],
-      ...(withPhotos ? { images: [img], imageH: 42 } : {}),
+      ...(withPhotos ? (img ? { images: [img], imageH: 60 } : { drawings: [shapeOf(h)] }) : {}),
     };
   };
   // Arranged for the supplier: one block per supplier, then per catalog section, items in makat order.
@@ -150,16 +160,19 @@ export async function buildHardwareOrderPdf(
     }
   if (byRef.size) {
     kit.heading("פירוט לפי פריט בהצעה", 11);
+    const withShapes = [...byRef.keys()].some((ref) => windowShapeCell(ctx.shapes?.get(ref)));
     kit.table(
       [
+        ...(withShapes ? [{ header: "צורה", width: 2.2, align: "center" as const }] : []),
         { header: "פריט", width: 2 },
         { header: "מיקום", width: 2.4 },
         { header: "אביזרים (מק״ט × כמות)", width: 11 },
       ],
       [...byRef.entries()].map(([ref, e]) => ({
-        cells: [ref, e.location || "—", e.items.map((i) => `${i.makat} ${i.name.slice(0, 28)} × ${fmtNum(i.qty, i.qty % 1 ? 1 : 0)} ${i.unit}`).join(" · ")],
+        cells: [...(withShapes ? [""] : []), ref, e.location || "—", e.items.map((i) => `${i.makat} ${i.name} × ${fmtNum(i.qty, i.qty % 1 ? 1 : 0)} ${i.unit}`).join("\n")],
+        ...(withShapes ? { drawings: [windowShapeCell(ctx.shapes?.get(ref))] } : {}),
       })),
-      { size: 7.5 }
+      { size: 8.5 }
     );
   }
   if (ctx.notes?.trim()) {
@@ -184,7 +197,7 @@ export async function buildCuttingPdf(
   settings: { kerfMm: number; trimMm: number; minReusableMm?: number; stockLengthMm?: number },
   opts: { photos?: boolean } = {}
 ): Promise<Uint8Array> {
-  const kit = await createDoc({ title: "רשימת חיתוך פרופילים", subtitle: `${ctx.customerName} · ${ctx.quoteLabel}`, landscape: true, internal: true });
+  const kit = await createDoc({ title: "מידות חיתוך", subtitle: `${ctx.customerName} · ${ctx.quoteLabel}`, internal: true });
   const groups = [...costing.groups].sort(
     (a, b) => a.series.localeCompare(b.series, undefined, { numeric: true }) || a.makat.localeCompare(b.makat, undefined, { numeric: true })
   );
@@ -222,21 +235,21 @@ export async function buildCuttingPdf(
   ];
   {
     const gap = 6;
-    const h = 28;
+    const h = 38;
     const w = (kit.contentW - gap * (tiles.length - 1)) / tiles.length;
     kit.ensure(h + 6);
     tiles.forEach(([label, value], i) => {
       const x = right - (i + 1) * w - i * gap;
       kit.page.drawRectangle({ x, y: kit.y - h, width: w, height: h, color: FILL, borderColor: RULE, borderWidth: 0.5 });
-      drawLine(kit.page, kit.fonts, label, x + w - 6, kit.y - 11, { size: 7, color: MUTED, align: "right", docRtl: true });
-      drawLine(kit.page, kit.fonts, value, x + w - 6, kit.y - 23, { size: 11.5, bold: true, color: ACCENT, align: "right", docRtl: true });
+      drawLine(kit.page, kit.fonts, label, x + w - 6, kit.y - 13, { size: 9.5, color: MUTED, align: "right", docRtl: true });
+      drawLine(kit.page, kit.fonts, value, x + w - 6, kit.y - 31, { size: 15, bold: true, color: ACCENT, align: "right", docRtl: true });
     });
-    kit.y -= h + 4;
+    kit.y -= h + 6;
   }
   kit.text(
     `מקרא: כל שורה = מוט בקנה מידה, מימין לשמאל · ×N = מספר מוטות זהים · אפור = קצה (${fmtMm(settings.trimMm)} מ״מ) · כחול = חלק: אורך במ״מ ו(מס׳ פריט) · ירוק = שארית לשמירה${
       minReusable ? ` (${fmtMm(minReusable)}+ מ״מ)` : ""
-    } · כתום = פחת · כל חלק מצויר בצורת החיתוך שלו (ישר / 45°) כפי שבקטלוג קליל, מקווקו = צורה לאימות · L = רוחב, H = גובה · חיתוך 45° מוריד מסור ×1.41 · ריבוע משמאל = סימון חיתוך שבוצע (ריבוע לכל מוט, ״הושלם״ לכל המק״ט — ניתן לסמן במחשב או בעט)`,
+    } · כתום = פחת · כל חלק מצויר בצורת החיתוך שלו (ישר / 45°) כפי שבקטלוג קליל, מקווקו = צורה לאימות · L = רוחב, H = גובה · חיתוך 45° מוריד מסור ×1.41 · ריבוע = סימון חיתוך שבוצע (ריבוע לכל מוט, ״הושלם״ לכל המק״ט — ניתן לסמן במחשב או בעט)`,
     { size: 8.5, color: MUTED }
   );
   kit.gap(4);
@@ -261,20 +274,18 @@ export async function buildCuttingPdf(
     return [...map.values()];
   };
 
-  // Layout of a makat block, right to left: [drawing] [×N] [bar] [remnant] [tick-boxes, one per bar].
-  // The drawing is large so the profile's shape is easy to recognise at the saw.
-  const PHOTO_BOX = 92;
-  const PHOTO_W = PHOTO_BOX + 8;
+  // Layout of a makat block: a header card beside the profile's drawing (large, so its shape is easy to recognise at
+  // the saw), then every cutting pattern across the whole page: [×N] [bar], and under it the remnant and the
+  // tick-boxes, one per bar.
+  const PHOTO_BOX = 104;
   const LABEL_W = 36;
-  const STATS_W = 84;
-  const BOX = 11;
-  const BOX_GAP = 3.5;
-  const BOXES_PER_LINE = 6;
-  const CHECK_W = BOXES_PER_LINE * (BOX + BOX_GAP) + 6;
-  const BAR_H = 18;
-  const ROW_H = BAR_H + 6;
-  const HEAD_H = 34;
-  const PIECE_SIZE = 9;
+  const STATS_W = 150;
+  const BOX = 14;
+  const BOX_GAP = 4;
+  const BAR_H = 24;
+  const BOXES_PER_LINE = Math.floor((kit.contentW - LABEL_W - STATS_W) / (BOX + BOX_GAP));
+  const PIECE_SIZE = 12;
+  const SMALL_PIECE = 9;
   const form = kit.doc.getForm();
   let fieldNo = 0;
   /** A tick-box that can be ticked in the PDF viewer, and is printed as an empty box to mark by hand. */
@@ -284,61 +295,58 @@ export async function buildCuttingPdf(
     const cb = form.createCheckBox(`${name.replace(/[^A-Za-z0-9_-]/g, "_")}_${++fieldNo}`);
     cb.addToPage(kit.page, { x, y, width: size, height: size, borderColor: INK, borderWidth: 0.8, backgroundColor: rgb(1, 1, 1), textColor: rgb(0.05, 0.45, 0.2) });
   };
-  const checkLeft = kit.M + 4;
+  const barRight = right - LABEL_W;
+  const barW = barRight - kit.M;
+  const rowH = (n: number) => BAR_H + 4 + Math.max(1, Math.ceil(n / BOXES_PER_LINE)) * (BOX + BOX_GAP) + 5;
   for (const g of groups) {
     const pats = patternsOf(g);
     const img = photoOf(g.makat);
-    const photoW = img ? PHOTO_W : 0;
-    const blockRight = right - photoW;
-    const barRight = blockRight - LABEL_W;
-    const barW = barRight - (kit.M + CHECK_W + STATS_W);
-    const boxLines = (n: number) => Math.max(1, Math.ceil(n / BOXES_PER_LINE));
-    const rowH = (n: number) => Math.max(ROW_H, boxLines(n) * (BOX + BOX_GAP) + 6);
-    // Keep the header (and the whole drawing) with at least two bars, or the whole makat when it is short.
-    kit.ensure(Math.max(img ? PHOTO_BOX + 6 : 0, HEAD_H + pats.slice(0, 2).reduce((s, p) => s + rowH(p.count), 0) + 6));
-    const top = kit.y;
-    const blockPage = kit.page;
-    if (img) {
-      kit.page.drawRectangle({ x: right - PHOTO_BOX, y: top - PHOTO_BOX, width: PHOTO_BOX, height: PHOTO_BOX, color: rgb(1, 1, 1), borderColor: RULE, borderWidth: 0.6 });
-      const d = img.scaleToFit(PHOTO_BOX - 6, PHOTO_BOX - 6);
-      kit.page.drawImage(img, { x: right - PHOTO_BOX + (PHOTO_BOX - d.width) / 2, y: top - PHOTO_BOX + (PHOTO_BOX - d.height) / 2, width: d.width, height: d.height });
-    }
-    kit.page.drawRectangle({ x: kit.M, y: top - HEAD_H, width: blockRight - kit.M, height: HEAD_H, color: FILL, borderColor: RULE, borderWidth: 0.5 });
-    const textRight = blockRight - 6;
+    const cardRight = img ? right - PHOTO_BOX - 6 : right;
+    const cardW = cardRight - kit.M;
     const pieceCount = g.pieces.reduce((n, p) => n + p.count, 0);
-    drawLine(kit.page, kit.fonts, `מק״ט ${g.makat} — ${g.name} · סדרה ${g.series}`, textRight, top - 14, { size: 11, bold: true, color: INK, align: "right", docRtl: true });
-    drawLine(
-      kit.page,
-      kit.fonts,
+    const title = wrap(`מק״ט ${g.makat} — ${g.name} · סדרה ${g.series}`, kit.fonts, 14, cardW - 16, true);
+    const stats = wrap(
       `${pieceCount} חיתוכים · ${fmtNum(g.weightGm, 0)} ג׳/מ׳ · ${fmtNum(g.purchasedKg, 2)} ק״ג · ניצולת ${
         g.plan.purchasedMm ? fmtNum((g.plan.netMm / g.plan.purchasedMm) * 100, 1) : "—"
       }% · פחת ${fmtNum(g.plan.wasteRatio * 100, 1)}%${g.plan.reusableMm ? ` · שאריות לשימוש ${fmtNum(g.plan.reusableMm / 1000, 2)} מ׳` : ""}${g.supplier ? ` · ספק ${g.supplier}` : ""}`,
-      textRight,
-      top - 27,
-      { size: 8.5, color: MUTED, align: "right", docRtl: true }
+      kit.fonts,
+      11,
+      cardW - 16
     );
-    drawLine(kit.page, kit.fonts, `${g.plan.bars.length === 1 ? "מוט אחד" : `${g.plan.bars.length} מוטות`} × ${fmtMm(g.plan.stockMm)}`, kit.M + CHECK_W + STATS_W / 2, top - 21, { size: 11, bold: true, color: ACCENT, align: "center", docRtl: true });
+    const headH = Math.max(img ? PHOTO_BOX : 0, 8 + title.length * 18 + stats.length * 15 + 28);
+    // Keep the header with at least two patterns, or the whole makat when it is short.
+    kit.ensure(headH + 4 + pats.slice(0, 2).reduce((h, p) => h + rowH(p.count), 0));
+    const top = kit.y;
+    if (img) {
+      kit.page.drawRectangle({ x: right - PHOTO_BOX, y: top - headH, width: PHOTO_BOX, height: headH, color: rgb(1, 1, 1), borderColor: RULE, borderWidth: 0.6 });
+      const d = img.scaleToFit(PHOTO_BOX - 6, headH - 6);
+      kit.page.drawImage(img, { x: right - PHOTO_BOX + (PHOTO_BOX - d.width) / 2, y: top - headH + (headH - d.height) / 2, width: d.width, height: d.height });
+    }
+    kit.page.drawRectangle({ x: kit.M, y: top - headH, width: cardW, height: headH, color: FILL, borderColor: RULE, borderWidth: 0.5 });
+    title.forEach((t, n) => drawLine(kit.page, kit.fonts, t, cardRight - 8, top - 18 - n * 18, { size: 14, bold: true, color: INK, align: "right", docRtl: true }));
+    stats.forEach((t, n) => drawLine(kit.page, kit.fonts, t, cardRight - 8, top - 18 - title.length * 18 + 1 - n * 15, { size: 11, color: MUTED, align: "right", docRtl: true }));
+    const footY = top - headH + 9;
+    drawLine(kit.page, kit.fonts, `${g.plan.bars.length === 1 ? "מוט אחד" : `${g.plan.bars.length} מוטות`} × ${fmtMm(g.plan.stockMm)}`, cardRight - 8, footY, { size: 14, bold: true, color: ACCENT, align: "right", docRtl: true });
     // Whole makat done.
-    const doneBox = 15;
-    tickBox(checkLeft, top - HEAD_H / 2 - doneBox / 2, doneBox, `makat_${g.makat}_done`);
-    drawLine(kit.page, kit.fonts, "הושלם", checkLeft + doneBox + 4, top - HEAD_H / 2 - 4, { size: 10, bold: true, color: INK, align: "left", docRtl: true });
-    kit.y = top - HEAD_H - 3;
+    const doneBox = 17;
+    tickBox(kit.M + 8, footY - 3, doneBox, `makat_${g.makat}_done`);
+    drawLine(kit.page, kit.fonts, "הושלם", kit.M + 8 + doneBox + 5, footY + 1, { size: 12, bold: true, color: INK, align: "left", docRtl: true });
+    kit.y = top - headH - 5;
 
     if (g.plan.oversize.length) {
       kit.text(`חלקים ארוכים מהמוט (${g.plan.oversize.map((p) => fmtMm(p.lengthMm)).join(", ")} מ״מ) — נדרש מוט ארוך יותר או חיבור. לא נכללו בתכנית.`, {
         size: 9,
         color: WARN,
         bold: true,
-        indent: photoW,
       });
     }
 
-    for (const pat of pats) {
+    for (const [pi, pat] of pats.entries()) {
       const rh = rowH(pat.count);
-      kit.ensure(rh);
+      kit.ensure(rh + (pi === pats.length - 1 ? 18 : 0)); // the last bar keeps the line of lengths with it
       const y0 = kit.y - 2;
       const scale = barW / pat.bar.stockMm;
-      drawLine(kit.page, kit.fonts, `×${pat.count}`, blockRight - 2, y0 - 13.5, { size: 12.5, bold: true, color: ACCENT, align: "right", docRtl: false });
+      drawLine(kit.page, kit.fonts, `×${pat.count}`, right - 2, y0 - 17, { size: 15, bold: true, color: ACCENT, align: "right", docRtl: false });
       const yb = y0 - BAR_H;
       kit.page.drawRectangle({ x: barRight - barW, y: yb, width: barW, height: BAR_H, color: rgb(0.98, 0.98, 0.98), borderColor: RULE, borderWidth: 0.5 });
       let x = barRight;
@@ -360,10 +368,10 @@ export async function buildCuttingPdf(
         const fit = [
           { t: full, size: PIECE_SIZE },
           { t: len, size: PIECE_SIZE },
-          { t: len, size: 7 },
-          { t: fmtMm(c.lengthMm), size: 7 },
+          { t: len, size: SMALL_PIECE },
+          { t: fmtMm(c.lengthMm), size: SMALL_PIECE },
         ].find((o) => measure(o.t, kit.fonts, o.size, true) + 4 <= w);
-        if (fit) drawLine(kit.page, kit.fonts, fit.t, x - w / 2, fit.size === PIECE_SIZE ? textY : yb + (BAR_H - 7 * 0.72) / 2, { size: fit.size, bold: true, color: INK, align: "center", docRtl: false });
+        if (fit) drawLine(kit.page, kit.fonts, fit.t, x - w / 2, fit.size === PIECE_SIZE ? textY : yb + (BAR_H - SMALL_PIECE * 0.72) / 2, { size: fit.size, bold: true, color: INK, align: "center", docRtl: false });
         x -= w;
         // Saw loss along the bar: kerf / sin θ for an angled cut (45° → ×1.41), as in the optimiser.
         const k = kerfAlongBar(c, settings.kerfMm) * scale;
@@ -384,12 +392,12 @@ export async function buildCuttingPdf(
           borderWidth: 0.4,
         });
         const offText = fmtMm(Math.round(off));
-        if (measure(offText, kit.fonts, 8, false) + 4 <= offW)
-          drawLine(kit.page, kit.fonts, offText, barRight - barW + offW / 2, yb + (BAR_H - 8 * 0.72) / 2, { size: 8, color: reusable ? rgb(0.15, 0.45, 0.2) : WARN, align: "center", docRtl: false });
+        if (measure(offText, kit.fonts, 11, false) + 4 <= offW)
+          drawLine(kit.page, kit.fonts, offText, barRight - barW + offW / 2, yb + (BAR_H - 11 * 0.72) / 2, { size: 11, color: reusable ? rgb(0.15, 0.45, 0.2) : WARN, align: "center", docRtl: false });
       }
       const waste = off / pat.bar.stockMm;
-      drawLine(kit.page, kit.fonts, `שארית ${fmtMm(Math.round(off))} · ${fmtNum(waste * 100, 1)}%`, kit.M + CHECK_W + STATS_W - 6, y0 - 12.5, {
-        size: 8.5,
+      drawLine(kit.page, kit.fonts, `שארית ${fmtMm(Math.round(off))} · ${fmtNum(waste * 100, 1)}%`, barRight, yb - 15, {
+        size: 11,
         color: waste > 0.15 ? WARN : MUTED,
         align: "right",
         docRtl: true,
@@ -398,7 +406,7 @@ export async function buildCuttingPdf(
       for (let b = 0; b < pat.count; b++) {
         const line = Math.floor(b / BOXES_PER_LINE);
         const col = b % BOXES_PER_LINE;
-        tickBox(checkLeft + col * (BOX + BOX_GAP), y0 - (BAR_H + BOX) / 2 - line * (BOX + BOX_GAP), BOX, `bar_${g.makat}_${pat.first + b}`);
+        tickBox(barRight - STATS_W - BOX - col * (BOX + BOX_GAP), yb - 4 - BOX - line * (BOX + BOX_GAP), BOX, `bar_${g.makat}_${pat.first + b}`);
       }
       kit.y = y0 - rh + 2;
     }
@@ -416,35 +424,34 @@ export async function buildCuttingPdf(
         .sort((a, b) => b.len - a.len)
         .map((e) => `${fmtMm(e.len)}×${e.count}${e.cut?.axis ? ` ${AXIS_LABEL[e.cut.axis]}` : ""} ${cutAnglesShort(e.cut)}${e.angle && !/^90/.test(e.angle) ? ` (${e.angle})` : ""}`)
         .join(" · ")}`,
-      { size: 9.5, bold: true, color: INK, indent: kit.page === blockPage ? photoW : 0 }
+      { size: 9.5, bold: true, color: INK }
     );
-    // The block ends below the drawing.
-    if (kit.page === blockPage) kit.y = Math.min(kit.y, top - (img ? PHOTO_BOX : 0) - 2);
-    kit.gap(8);
+    kit.gap(10);
   }
 
   // ---- Item key with each item's pieces (for assembly), as one compact table.
   if (cutLines.length) {
     kit.heading("מפתח פריטים וחלקים להרכבה", 10.5);
+    const cutShapes = cutLines.map((l) => windowShapeCell(ctx.shapes?.get(l.lineId) ?? ctx.shapes?.get(l.reference)));
+    const withShapes = cutShapes.some(Boolean);
     kit.table(
       [
         { header: "מס׳", width: 0.5, align: "center", ltr: true },
-        { header: "פריט", width: 1.3 },
-        { header: "מיקום", width: 1.4 },
-        { header: "תבנית", width: 2.6 },
-        { header: "רוחב × גובה", width: 1.3, align: "center", ltr: true },
-        { header: "כמות", width: 0.6, align: "center", ltr: true },
-        { header: "חלקים (מק״ט: אורך × כמות)", width: 7.3 },
+        ...(withShapes ? [{ header: "צורה", width: 1.1, align: "center" as const }] : []),
+        { header: "פריט", width: 3 },
+        { header: "רוחב × גובה", width: 1.4, align: "center", ltr: true, bold: true },
+        { header: "כמות", width: 0.6, align: "center", ltr: true, bold: true },
+        { header: "חלקים (מק״ט: אורך × כמות)", width: 6, ltr: true },
       ],
       cutLines.map((l, i) => ({
+        ...(withShapes ? { drawings: [undefined, cutShapes[i]] } : {}),
         cells: [
           String(i + 1),
-          l.reference,
-          l.location || "—",
-          `${l.template?.name ?? "—"}${l.kind ? ` · ${OPENING_KIND_LABELS[l.kind]}` : ""}`,
-          `${l.widthMm} × ${l.heightMm}`,
+          ...(withShapes ? [""] : []),
+          `${[l.reference, l.location].filter(Boolean).join(" · ")}\n${l.template?.name ?? "—"}${l.kind ? ` · ${OPENING_KIND_LABELS[l.kind]}` : ""}`,
+          `${l.widthMm}\u00a0×\u00a0${l.heightMm}`,
           String(l.units),
-          l.pieces.map((p) => `${p.makat}: ${fmtMm(p.lengthMm)}×${p.count}`).join("  ·  "),
+          l.pieces.map((p) => `${p.makat}:\u00a0${fmtMm(p.lengthMm)}×${p.count}`).join(" · "),
         ],
         ...(l.issues.some((x) => x.level === "error") ? { color: WARN } : {}),
       })),
@@ -454,7 +461,7 @@ export async function buildCuttingPdf(
       for (const w of line.issues.filter((x) => x.level === "error" || /לא נכלל|שונה מהקטלוג/.test(x.text))) kit.text(`(${i + 1}) שימו לב: ${w.text}`, { size: 8.5, color: WARN });
 
   }
-  return kit.finish(`רשימת חיתוך · ${ctx.customerName} · ${ctx.quoteLabel}`);
+  return kit.finish(`מידות חיתוך · ${ctx.customerName} · ${ctx.quoteLabel}`);
 }
 
 /** A piece of a drawn bar in its cutting shape; (x, y) = bottom-left corner of its slot. */
@@ -484,7 +491,7 @@ function cutAnglesShort(cut: CutInfo | undefined): string {
 }
 
 export async function buildCostReportPdf(costing: ProjectCosting, ctx: ProjectDocContext): Promise<Uint8Array> {
-  const kit = await createDoc({ title: "חישוב עלויות ורווחיות", subtitle: `${ctx.customerName} · ${ctx.quoteLabel}`, landscape: true, internal: true });
+  const kit = await createDoc({ title: "חישוב עלויות ורווחיות", subtitle: `${ctx.customerName} · ${ctx.quoteLabel}`, internal: true });
   const c = costing.costs;
   const readyMade = (c.purchased ?? 0) > 0 && c.aluminum + c.glass + c.hardware + c.shutters + c.screens < 0.5;
   kit.meta([
@@ -526,9 +533,7 @@ export async function buildCostReportPdf(costing: ProjectCosting, ctx: ProjectDo
   kit.heading("עלות לפי פריט", 12);
   kit.table(
     [
-      { header: "פריט", width: 1.4 },
-      { header: "מיקום", width: 1.6 },
-      { header: "תבנית", width: 3.2 },
+      { header: "פריט", width: 3 },
       { header: "כמות", width: 0.7, align: "center", ltr: true },
       { header: "אלומיניום", width: 1.2, align: "center", ltr: true },
       { header: "זכוכית", width: 1.1, align: "center", ltr: true },
@@ -541,9 +546,7 @@ export async function buildCostReportPdf(costing: ProjectCosting, ctx: ProjectDo
     ],
     costing.lines.map((l) => ({
       cells: [
-        l.reference,
-        l.location || "—",
-        l.supplier ? `רכש מהספק ${fmtMoney(l.purchaseCost)}` : l.template?.name ?? "ללא תבנית",
+        [l.reference, l.location, l.supplier ? `רכש מהספק ${fmtMoney(l.purchaseCost)}` : l.template?.name ?? "ללא תבנית"].filter(Boolean).join("\n"),
         String(l.units),
         fmtMoney(l.aluminumCost),
         fmtMoney(l.glassCost),
@@ -672,7 +675,7 @@ export async function buildGlassFactoryOrderPdf(
   opts: { supplier?: GlassSupplierContact; withPrices?: boolean; jobLabel?: string } = {}
 ): Promise<Uint8Array> {
   const types = new Map(settings.glassTypes.map((t) => [t.id, t]));
-  const kit = await createDoc({ title: `הזמנת זכוכית ${orderNumberText(order)}`, subtitle: [order.customerName, opts.jobLabel].filter(Boolean).join(" · "), landscape: true });
+  const kit = await createDoc({ title: `הזמנת זכוכית ${orderNumberText(order)}`, subtitle: [order.customerName, opts.jobLabel].filter(Boolean).join(" · ") });
   const sup = opts.supplier;
   kit.meta([
     ["לכבוד", [order.supplierName, sup?.contact].filter(Boolean).join(" — ")],
@@ -691,10 +694,12 @@ export async function buildGlassFactoryOrderPdf(
     const area = lineAreaM2(l);
     const price = linePrice(l, settings).price;
     return {
+      drawings: [undefined, paneShapeCell(l.widthMm, l.heightMm)],
       cells: [
         String(i + 1),
-        l.reference,
-        l.location || "—",
+        "",
+        // Everything that names the pane in one column, so the sizes can be printed large on a portrait page.
+        [l.reference, l.location, l.series ? `סדרה ${l.series}` : "", l.needsReview ? "לאימות מידה" : "", l.notes].filter(Boolean).join("\n"),
         fmtMm(l.widthMm || null),
         fmtMm(l.heightMm || null),
         String(l.qty),
@@ -704,27 +709,26 @@ export async function buildGlassFactoryOrderPdf(
         fmtNum(buildThicknessMm(l.build), 1),
         area ? fmtNum(area, 2) : "—",
         ...(opts.withPrices ? [fmtMoney(price), fmtMoney(area * price)] : []),
-        [l.needsReview ? "לאימות מידה" : "", l.series ? `סדרה ${l.series}` : "", l.notes].filter(Boolean).join(" · "),
       ],
       fill: l.needsReview ? WARN_FILL : undefined,
     };
   });
   const t = orderTotals(order, settings);
   rows.push({
-    cells: ["", "סה״כ", "", "", "", String(t.units), "", "", "", "", fmtNum(t.area, 2), ...(opts.withPrices ? ["", fmtMoney(t.cost)] : []), ""],
+    cells: ["", "", "סה״כ", "", "", String(t.units), "", "", "", "", fmtNum(t.area, 2), ...(opts.withPrices ? ["", fmtMoney(t.cost)] : [])],
     bold: true,
   });
   kit.table(
     [
-      { header: "#", width: 2.5, align: "center", ltr: true },
-      { header: "פריט", width: 4.5 },
-      { header: "מיקום", width: 7 },
-      { header: "רוחב", width: 4.5, align: "center", ltr: true },
-      { header: "גובה", width: 4.5, align: "center", ltr: true },
-      { header: "כמות", width: 3.5, align: "center", ltr: true },
-      { header: "חוץ (מ״מ)", width: 7, align: "center" },
+      { header: "#", width: 2, align: "center", ltr: true },
+      { header: "צורה", width: 4.5, align: "center" },
+      { header: "פריט ומיקום", width: 13 },
+      { header: "רוחב", width: 5.5, align: "center", ltr: true, bold: true, scale: 1.15 },
+      { header: "גובה", width: 5.5, align: "center", ltr: true, bold: true, scale: 1.15 },
+      { header: "כמות", width: 4, align: "center", ltr: true, bold: true, scale: 1.15 },
+      { header: "חוץ (מ״מ)", width: 6, align: "center" },
       { header: "מרווח", width: 4.5, align: "center" },
-      { header: "פנים (מ״מ)", width: 7, align: "center" },
+      { header: "פנים (מ״מ)", width: 6, align: "center" },
       { header: "עובי", width: 4, align: "center", ltr: true },
       { header: "מ״ר", width: 4.5, align: "center", ltr: true },
       ...(opts.withPrices
@@ -733,9 +737,9 @@ export async function buildGlassFactoryOrderPdf(
             { header: "סה״כ ₪", width: 6, align: "center", ltr: true },
           ] as Column[])
         : []),
-      { header: "הערות", width: opts.withPrices ? 11 : 16 },
     ],
-    rows
+    rows,
+    { size: 10 }
   );
   kit.heading("סיכום לפי הרכב", 11);
   kit.table(
@@ -826,7 +830,7 @@ export async function buildProfileOrderPdf(
   ctx: ProjectDocContext & { color?: string },
   opts: { withPrices?: boolean; photos?: boolean } = {}
 ): Promise<Uint8Array> {
-  const kit = await createDoc({ title: `הזמנת פרופילים${ctx.supplierName ? ` — ${ctx.supplierName}` : ""}`, subtitle: `${ctx.customerName} · ${ctx.quoteLabel}`, internal: opts.withPrices });
+  const kit = await createDoc({ title: `הזמנת חומר${ctx.supplierName ? ` — ${ctx.supplierName}` : ""}`, subtitle: `${ctx.customerName} · ${ctx.quoteLabel}`, internal: opts.withPrices });
   kit.meta([
     ["לכבוד", ctx.supplierName || ""],
     ["תאריך", fmtDate(ctx.dateMs)],
@@ -865,16 +869,16 @@ export async function buildProfileOrderPdf(
           kg ? fmtNum(kg, 1) : "—",
           ...(opts.withPrices ? [r.kgPrice != null && r.barKg ? fmtMoney(r.barKg * r.kgPrice) : "—", cost != null ? fmtMoney(cost) : "—"] : []),
         ],
-        ...(withPhotos ? { images: [src ? photos.get(src) : undefined], imageH: 40 } : {}),
+        ...(withPhotos ? { images: [src ? photos.get(src) : undefined], imageH: 60 } : {}),
       };
     });
     kit.table(
       [
-        ...(withPhotos ? ([{ header: "שרטוט", width: 2, align: "center" }] as Column[]) : []),
-        { header: "מק״ט", width: 1.6, align: "center", ltr: true },
-        { header: "תיאור", width: 6 },
+        ...(withPhotos ? ([{ header: "שרטוט", width: 2.6, align: "center" }] as Column[]) : []),
+        { header: "מק״ט", width: 1.6, align: "center", ltr: true, bold: true },
+        { header: "תיאור", width: 5 },
         { header: "אורך מוט (מ׳)", width: 1.6, align: "center", ltr: true },
-        { header: "מוטות", width: 1.3, align: "center", ltr: true },
+        { header: "מוטות", width: 1.3, align: "center", ltr: true, bold: true, scale: 1.15 },
         { header: "ק״ג למוט", width: 1.5, align: "center", ltr: true },
         { header: "סה״כ ק״ג", width: 1.6, align: "center", ltr: true },
         ...(opts.withPrices
@@ -895,7 +899,7 @@ export async function buildProfileOrderPdf(
   }
   kit.gap(8);
   kit.text("נא לאשר זמינות בגוון המבוקש, מחיר ומועד אספקה. תודה.", { size: 10 });
-  return kit.finish(`הזמנת פרופילים · ${ctx.customerName} · ${ctx.quoteLabel}`);
+  return kit.finish(`הזמנת חומר · ${ctx.customerName} · ${ctx.quoteLabel}`);
 }
 
 export function profileOrderCsv(rows: ProfileOrderRow[], withPrices = false): string {
@@ -965,26 +969,28 @@ export async function buildMotorOrderPdf(
   );
 
   kit.heading("פירוט לפי פתח", 12);
+  const motorShapes = rows.map((r) => windowShapeCell(ctx.shapes?.get(r.lineId) ?? ctx.shapes?.get(r.reference)));
+  const motorWithShapes = motorShapes.some(Boolean);
   kit.table(
     [
       { header: "#", width: 0.6, align: "center", ltr: true },
-      { header: "פריט", width: 1.6 },
-      { header: "מיקום", width: 1.8 },
-      { header: "רוחב (ס״מ)", width: 1.1, align: "center", ltr: true },
-      { header: "גובה (ס״מ)", width: 1.1, align: "center", ltr: true },
+      ...(motorWithShapes ? [{ header: "צורה", width: 1.1, align: "center" as const }] : []),
+      { header: "פריט ומיקום", width: 2.6 },
+      { header: "רוחב (ס״מ)", width: 1.1, align: "center", ltr: true, bold: true },
+      { header: "גובה (ס״מ)", width: 1.1, align: "center", ltr: true, bold: true },
       { header: "משקל (ק״ג)", width: 1.1, align: "center", ltr: true },
-      { header: "מנוע (ק״ג)", width: 1.1, align: "center", ltr: true },
-      { header: "כמות", width: 0.8, align: "center", ltr: true },
+      { header: "מנוע (ק״ג)", width: 1.1, align: "center", ltr: true, bold: true },
+      { header: "כמות", width: 0.8, align: "center", ltr: true, bold: true },
       { header: "יציאת כבל", width: 1, align: "center" },
       { header: "שליטה", width: 1.2, align: "center" },
       ...(opts.withPrices ? [{ header: "מחיר", width: 1.2, align: "center" as const, ltr: true }] : []),
-      { header: "הערות", width: 2.4 },
     ],
-    rows.map((r) => ({
+    rows.map((r, i) => ({
+      ...(motorWithShapes ? { drawings: [undefined, motorShapes[i]] } : {}),
       cells: [
         String(r.no),
-        r.reference,
-        r.location || "—",
+        ...(motorWithShapes ? [""] : []),
+        [r.reference, r.location, r.model, r.note].filter(Boolean).join("\n"),
         fmtNum(r.widthCm, r.widthCm % 1 ? 1 : 0),
         fmtNum(r.heightCm, r.heightCm % 1 ? 1 : 0),
         fmtNum(r.weightKg, 1),
@@ -993,7 +999,6 @@ export async function buildMotorOrderPdf(
         MOTOR_SIDE_LABELS[r.side],
         MOTOR_CONTROL_LABELS[r.control],
         ...(opts.withPrices ? [r.price != null ? fmtMoney(r.price * r.qty) : "—"] : []),
-        [r.model, r.note].filter(Boolean).join(" · "),
       ],
       ...(r.overLimit ? { color: WARN, fill: WARN_FILL } : {}),
     })),
@@ -1073,7 +1078,7 @@ export async function buildPreframeOrderPdf(order: PreframeOrder, ctx: ProjectDo
       { col: { header: "#", width: 0.6, align: "center", ltr: true }, cell: (_r, i) => String(i + 1), total: "סה״כ" },
       { col: { header: "פריט", width: 1.6 }, cell: (r) => r.reference || "—" },
       { col: { header: "מיקום", width: 2 }, cell: (r) => r.location, optional: true },
-      { col: { header: "רוחב × גובה (ס״מ)", width: 1.6, align: "center", ltr: true }, cell: (r) => `${cmText(r.widthCm)} × ${cmText(r.heightCm)}` },
+      { col: { header: "רוחב × גובה (ס״מ)", width: 1.6, align: "center", ltr: true }, cell: (r) => `${cmText(r.widthCm)}\u00a0×\u00a0${cmText(r.heightCm)}` },
       { col: { header: "ארגז ר×ג (ס״מ)", width: 1.4, align: "center", ltr: true }, cell: (r) => (hasShutter(r) ? `${cmText(r.shutterWidthCm)} × ${cmText(r.shutterHeightCm)}` : ""), optional: true },
       { col: { header: "עובי קיר", width: 0.9, align: "center", ltr: true }, cell: (r) => (r.wallThicknessCm > 0 ? cmText(r.wallThicknessCm) : ""), optional: true },
       { col: { header: "כמות", width: 0.7, align: "center", ltr: true }, cell: (r) => String(r.qty), total: String(t.pieces) },
@@ -1130,7 +1135,7 @@ function drawScene(kit: DocKit, scene: BlindScene, left: number, top: number, bo
   }
   for (const l of scene.lines) page.drawLine({ start: { x: X(l.x1), y: Y(l.y1) }, end: { x: X(l.x2), y: Y(l.y2) }, thickness: lw(l.width ?? 0.7), color: hex(l.color), dashArray: l.dash ? [4, 3] : undefined, lineCap: 1 as never });
   for (const l of scene.labels) {
-    const size = l.size * Math.max(0.8, Math.min(1, k * 1.1));
+    const size = l.size * Math.max(0.9, Math.min(1.5, k));
     const numW = l.num ? measure(l.num, kit.fonts, size, l.bold) : 0;
     const heW = l.he ? measure(l.he, kit.fonts, size, l.bold) : 0;
     const both = numW && heW ? numW + heW + 3 : numW + heW;
@@ -1163,7 +1168,7 @@ function boxText(r: BlindFrameRow, spec: BlindFrameSpec): string {
   return b ? `${cmText(b.widthCm)} × ${b.heightCm > 0 ? cmText(b.heightCm) : "?"}` : "בלי ארגז";
 }
 
-/** The blind-frame part: the list, the order's profile sizes with the two cross-sections, and a drawing of each (with its own side views), two to a row. */
+/** The blind-frame part: the list, the order's profile sizes with the two cross-sections, and a drawing of each (with its own side views), one to a row. */
 function drawBlindFrames(kit: DocKit, rows: BlindFrameRow[], order: PreframeOrder, withPrices: boolean) {
   const spec: BlindFrameSpec = order.blindSpec;
   const bt = blindTotals(rows, order.blindPricePerM, spec);
@@ -1175,7 +1180,7 @@ function drawBlindFrames(kit: DocKit, rows: BlindFrameRow[], order: PreframeOrde
       { col: { header: "#", width: 0.6, align: "center", ltr: true }, cell: (_r, i) => String(i + 1), total: "סה״כ" },
       { col: { header: "פריט", width: 1.5 }, cell: (r) => r.reference || "—" },
       { col: { header: "מיקום", width: 1.7 }, cell: (r) => r.location, optional: true },
-      { col: { header: "חלון ר×ג (ס״מ)", width: 1.5, align: "center", ltr: true }, cell: (r) => `${cmText(r.widthCm)} × ${cmText(r.heightCm)}` },
+      { col: { header: "חלון ר×ג (ס״מ)", width: 1.5, align: "center", ltr: true }, cell: (r) => `${cmText(r.widthCm)}\u00a0×\u00a0${cmText(r.heightCm)}` },
       { col: { header: "ארגז ר×ג (ס״מ)", width: 1.4, align: "center", ltr: true }, cell: (r) => (r.box ? boxText(r, spec) : ""), optional: true },
       { col: { header: "עובי קיר", width: 0.9, align: "center", ltr: true }, cell: (r) => (r.wallThicknessCm > 0 ? cmText(r.wallThicknessCm) : ""), optional: true },
       { col: { header: "כמות", width: 0.7, align: "center", ltr: true }, cell: (r) => String(r.qty), total: String(bt.pieces) },
@@ -1229,7 +1234,7 @@ function drawBlindFrames(kit: DocKit, rows: BlindFrameRow[], order: PreframeOrde
       const right = kit.M + kit.contentW;
       const panel = (x: number, w: number, title: string, scene: BlindScene) => {
         kit.page.drawRectangle({ x: x + 3, y: top - SEC_H, width: w - 6, height: SEC_H, borderColor: RULE, borderWidth: 0.6 });
-        drawLine(kit.page, kit.fonts, title, x + w - 10, top - 13, { size: 9, bold: true, color: INK, align: "right", docRtl: true });
+        drawLine(kit.page, kit.fonts, title, x + w - 10, top - 14, { size: 11, bold: true, color: INK, align: "right", docRtl: true });
         drawScene(kit, scene, x + 10, top - 20, w - 20, SEC_H - 26, 1.6);
       };
       panel(right - wide, wide, "חתך צד — משקוף ו-U (מ״מ)", blindSectionScene(spec));
@@ -1238,12 +1243,12 @@ function drawBlindFrames(kit: DocKit, rows: BlindFrameRow[], order: PreframeOrde
     }
   }
 
-  const PER_ROW = 2;
-  const CELL_H = 300;
+  const PER_ROW = 1; // the whole page width: the frame and its side views are read off the drawing
+  const CELL_H = 340;
   kit.ensure(CELL_H + 40); // keep the heading with the first drawings
   kit.heading("שרטוטים — משקופי עיוור", 11);
   const cellW = kit.contentW / PER_ROW;
-  const TOP = 44;
+  const TOP = 62;
   for (let i = 0; i < rows.length; i += PER_ROW) {
     kit.ensure(CELL_H + 6);
     const top = kit.y;
@@ -1252,7 +1257,7 @@ function drawBlindFrames(kit: DocKit, rows: BlindFrameRow[], order: PreframeOrde
       const left = kit.M + kit.contentW - (j + 1) * cellW;
       page.drawRectangle({ x: left + 3, y: top - CELL_H, width: cellW - 6, height: CELL_H, borderColor: RULE, borderWidth: 0.6 });
       const title = [`${i + j + 1}.`, r.reference, r.location].filter(Boolean).join("  ");
-      drawLine(page, kit.fonts, title, left + cellW - 10, top - 14, { size: 9, bold: true, color: INK, align: "right", docRtl: true });
+      drawLine(page, kit.fonts, title, left + cellW - 10, top - 16, { size: 12, bold: true, color: INK, align: "right", docRtl: true });
       // the four choices as tags, right to left
       const tags: [string, ReturnType<typeof rgb>, ReturnType<typeof rgb>][] = [
         [r.connected ? "מחובר" : "לא מחובר", hex("#334155"), hex("#f1f5f9")],
@@ -1262,35 +1267,40 @@ function drawBlindFrames(kit: DocKit, rows: BlindFrameRow[], order: PreframeOrde
         ...(r.box ? [[BOX_ANCHOR_LABELS[r.boxAnchor], hex("#115e59"), hex("#ccfbf1")] as [string, ReturnType<typeof rgb>, ReturnType<typeof rgb>]] : []),
       ];
       let tx = left + cellW - 10;
+      let ty = top - 37;
       for (const [text, color, fill] of tags) {
-        const w = measure(text, kit.fonts, 7, true) + 6;
-        page.drawRectangle({ x: tx - w, y: top - 33, width: w, height: 12, color: fill, borderColor: color, borderWidth: 0.5 });
-        drawLine(page, kit.fonts, text, tx - w / 2, top - 30, { size: 7, bold: true, color, align: "center", docRtl: true });
+        const w = measure(text, kit.fonts, 9, true) + 7;
+        if (tx - w < left + 8) {
+          tx = left + cellW - 10;
+          ty -= 17;
+        }
+        page.drawRectangle({ x: tx - w, y: ty, width: w, height: 14, color: fill, borderColor: color, borderWidth: 0.5 });
+        drawLine(page, kit.fonts, text, tx - w / 2, ty + 4, { size: 9, bold: true, color, align: "center", docRtl: true });
         tx -= w + 3;
       }
-      if (r.qty > 1) drawLine(page, kit.fonts, `כמות: ${r.qty}`, left + 10, top - 14, { size: 8.5, bold: true, color: MUTED, align: "left", docRtl: true });
+      if (r.qty > 1) drawLine(page, kit.fonts, `כמות: ${r.qty}`, left + 10, top - 16, { size: 11.5, bold: true, color: MUTED, align: "left", docRtl: true });
 
-      drawScene(kit, blindProductScene(r, spec, cmText), left + 8, top - TOP, cellW - 16, CELL_H - TOP - 8, 1.1);
+      drawScene(kit, blindProductScene(r, spec, cmText), left + 8, top - TOP, cellW - 16, CELL_H - TOP - 8, 2);
     });
     kit.y = top - CELL_H - 6;
   }
-  drawLine(kit.page, kit.fonts, "מידות בס״מ · מידות הפרופילים במ״מ בחתכים שליד כל משקוף · שרטוט סכמטי (לא בקנה מידה)", kit.M + kit.contentW, kit.y - 4, { size: 7.5, color: MUTED, align: "right", docRtl: true });
-  kit.y -= 14;
+  drawLine(kit.page, kit.fonts, "מידות בס״מ · מידות הפרופילים במ״מ בחתכים שליד כל משקוף · שרטוט סכמטי (לא בקנה מידה)", kit.M + kit.contentW, kit.y - 8, { size: 9.5, color: MUTED, align: "right", docRtl: true });
+  kit.y -= 16;
 }
 
 const cmText = (cm: number) => fmtNum(cm, cm % 1 ? 1 : 0);
 
-/** One drawing per pre-frame (width × height beside its edges, the sill or an open door bottom), three to a row. */
+/** One drawing per pre-frame (width × height beside its edges, the sill or an open door bottom), two to a row. */
 function drawPreframeShapes(kit: DocKit, rows: PreframeRow[]) {
   if (!rows.length) return;
   kit.heading("שרטוטים", 11);
-  const PER_ROW = 3;
-  const CELL_H = 190;
+  const PER_ROW = 2;
+  const CELL_H = 240;
   const cellW = kit.contentW / PER_ROW;
   const BLUE = rgb(0.01, 0.52, 0.78);
-  const PAD_TOP = 50;
-  const PAD_BOTTOM = 26;
-  const PAD_SIDE = 44;
+  const PAD_TOP = 75;
+  const PAD_BOTTOM = 34;
+  const PAD_SIDE = 54;
   for (let i = 0; i < rows.length; i += PER_ROW) {
     kit.ensure(CELL_H + 6);
     const top = kit.y;
@@ -1300,9 +1310,9 @@ function drawPreframeShapes(kit: DocKit, rows: PreframeRow[]) {
       const left = kit.M + kit.contentW - (j + 1) * cellW;
       page.drawRectangle({ x: left + 3, y: top - CELL_H, width: cellW - 6, height: CELL_H, borderColor: RULE, borderWidth: 0.6 });
       const title = [`${i + j + 1}.`, r.reference, r.location].filter(Boolean).join("  ");
-      drawLine(page, kit.fonts, title, left + cellW - 10, top - 14, { size: 9, bold: true, color: INK, align: "right", docRtl: true });
+      drawLine(page, kit.fonts, title, left + cellW - 10, top - 16, { size: 12, bold: true, color: INK, align: "right", docRtl: true });
       const sub = [r.qty > 1 ? `כמות: ${r.qty}` : "", r.wallThicknessCm > 0 ? `עובי קיר: ${cmText(r.wallThicknessCm)}` : ""].filter(Boolean).join("  ·  ");
-      if (sub) drawLine(page, kit.fonts, sub, left + cellW - 10, top - 26, { size: 8, color: MUTED, align: "right", docRtl: true });
+      if (sub) drawLine(page, kit.fonts, sub, left + cellW - 10, top - 31, { size: 11, color: MUTED, align: "right", docRtl: true });
 
       const shape = preframeShape(r);
       const boxW = cellW - 6 - 2 * PAD_SIDE;
@@ -1327,21 +1337,21 @@ function drawPreframeShapes(kit: DocKit, rows: PreframeRow[]) {
         if (isBottom && r.sides === 3) seg(X(a.x), Y(a.y), X(b.x), Y(b.y), 0.8, MUTED, [3, 2]);
         else seg(X(a.x), Y(a.y), X(b.x), Y(b.y), 1.4);
       }
-      if (s) drawLine(page, kit.fonts, "תריס", X(s.x + s.width / 2), Y(s.height / 2) - 3, { size: 7.5, color: MUTED, align: "center", docRtl: true });
+      if (s) drawLine(page, kit.fonts, "תריס", X(s.x + s.width / 2), Y(s.height / 2) - 3, { size: 9.5, color: MUTED, align: "center", docRtl: true });
       const door = r.sides === 3;
-      drawLine(page, kit.fonts, door ? "דלת" : "חלון", X(w.x + w.width / 2), Y(w.y + w.height / 2) - 3, { size: door ? 10 : 7.5, bold: door, color: door ? WARN : MUTED, align: "center", docRtl: true });
+      drawLine(page, kit.fonts, door ? "דלת" : "חלון", X(w.x + w.width / 2), Y(w.y + w.height / 2) - 3, { size: door ? 13 : 11, bold: door, color: door ? WARN : MUTED, align: "center", docRtl: true });
       if (!door) {
         // the bottom sill: an amber band under the opening, named
         page.drawRectangle({ x: X(w.x) - 1.5, y: Y(shape.height) - 4, width: w.width * k + 3, height: 4, color: hex("#fcd34d"), borderColor: WARN, borderWidth: 0.6 });
-        drawLine(page, kit.fonts, "סף תחתון", X(w.x + w.width / 2), Y(shape.height) + 4, { size: 7, bold: true, color: WARN, align: "center", docRtl: true });
+        drawLine(page, kit.fonts, "סף תחתון", X(w.x + w.width / 2), Y(shape.height) + 4, { size: 9.5, bold: true, color: WARN, align: "center", docRtl: true });
       }
       if (door) {
         // what the open bottom means, on the edge itself and as a tag at the top of the drawing
-        drawLine(page, kit.fonts, "ללא סף", X(w.x + w.width / 2), Y(shape.height) + 4, { size: 7, bold: true, color: WARN, align: "center", docRtl: true });
+        drawLine(page, kit.fonts, "ללא סף", X(w.x + w.width / 2), Y(shape.height) + 4, { size: 9.5, bold: true, color: WARN, align: "center", docRtl: true });
         const tag = "דלת · 3 צדדים · ללא סף תחתון";
-        const tagW = measure(tag, kit.fonts, 8, true) + 10;
-        page.drawRectangle({ x: left + 9, y: top - 31, width: tagW, height: 14, color: WARN_FILL, borderColor: WARN, borderWidth: 0.8 });
-        drawLine(page, kit.fonts, tag, left + 9 + tagW / 2, top - 27, { size: 8, bold: true, color: WARN, align: "center", docRtl: true });
+        const tagW = measure(tag, kit.fonts, 10, true) + 10;
+        page.drawRectangle({ x: left + 9, y: top - 51, width: tagW, height: 16, color: WARN_FILL, borderColor: WARN, borderWidth: 0.8 });
+        drawLine(page, kit.fonts, tag, left + 9 + tagW / 2, top - 46.5, { size: 10, bold: true, color: WARN, align: "center", docRtl: true });
       }
 
       const tick = 3;
@@ -1349,13 +1359,13 @@ function drawPreframeShapes(kit: DocKit, rows: PreframeRow[]) {
         seg(x1, y, x2, y, 0.6, BLUE);
         seg(x1, y - tick, x1, y + tick, 0.6, BLUE);
         seg(x2, y - tick, x2, y + tick, 0.6, BLUE);
-        drawLine(page, kit.fonts, label, (x1 + x2) / 2, below ? y - 10 : y + 3, { size: 8, bold: true, color: INK, align: "center", docRtl: false });
+        drawLine(page, kit.fonts, label, (x1 + x2) / 2, below ? y - 13 : y + 3, { size: 12, bold: true, color: INK, align: "center", docRtl: false });
       };
       const vDim = (y1: number, y2: number, x: number, label: string, right: boolean, color = BLUE) => {
         seg(x, y1, x, y2, 0.6, color);
         seg(x - tick, y1, x + tick, y1, 0.6, color);
         seg(x - tick, y2, x + tick, y2, 0.6, color);
-        drawLine(page, kit.fonts, label, right ? x + 3 : x - 3, (y1 + y2) / 2 - 3, { size: 8, bold: true, color: INK, align: right ? "left" : "right", docRtl: false });
+        drawLine(page, kit.fonts, label, right ? x + 3 : x - 3, (y1 + y2) / 2 - 4, { size: 12, bold: true, color: INK, align: right ? "left" : "right", docRtl: false });
       };
       if (s) hDim(X(s.x), X(s.x + s.width), Y(0) + 6, cmText(s.width), false);
       hDim(X(w.x), X(w.x + w.width), Y(shape.height) - (door ? 6 : 10), cmText(w.width), true);
@@ -1365,7 +1375,7 @@ function drawPreframeShapes(kit: DocKit, rows: PreframeRow[]) {
     });
     kit.y = top - CELL_H - 6;
   }
-  drawLine(kit.page, kit.fonts, "מידות בס״מ", kit.M + kit.contentW, kit.y - 4, { size: 7.5, color: MUTED, align: "right", docRtl: true });
+  drawLine(kit.page, kit.fonts, "מידות בס״מ", kit.M + kit.contentW, kit.y - 8, { size: 9.5, color: MUTED, align: "right", docRtl: true });
   kit.y -= 14;
 }
 
@@ -1381,4 +1391,68 @@ export function preframeOrderCsv(order: PreframeOrder, withPrices: boolean): str
   const bBody = blind.map((r, i) => [i + 1, r.reference, r.location, r.widthCm, r.heightCm, r.qty, r.connected ? "מחובר" : "לא מחובר", r.sill ? "עם סף" : "דלת — בלי סף", r.box ? "עם ארגז" : "בלי ארגז", blindBox(r, sp)?.widthCm || "", blindBox(r, sp)?.heightCm || "", ANCHOR_LABELS[r.anchor], r.box ? ANCHOR_LABELS[r.boxAnchor] : "", r.wallThicknessCm || "", profileOverrideText(r, sp), Math.round(blindFrameMeters(r, sp) * 100) / 100, ...(withPrices ? [order.blindPricePerM ? Math.round(blindFrameMeters(r, sp) * order.blindPricePerM * 100) / 100 : ""] : []), r.note]);
   const specRows = [["מידות קבועות (מ״מ)", "שפה", sp.frameWidthMm || "", "U", mmPair(sp.uWidthMm, sp.uDepthMm), "מרחק", sp.uGapMm || "", "סף תחתון רוחב × גובה", mmPair(sp.sillDepthMm, sp.sillHeightMm), "גובה ארגז רגיל ס״מ", sp.boxHeightCm || ""]];
   return toCsv([...(rows.length ? [head, ...body, []] : []), ...specRows, bHead, ...bBody]);
+}
+
+// ---------------------------------------------------------------- Shutter boxes (Open Art) / roller shutters (אור תריס)
+
+/** הזמנת ארגזים / הזמנת תריסים — sized from the job's blind frames; every row keeps its window number. */
+export async function buildBoxShutterOrderPdf(
+  kind: "boxes" | "shutters",
+  rows: (BoxOrderRow | ShutterOrderRow)[],
+  ctx: ProjectDocContext,
+  opts: { withPrices: boolean; rule: string; priceLabel: string }
+): Promise<Uint8Array> {
+  const boxes = kind === "boxes";
+  const title = boxes ? "הזמנת ארגזי תריס" : "הזמנת תריסי גלילה";
+  const kit = await createDoc({ title, subtitle: `${ctx.customerName} · ${ctx.quoteLabel}`, internal: opts.withPrices });
+  const qty = rows.reduce((s, r) => s + r.qty, 0);
+  const total = rows.reduce((s, r) => s + r.total, 0);
+  kit.meta([
+    ["לכבוד", ctx.supplierName || ""],
+    ["תאריך", fmtDate(ctx.dateMs)],
+    ["פרויקט", ctx.customerName],
+    ["אסמכתא", ctx.quoteLabel],
+    [boxes ? "סה״כ ארגזים" : "סה״כ תריסים", String(qty)],
+  ]);
+  kit.gap(4);
+  const shapes = rows.map((r) => windowShapeCell(ctx.shapes?.get(r.reference)));
+  const withShapes = shapes.some(Boolean);
+  kit.table(
+    [
+      { header: "#", width: 0.6, align: "center", ltr: true },
+      ...(withShapes ? [{ header: "צורה", width: 1.1, align: "center" as const }] : []),
+      { header: "חלון ומיקום", width: 2.2 },
+      { header: "משקוף עיוור (ס״מ)", width: 1.6, align: "center", ltr: true },
+      { header: "רוחב (ס״מ)", width: 1.1, align: "center", ltr: true, bold: true },
+      { header: "גובה (ס״מ)", width: 1.1, align: "center", ltr: true, bold: true },
+      { header: boxes ? "מ׳ לחיוב" : "מ״ר", width: 1, align: "center", ltr: true },
+      { header: "כמות", width: 0.8, align: "center", ltr: true, bold: true },
+      ...(opts.withPrices ? [{ header: "סה״כ", width: 1.3, align: "center" as const, ltr: true }] : []),
+    ],
+    [
+      ...rows.map((r, i) => ({
+        ...(withShapes ? { drawings: [undefined, shapes[i]] } : {}),
+        cells: [
+          String(r.no),
+          ...(withShapes ? [""] : []),
+          [r.reference, r.location].filter(Boolean).join("\n"),
+          `${fmtNum(r.frameWidthCm, r.frameWidthCm % 1 ? 1 : 0)} × ${fmtNum(r.frameHeightCm, r.frameHeightCm % 1 ? 1 : 0)}`,
+          fmtNum(r.widthCm, r.widthCm % 1 ? 1 : 0),
+          fmtNum(r.heightCm, r.heightCm % 1 ? 1 : 0),
+          fmtNum("meters" in r ? r.meters : r.areaM2, 2),
+          String(r.qty),
+          ...(opts.withPrices ? [fmtMoney(r.total)] : []),
+        ],
+      })),
+      ...(opts.withPrices ? [{ cells: ["סה״כ", ...(withShapes ? [""] : []), "", "", "", "", "", String(qty), fmtMoney(total)], bold: true }] : []),
+    ],
+    { size: 9 }
+  );
+  if (opts.withPrices) kit.text(`סה״כ הזמנה (לפני מע״מ): ${fmtMoney(total)} · ${opts.priceLabel}`, { size: 11, bold: true });
+  kit.heading("הסברים", 10);
+  kit.text(opts.rule, { size: 8.5, color: MUTED });
+  kit.text("מספר החלון (למשל W-13) זהה למספר בהצעה, בשרטוטים ובמשקופי העיוור.", { size: 8.5, color: MUTED });
+  kit.gap(6);
+  kit.text("נא לאשר זמינות, מחיר ומועד אספקה. תודה.", { size: 10 });
+  return kit.finish(`${title} · ${ctx.customerName} · ${ctx.quoteLabel}`);
 }

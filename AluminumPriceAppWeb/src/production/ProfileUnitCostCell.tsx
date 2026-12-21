@@ -2,6 +2,9 @@
 // per m², and (expanded) what the expense is made of.
 import type { Profile } from "../types";
 import { COST_CATEGORY_LABELS } from "./estimates";
+import { applyMissing } from "./missingData";
+import { useMissingData } from "./useMissingData";
+import type { CostingSettings, ProductionState } from "./types";
 import { SAMPLE_SIDE_CM, SAMPLE_WASTE, type ProfileUnitCost } from "./profileUnitCost";
 
 const ils = new Intl.NumberFormat("he-IL", { style: "currency", currency: "ILS", maximumFractionDigits: 0 });
@@ -39,10 +42,26 @@ export function ProfileUnitCostCell({ cost, expanded, onToggle }: { cost: Profil
   );
 }
 
-export function ProfileUnitCostDetails({ profile, cost }: { profile: Profile; cost: ProfileUnitCost }) {
+export function ProfileUnitCostDetails({
+  profile,
+  cost,
+  settings,
+  onUpdateProduction,
+}: {
+  profile: Profile;
+  cost: ProfileUnitCost;
+  settings: CostingSettings;
+  onUpdateProduction: (fn: (p: ProductionState) => ProductionState) => void;
+}) {
+  const missing = useMissingData({
+    scope: `unitCost:${profile.id}`,
+    needs: cost.needs,
+    settings,
+    onSave: (list, answers) => onUpdateProduction((p) => applyMissing(p, list, answers)),
+  });
   const assumptions = [
     `דוגמה: ${SAMPLE_SIDE_CM}×${SAMPLE_SIDE_CM} ס״מ (1 מ״ר), יחידה אחת`,
-    cost.templateName ? `תבנית: ${cost.templateName}${cost.templateSuggested ? " (נבחרה אוטומטית)" : ""}` : cost.noCutting ? "ללא חיתוך פרופילים" : "אין תבנית חיתוך — אלומיניום לפי שטח",
+    cost.templateName ? `תבנית: ${cost.templateName}${cost.templateSuggested ? " (נבחרה אוטומטית)" : ""}` : cost.noCutting ? "ללא מידות חיתוך" : "אין תבנית חיתוך — אלומיניום לפי שטח",
     cost.series ? `סדרה ${cost.series}` : "",
     cost.sashCount ? `${cost.sashCount} כנפיים` : "",
     cost.glassName ? `זכוכית: ${cost.glassName}` : "",
@@ -55,6 +74,8 @@ export function ProfileUnitCostDetails({ profile, cost }: { profile: Profile; co
   return (
     <div className="bg-slate-50 px-4 py-3 text-xs sm:text-sm grid gap-2">
       <div className="font-semibold text-slate-800">עלות ייצור והתקנה ל-1 מ״ר — {profile.name}</div>
+      {missing.bar}
+      {missing.dialog}
       <div className="text-slate-600">{assumptions.join(" · ")}</div>
       <table className="w-full max-w-md text-sm">
         <tbody>
@@ -63,7 +84,7 @@ export function ProfileUnitCostDetails({ profile, cost }: { profile: Profile; co
               <td className="py-1 text-slate-700">{COST_CATEGORY_LABELS[p.category]}</td>
               <td className="py-1 text-left tabular-nums">
                 {p.estimated > 0.5 && (
-                  <span className="text-amber-700 text-[11px] ml-2" title="מחיר או כמות חסרים במחירון הייצור — לפי הערכה">
+                  <span className="text-amber-700 text-[11px] ml-2" title="מחיר או כמות חסרים — לפי הערכה">
                     משוער
                   </span>
                 )}
@@ -90,7 +111,7 @@ export function ProfileUnitCostDetails({ profile, cost }: { profile: Profile; co
       </table>
       {cost.estimatedTotal > 0.5 && (
         <div className="text-amber-700">
-          {ils.format(cost.estimatedTotal)} מהעלות משוערים (מחיר לק״ג, מחיר זכוכית/פרזול או עלות עבודה חסרים במחירון הייצור). השלמת המחירון תדייק את החישוב.
+          {ils.format(cost.estimatedTotal)} מהעלות משוערים (מחיר לק״ג, מחיר זכוכית/פרזול או עלות עבודה חסרים). השלמת הנתונים תדייק את החישוב.
         </div>
       )}
       {notes.length > 0 && (

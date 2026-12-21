@@ -1,6 +1,7 @@
 // FILE: src/pdfExporter.ts
 // Handles PDF export for the aluminum quote app
 
+import type { PdfEklienCatalog } from "./quote/eklienCatalogPdf";
 import type { DocumentType, PdfDocumentKind, SeriesAppendixSettings } from "./types";
 import type { RfqItem } from "./rfq/types";
 import type { DiscountMode, PriceBasis } from "./quote/pricing";
@@ -308,6 +309,8 @@ export interface PdfQuotePayload {
   glassOptions?: PdfGlassOption[];
   /** Adds the original Kalil hardware note on the main page. */
   originalHardwareNote?: boolean;
+  /** EKLIEN "קטלוג המוצרים שלך" and "אפשרויות שדרוג" (customer-safe content only). */
+  eklienCatalog?: PdfEklienCatalog;
 }
 
 export interface PdfGlassOption {

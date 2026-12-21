@@ -11,8 +11,9 @@ import { defaultSeriesAppendix, normalizeSeriesAppendix } from "./quote/series/s
 import { DEFAULT_MARKET_SETTINGS, type MarketCacheEntry, type MarketLineSnapshot, type MarketSettings } from "./market/types";
 import { defaultProductionState, linkCatalog, normalizeProductionState } from "./production/catalog";
 import { DEFAULT_SHUTTER_MOTORS, normalizeShutterMotors } from "./quote/shutterMotors";
-import { applyEklienPriceOverrides, DEFAULT_EKLIEN_DEFAULTS, normalizeEklienDefaults } from "./quote/eklienPricing";
+import { applyEklienSettings, DEFAULT_EKLIEN_DEFAULTS, normalizeEklienDefaults } from "./quote/eklienPricing";
 import { EKLIEN_CATALOG_VERSION, missingEklienProfiles } from "./quote/eklienCatalog";
+import { normalizeEklienCatalogSettings } from "./quote/eklienOptions";
 import { PROFILE_LINK_VERSION, organizeProfiles, relinkProfiles } from "./quote/profileSpec";
 
 export function uuid() {
@@ -162,7 +163,7 @@ export function normalizeState(obj: unknown): AppState {
   const linked = (Number((o as any).profileLinkVersion) || 0) < PROFILE_LINK_VERSION ? relinkProfiles(organized, linkCatalog(production.settings)) : organized;
   // EKLIEN price-list series join the catalog once (a series deleted afterwards stays deleted).
   const eklienDefaults = normalizeEklienDefaults((o as any).eklienDefaults);
-  applyEklienPriceOverrides(eklienDefaults.prices);
+  applyEklienSettings(eklienDefaults);
   const eklienCatalogVersion = EKLIEN_CATALOG_VERSION;
   const profiles =
     (Number((o as any).eklienCatalogVersion) || 0) < EKLIEN_CATALOG_VERSION
@@ -211,11 +212,12 @@ export function normalizeState(obj: unknown): AppState {
     includeProductDetails: currentRaw.includeProductDetails !== false,
     seriesAppendix: normalizeSeriesAppendix(currentRaw.seriesAppendix),
     glassOptionsSection: currentRaw.glassOptionsSection !== false,
+    ...(currentRaw.eklienCatalog ? { eklienCatalog: normalizeEklienCatalogSettings(currentRaw.eklienCatalog) } : {}),
     originalHardwareNote: currentRaw.originalHardwareNote !== false,
   };
   const uiRaw: any = o.ui ?? {};
   // Legacy "supplier_import" tab is gone — quotation prices are imported on בקשה לספק.
-  const tab: AppState["ui"]["tab"] = ["dashboard", "customer", "quotes", "catalog", "settings", "production", "costCatalog", "glassOrders", "profileOrders", "hardwareOrders", "motorOrders", "preframeOrders", "cuttingJobs"].includes(uiRaw.tab) ? uiRaw.tab :
+  const tab: AppState["ui"]["tab"] = ["dashboard", "customer", "quotes", "catalog", "settings", "production", "glassOrders", "profileOrders", "hardwareOrders", "motorOrders", "preframeOrders", "cuttingJobs", "projects", "analytics"].includes(uiRaw.tab) ? uiRaw.tab :
     uiRaw.tab === "customers" ? "customers" : uiRaw.tab === "rfq" || uiRaw.tab === "supplier_import" ? "rfq" : "quote";
   const ui = {
     tab,
@@ -229,6 +231,7 @@ export function normalizeState(obj: unknown): AppState {
     glassSettings: uiRaw.glassSettings === true,
     orderQuoteId: typeof uiRaw.orderQuoteId === "string" && quotes.some((q) => q.id === uiRaw.orderQuoteId) ? uiRaw.orderQuoteId : undefined,
     orderSettings: uiRaw.orderSettings === true,
+    projectQuoteId: typeof uiRaw.projectQuoteId === "string" && quotes.some((q) => q.id === uiRaw.projectQuoteId) ? uiRaw.projectQuoteId : undefined,
   };
   const pdfSaveFolder = typeof o.pdfSaveFolder === "string" ? o.pdfSaveFolder : undefined;
   const dimensionUnit = o.dimensionUnit === "mm" ? "mm" : "cm";

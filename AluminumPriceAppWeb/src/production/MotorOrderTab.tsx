@@ -18,6 +18,7 @@ export function MotorOrderTab({
   onExportCsv,
   onSendWhatsapp,
   onOpenSettings,
+  suppliers = [],
 }: {
   quote: Quote;
   project: ProjectRecord;
@@ -27,13 +28,15 @@ export function MotorOrderTab({
   onExportCsv: (withPrices: boolean) => void;
   onSendWhatsapp: () => void;
   onOpenSettings: () => void;
+  /** Every motor supplier (the main list first): the job chooses its supplier. */
+  suppliers?: { id: string; name: string; priced: boolean }[];
 }) {
   const all = motorOrderRows(quote.items, motors, project.motorEdits, true);
   const rows = all.filter((r) => !r.removed);
   const removed = all.filter((r) => r.removed);
   const qty = rows.reduce((s, r) => s + r.qty, 0);
   const total = motorOrderTotal(rows);
-  const over = rows.filter((r) => r.overLimit);
+  const over = rows.filter((r) => r.overLimit || r.price == null);
   const caps = [...motors.capacities].sort((a, b) => a.maxKg - b.maxKg);
   const edit = (key: string, patch: MotorEdit) =>
     updateProject((p) => {
@@ -50,7 +53,7 @@ export function MotorOrderTab({
         <>
           <button type="button" className="btn btn-ghost" onClick={onOpenSettings}>
             <Settings2 className="w-4 h-4" aria-hidden />
-            מחירון מנועים
+            מחירון מנועים ותריסים
           </button>
           <button type="button" className="btn btn-ghost" onClick={() => onExportCsv(true)} disabled={!rows.length}>
             <FileSpreadsheet className="w-4 h-4" aria-hidden />
@@ -68,6 +71,33 @@ export function MotorOrderTab({
         </>
       }
     >
+      {suppliers.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="motor-supplier">
+          <span className="text-slate-600">ספק המנועים לעבודה:</span>
+          <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
+            {suppliers.map((x) => {
+              const active = (project.motorSupplierId ?? "") === x.id;
+              return (
+                <button
+                  key={x.id || "main"}
+                  type="button"
+                  aria-pressed={active}
+                  className={`rounded-lg px-3 py-1.5 font-semibold ${active ? "bg-white text-sky-700 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
+                  onClick={() => updateProject((p) => ({ ...p, motorSupplierId: x.id || undefined }))}
+                >
+                  {x.name}
+                  {!x.priced && <span className="ms-1 text-[11px] font-normal text-amber-700">(אין מחירון)</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {caps.length === 0 && all.length > 0 && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-sm text-amber-800">
+          אין עדיין מחירון מנועים לספק {motors.supplier}. מזינים את דגמי המנועים והמחירים שלו במחירון מנועים ותריסים, או מתמחרים ידנית.
+        </div>
+      )}
       {all.length === 0 ? (
         <div className="text-sm text-slate-500">
           אין בעבודה זו פריטים עם תוספת מנוע. מסמנים ״מנוע״ בתוספות של הפריט בהצעה
@@ -84,7 +114,7 @@ export function MotorOrderTab({
           <div className="flex flex-wrap gap-2 text-sm">
             {motorsByCapacity(rows).map((s) => (
               <span key={String(s.maxKg)} className={`rounded-full border px-3 py-1 tabular-nums ${isFinite(s.maxKg) ? "border-sky-200 bg-sky-50 text-sky-800" : "border-amber-300 bg-amber-50 text-amber-800"}`}>
-                {isFinite(s.maxKg) ? `מנוע ${s.maxKg} ק״ג` : "מעל הטווח"} × {s.qty}
+                {!s.maxKg ? "לתמחור ידני" : isFinite(s.maxKg) ? `מנוע ${s.maxKg} ק״ג` : "מעל הטווח"} × {s.qty}
                 {s.price != null ? ` · ${ils.format(s.price)}` : ""}
               </span>
             ))}
@@ -124,7 +154,7 @@ export function MotorOrderTab({
                         aria-label="כושר הרמה"
                         onChange={(e) => edit(r.key, { maxKg: e.target.value ? Number(e.target.value) : undefined })}
                       >
-                        <option value="">{r.overLimit ? "לתמחור ידני ⚠" : `אוטומטי — ${r.maxKg} ק״ג`}</option>
+                        <option value="">{r.overLimit || !r.maxKg ? "לתמחור ידני ⚠" : `אוטומטי — ${r.maxKg} ק״ג`}</option>
                         {caps.map((c) => (
                           <option key={c.maxKg} value={c.maxKg}>
                             {c.maxKg} ק״ג · {ils.format(c.price)}

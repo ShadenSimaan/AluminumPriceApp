@@ -22,8 +22,10 @@ import {
 } from "./quote/windowLine";
 import { nextWindowReference } from "./quote/WindowTypeSelector";
 import ProfilePicker from "./quote/ProfilePicker";
+import ProductWizard, { type WizardShape } from "./quote/ProductWizard";
+import { isDreikipAddon, withAutoAddons } from "./quote/productConfig";
 import ItemShapePicker from "./quote/ItemShapePicker";
-import { applySuggestionToConfig, preferredType, profileWindowSuggestion, shapeInfo, type WindowSuggestion } from "./quote/profileWindow";
+import { applySuggestionToConfig, preferredType, profileWindowSuggestion, reshape, shapeInfo, type WindowSuggestion } from "./quote/profileWindow";
 import QuoteStatusSelect from "./pages/QuoteStatusSelect";
 import type { QuoteStatus } from "./quote/status";
 import type { Profile, Quote } from "./types";
@@ -35,11 +37,12 @@ import QuoteProductList from "./quote/QuoteProductList";
 import ManufacturerBadge from "./quote/ManufacturerBadge";
 import { CompanySelect, ProfileOptions } from "./quote/ProfileOptions";
 import { EklienPricingPanel } from "./quote/EklienPricingPanel";
+import { EklienCatalogPanel } from "./quote/EklienCatalogPanel";
 import { EklienLinkBanner } from "./quote/EklienLinkBanner";
 import { applyEklienToLine, DEFAULT_EKLIEN_DEFAULTS, type EklienDefaults } from "./quote/eklienPricing";
 import { eklienConfigForSeries, eklienSeriesForProfile } from "./quote/eklienCatalog";
 import { eklienConfigFromShape, withEklienShape } from "./quote/eklienShape";
-import { lineManufacturer, quoteManufacturers } from "./quote/manufacturers";
+import { EKLEIN_ID, lineManufacturer, quoteManufacturers } from "./quote/manufacturers";
 import { SeriesAppendixControls } from "./quote/series/SeriesAppendixControls";
 import { defaultSeriesAppendix, normalizeSeriesAppendix } from "./quote/series/settings";
 import DocumentHeader from "./brand/DocumentHeader";
@@ -115,7 +118,7 @@ const QUOTE_SECTIONS: { key: QuoteSection; label: string }[] = [
   { key: "customer", label: "לקוח ומסמך" },
   { key: "items", label: "פריטים" },
   { key: "terms", label: "תנאים והערות" },
-  { key: "series", label: "דפי סדרות" },
+  { key: "series", label: "דפי סדרות וקטלוג" },
 ];
 
 type QuotePageProps = {
@@ -716,7 +719,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
    * A profile was chosen: draw the window its series makes. A shape set from the previous profile is replaced; a shape
    * chosen by hand stays when the new profile makes it too, and a compound window drawn by hand is never thrown away.
    */
-  function pickProfile(id: string | undefined, chosenType?: RfqOpeningType) {
+  function pickProfile(id: string | undefined, chosenType?: RfqOpeningType, shape?: Omit<WizardShape, "type">) {
     const profile = state.profiles.find((p) => p.id === id);
     const eklienProfile = Boolean(eklienSeriesForProfile(profile));
     let editor = itemEditor;
@@ -726,6 +729,13 @@ const QuotePage: React.FC<QuotePageProps> = ({
     if (chosenType) {
       // Chosen by shape first: draw that shape with this profile, whatever was drawn before.
       if (cur?.openingType !== chosenType) editor = editorWithShape(editor, chosenType, sug);
+      // Chosen in the product steps: the drawing has the chosen sashes and fixed light.
+      if (shape && editor.configuration && editor.configuration.openingType === chosenType) {
+        const info = shapeInfo(editor.configuration);
+        if (info.structure !== shape.structure || info.count !== shape.panels) {
+          editor = withSyncedConfiguration({ ...editor, configuration: reshape(editor.configuration, shape.structure, shape.panels) });
+        }
+      }
       setShapeAuto(false);
     } else if (sug) {
       const want = preferredType(sug, parseLooseNumber(editor.heightCm));
@@ -754,6 +764,51 @@ const QuotePage: React.FC<QuotePageProps> = ({
     if (editor !== itemEditor) setItemEditor(editor);
     setActiveProfileId(id);
   }
+
+  /** Another maker was chosen in the product steps: its product, price, drawing and automatic add-ons are cleared. */
+  function clearForManufacturer() {
+    setActiveProfileId(undefined);
+    setShapeAuto(true);
+    setItemEditor({
+      ...itemEditor,
+      eklien: undefined,
+      profileId: undefined,
+      profileName: undefined,
+      unitPrice: "0",
+      manualUnitPrice: "",
+      priceBasis: "per_m2",
+      configuration: undefined,
+      configurationNeedsReview: undefined,
+      addons: itemEditor.addons
+        .filter((a) => !(a.custom && a.autoMotor))
+        .map((a) => (a.autoRule ? { ...a, checked: false, autoRule: undefined } : a)),
+    });
+  }
+
+  // Add-ons the configuration requires (the tilt-and-turn mechanism) follow the drawing and the product.
+  React.useEffect(() => {
+    if (!showAddItemModal) return;
+    setItemEditor((e) => {
+      // EKLIEN windows take their mechanism from the EKLIEN picker, not from the Klil / Alumil add-ons.
+      if (e.eklien || activeProfile?.manufacturerId === EKLEIN_ID) {
+        const cleared = e.addons.filter((a) => !a.autoRule);
+        return cleared.length === e.addons.length ? e : { ...e, addons: cleared };
+      }
+      const addons = withAutoAddons(e.addons, state.addons, e.configuration, activeProfile);
+      return addons === e.addons ? e : { ...e, addons };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-check when the drawing or the product changes
+  }, [showAddItemModal, itemEditor.configuration, activeProfile?.id, state.addons]);
+
+  // The quick-add button (+) of the app shell opens the item calculator.
+  React.useEffect(() => {
+    const open = () => {
+      setAddItemModalEditingId(null);
+      setShowAddItemModal(true);
+    };
+    window.addEventListener("aluprice:add-item", open);
+    return () => window.removeEventListener("aluprice:add-item", open);
+  }, []);
 
   /** Height typed: a profile-drawn window turns into the door of the same system at 2 m and back. */
   function editorAfterHeight(editor: LineItem): LineItem {
@@ -1110,21 +1165,15 @@ const QuotePage: React.FC<QuotePageProps> = ({
           <QuoteStatusSelect quote={savedQuote} onChange={(status) => onSetQuoteStatus(savedQuote.id, status)} />
         )}
         <SaveQuoteControl onSave={onSaveQuote} isSaved={isSaved} hasUnsavedChanges={hasUnsavedChanges} />
-        {onOpenProduction && state.current.items.length > 0 && state.current.documentType !== "payment_request" && (
+        {onOpenProduction && savedQuote?.status === "approved" && state.current.documentType !== "payment_request" && (
           <button
             type="button"
             className="btn btn-secondary"
             onClick={onOpenProduction}
-            disabled={!customerDisplayName}
-            title={
-              customerDisplayName
-                ? "חישוב עלויות ורווחיות, הזמנת זכוכית, הזמנת פרזול ורשימת חיתוך (פנימי — לא מופיע ללקוח)"
-                : "יש להזין שם לקוח ולשמור את ההצעה"
-            }
+            title="ההצעה אושרה — ייצור, הזמנות ובקשות לספק בעבודות ביצוע"
           >
             <Calculator className="w-4 h-4 shrink-0" aria-hidden />
-            חישוב עלויות
-            <span className="hidden xl:inline text-slate-400">· זכוכית · חיתוך</span>
+            לעבודת הביצוע
           </button>
         )}
         {onPrintPdf && (
@@ -1919,30 +1968,6 @@ const QuotePage: React.FC<QuotePageProps> = ({
                 </table>
               </div>
               )}
-              <div className="mt-3 flex justify-end gap-2 flex-wrap">
-                <button
-                  type="button"
-                  className="px-4 py-2 rounded-lg bg-sky-500 text-white hover:opacity-95 inline-flex items-center gap-2 text-sm font-medium"
-                  onClick={() => {
-                    setAddItemModalEditingId(null);
-                    setShowAddItemModal(true);
-                  }}
-                  aria-label="הוסף פריט"
-                >
-                  <span className="text-lg leading-none">+</span>
-                  הוסף פריט
-                </button>
-                <button
-                  type="button"
-                  className="px-4 py-2 rounded-lg bg-amber-500 text-white hover:opacity-95 inline-flex items-center gap-2 text-sm font-medium"
-                  onClick={() => setShowFreeFormInput(true)}
-                  title="הוסף תוספת חופשית"
-                  aria-label="הוסף תוספת"
-                >
-                  <span className="text-lg leading-none">+</span>
-                  הוסף תוספת
-                </button>
-              </div>
             </section>
 
             </>
@@ -1969,6 +1994,12 @@ const QuotePage: React.FC<QuotePageProps> = ({
           )}
           {section === "series" && (
             <>
+            <EklienCatalogPanel
+              items={state.current.items}
+              defaults={state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS}
+              settings={state.current.eklienCatalog}
+              onChange={(next) => updateCurrent("eklienCatalog", next)}
+            />
             <SeriesAppendixControls
               items={state.current.items}
               profiles={state.profiles}
@@ -2092,6 +2123,8 @@ const QuotePage: React.FC<QuotePageProps> = ({
       {/* Totals bar — always visible at the bottom of the window */}
       <div className="quote-totals-bar sticky z-20 -mx-1 px-3 sm:px-4 py-2 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-[0_-2px_10px_rgba(15,23,42,0.08)] flex flex-wrap sm:flex-wrap items-center gap-x-3 sm:gap-x-5 gap-y-2 text-sm">
         <div className="flex items-center gap-2" role="group" aria-label="הוספה להצעה">
+          {/* On phones the + button of the bottom bar adds a product. */}
+          <span className="hidden lg:inline-flex">
           <button
             type="button"
             className="btn bg-sky-500 border-sky-500 text-white hover:bg-sky-600"
@@ -2104,6 +2137,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
             <Plus className="w-4 h-4 shrink-0" aria-hidden />
             פריט
           </button>
+          </span>
           <button
             type="button"
             className="btn bg-amber-500 border-amber-500 text-white hover:bg-amber-600"
@@ -2503,7 +2537,15 @@ const QuotePage: React.FC<QuotePageProps> = ({
                   />
                 </div>
               </ItemStep>
-              <ItemStep n={2} title="פרופיל">
+              <ItemStep n={2} title="מוצר">
+                <ProductWizard
+                  profiles={state.profiles}
+                  manufacturers={state.manufacturers}
+                  profileId={activeProfileId ?? eklienCatalogProfileId(itemEditor)}
+                  configuration={itemEditor.configuration}
+                  onPick={(id, shape) => pickProfile(id, shape?.type, shape)}
+                  onManufacturerChange={clearForManufacturer}
+                  searchView={
                 <ProfilePicker
                   profiles={state.profiles}
                   manufacturers={state.manufacturers}
@@ -2531,6 +2573,8 @@ const QuotePage: React.FC<QuotePageProps> = ({
                           setShowAddProfileModal(true);
                         }
                       : undefined
+                  }
+                />
                   }
                 />
               </ItemStep>
@@ -2564,6 +2608,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                 inputMode="numeric"
               />
               </div>
+              {(itemEditor.eklien || activeProfile?.manufacturerId === EKLEIN_ID) && (
               <EklienPricingPanel
                 line={itemEditor}
                 onChange={(next) => {
@@ -2573,12 +2618,19 @@ const QuotePage: React.FC<QuotePageProps> = ({
                 defaults={state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS}
                 onOpenSettings={openProfilesSettings}
               />
+              )}
               <LabeledInput
                 label="פרטים"
                 value={itemEditor.details || ""}
                 onChange={(v) => setItemEditor({ ...itemEditor, details: v })}
               />
               <div>
+                {itemEditor.eklien || activeProfile?.manufacturerId === EKLEIN_ID ? (
+                  <p className="text-xs text-slate-500 mb-2" data-testid="eklien-addons-note">
+                    המנגנונים, הרשתות, הצילונים והמנועים של EKLIEN נבחרים בחלון EKLIEN למעלה. תוספות קליל ואלומיל אינן חלות על מוצר זה.
+                  </p>
+                ) : (
+                <>
                 <div className="text-sm font-medium mb-2">תוספות (מחיר ליח׳)</div>
                 <div className="flex flex-wrap gap-2">
                   {state.addons.map((a) => {
@@ -2608,7 +2660,14 @@ const QuotePage: React.FC<QuotePageProps> = ({
                               className="w-5 h-5 cursor-pointer"
                               checked={itemAddon.checked}
                               onChange={(e) =>
-                                writeAddon({ checked: e.target.checked, price: itemAddon.price, ...(itemAddon.sizedNote ? { sizedNote: itemAddon.sizedNote } : {}) })
+                                writeAddon({
+                                  checked: e.target.checked,
+                                  price: itemAddon.price,
+                                  ...(itemAddon.sizedNote ? { sizedNote: itemAddon.sizedNote } : {}),
+                                  // Ticked or unticked by hand: the automatic rule leaves it as chosen.
+                                  autoRule: undefined,
+                                  manualOff: !e.target.checked && isDreikipAddon(a.name) ? true : undefined,
+                                })
                               }
                             />
                             <span className="text-sm">{a.name}</span>
@@ -2649,6 +2708,8 @@ const QuotePage: React.FC<QuotePageProps> = ({
                     );
                   })}
                 </div>
+                </>
+                )}
                 <div className="mt-3 rounded-lg border border-sky-200 bg-sky-50/60 p-3 space-y-2">
                   <div className="text-sm font-medium text-slate-800">תוספת לפריט זה</div>
                   <p className="text-xs text-slate-600">

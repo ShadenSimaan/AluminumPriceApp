@@ -5,6 +5,7 @@
  */
 import type { PdfQuotePayload, PdfLineItem, PdfFreeFormAddition } from "./pdfExporter";
 import { drawGlassOptionsPage, ORIGINAL_HARDWARE_NOTE } from "./quote/glassOptionsPdf";
+import { drawEklienCatalog } from "./quote/eklienCatalogPdf";
 import { ADDITION_PROFILE_LABEL, documentTypeLabel, normalizeDocumentType } from "./types";
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
@@ -1233,6 +1234,10 @@ export async function buildQuotePdfBytes(payload: PdfQuotePayload): Promise<Uint
       fonts: { hebrew: hebrewFont, latin: latinFont, latinBold, hebrewChars: new Set(hebrewFont.getCharacterSet()) },
       plan: seriesPlan,
     });
+  }
+
+  if (payload.eklienCatalog && (payload.eklienCatalog.entries.length || payload.eklienCatalog.upgrades.length)) {
+    await drawEklienCatalog(doc, { hebrew: hebrewFont, latin: latinFont, latinBold, hebrewChars: new Set(hebrewFont.getCharacterSet()) }, payload.eklienCatalog);
   }
 
   if (payload.glassOptions?.length) {

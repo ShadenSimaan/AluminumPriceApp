@@ -17,10 +17,8 @@ import {
   Zap,
   Package,
   Users,
-  Settings2,
   Trash2,
   SquareDashed,
-  ReceiptText,
   Lock,
 } from "lucide-react";
 import type { AppState, Quote } from "../types";
@@ -30,11 +28,15 @@ import { effectiveCatalog, newProject } from "./catalog";
 import { computeProject, OPENING_KIND_LABELS, quoteLike, type ProjectCosting } from "./compute";
 import { COST_CATEGORY_LABELS, CONFIDENCE_LABELS, type CostCategory } from "./estimates";
 import { templateKind } from "./matching";
+import { applyMissing, clearGlassSizes, hasTypedGlass, needsFor } from "./missingData";
+import type { MissingNeed } from "./missingNeeds";
+import { useMissingData } from "./useMissingData";
 import type { ProductionState, ProjectRecord, TemplateDef } from "./types";
 import { GLASS_ORDER_STATUS_LABELS, orderNumberText } from "./glassOrders";
 import { Kpi, NumberField, Section, TextField } from "./ui";
 import { ils, num1, num2 } from "./format";
 import { jobFolderName, productionFilename, saveProductionPdf } from "./exports";
+import { itemShapes } from "./itemShapes";
 import type { ProjectDocContext } from "./pdf/productionPdfs";
 import { profileOrderRows } from "./profileOrder";
 import { motorOrderRows } from "./motorOrder";
@@ -71,14 +73,16 @@ export type ProductionPageProps = {
   onUpdateProduction: (fn: (p: ProductionState) => ProductionState) => void;
   onOpenQuote: (id: string) => void;
   onSetStatus: (id: string, status: QuoteStatus) => void;
-  onGoToCatalog: () => void;
   /** Opens the job on one of the order pages (glass, profiles, hardware). */
   onOpenOrders?: (kind: OrderKind, quoteId: string) => void;
   showToast: (message: string, variant?: "success" | "error" | "info") => void;
   /** Customer chosen on their card: their quotations are listed. */
   initialCustomerId?: string;
+  /** Shown as a section of an approved job (עבודות ביצוע): the job's header and sections are above the page. */
+  embedded?: boolean;
 };
 
+/** Production of one job; without a job (not reached from the menu any more) it lists the customers' quotations. */
 export default function ProductionPage(props: ProductionPageProps) {
   const { state, quoteId, onSelectQuote } = props;
   const quote = state.quotes.find((q) => q.id === quoteId);
@@ -118,15 +122,6 @@ export default function ProductionPage(props: ProductionPageProps) {
           <h2 className="text-xl font-semibold">ייצור ועלויות</h2>
           <p className="text-sm text-slate-500">בוחרים לקוח מהרשימה, ואז את ההצעה שלו — ונפתח הייצור והעלויות שלה: פריטים ותבניות, עלויות ורווחיות, וקישורים להזמנות ולחיתוך.</p>
         </div>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={props.onGoToCatalog}
-          title="עלויות עבודה, תריסים ורשתות, תבניות ייצור ובדיקת התאמה — ומשם גם מחירוני הזמנות"
-        >
-          <ReceiptText className="w-4 h-4" aria-hidden />
-          מחירון ייצור
-        </button>
       </div>
       {customers.length === 0 ? (
         <div className="text-slate-500 text-sm py-6 text-center">אין לקוחות. שמרו הצעה (עם שם לקוח) ואז חזרו לכאן.</div>
@@ -210,16 +205,27 @@ function ProjectView({
   onUpdateProduction,
   onOpenQuote,
   onSetStatus,
-  onGoToCatalog,
   onOpenOrders,
   showToast,
   onBack,
+  embedded,
 }: ProductionPageProps & { quote: Quote; offers: Quote[]; onBack: () => void }) {
   const [tab, setTab] = useState<Tab>(initialTab ?? "items");
   const settings = state.production.settings;
   const catalog = useMemo(() => effectiveCatalog(settings), [settings]);
   const project: ProjectRecord = state.production.projects[quote.id] ?? newProject(quote.id, settings);
   const costing = useMemo(() => computeProject(quoteLike(quote), project, settings, catalog, state.profiles, state.shutterMotors), [quote, project, settings, catalog, state.profiles, state.shutterMotors]);
+  const needs = useMemo(() => needsFor("production", costing.needs), [costing.needs]);
+  const missing = useMissingData({
+    scope: `production:${quote.id}`,
+    needs,
+    settings,
+    onOpenQuote: () => onOpenQuote(quote.id),
+    onSave: (list, answers) => {
+      onUpdateProduction((p) => applyMissing(p, list, answers, { quote, profiles: state.profiles, shutterMotors: state.shutterMotors }));
+      showToast("הנתונים נשמרו והעלויות חושבו מחדש", "success");
+    },
+  });
   const customer = customerName(state.customers, quote.customerId);
   const quoteLabel = `הצעה מס׳ ${quoteDisplayNumber(quote)}`;
 
@@ -229,7 +235,7 @@ function ProjectView({
       return { ...prod, projects: { ...prod.projects, [quote.id]: { ...fn(existing), updatedAt: Date.now() } } };
     });
 
-  const docCtx = (supplierName?: string): ProjectDocContext => ({ customerName: customer, quoteLabel, dateMs: Date.now(), supplierName });
+  const docCtx = (supplierName?: string): ProjectDocContext => ({ customerName: customer, quoteLabel, dateMs: Date.now(), supplierName, shapes: itemShapes(quote?.items ?? []) });
 
   async function exportPdf(kind: "cost_report" | "customer_costs") {
     try {
@@ -247,11 +253,11 @@ function ProjectView({
   const status = quoteStatus(quote);
   // Imported ready-made job: the page may be shown to the customer, so profit and real costs stay in the hidden part.
   const readyMade = isReadyMadeJob(costing, isEklienJob(quote, state.quotes, state.profiles, state.manufacturers));
-  const errors = costing.lines.reduce((s, l) => s + l.issues.filter((i) => i.level === "error").length, 0);
 
   return (
     <div className="grid gap-4 w-full min-w-0">
-      {/* Header */}
+      {/* Header (inside a job, the job's own header is above) */}
+      {!embedded && (
       <div className="quote-toolbar lg:sticky lg:top-0 z-30 px-3 sm:px-4 py-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-sm flex flex-wrap items-center gap-x-3 gap-y-2">
         <button type="button" className="btn btn-ghost px-2" onClick={onBack} aria-label="חזרה להצעות הלקוח" title="חזרה להצעות הלקוח">
           <ArrowRight className="w-4 h-4" />
@@ -278,18 +284,15 @@ function ProjectView({
         <button type="button" className="btn btn-secondary" onClick={() => onOpenQuote(quote.id)}>
           פתיחת ההצעה
         </button>
-        <button type="button" className="btn btn-ghost" onClick={onGoToCatalog} title="מחירון ייצור: עלויות עבודה, חיתוך ותבניות (מחירי זכוכית, פרופילים ופרזול — בדפי ההזמנות)">
-          <Settings2 className="w-4 h-4" aria-hidden />
-          מחירון ייצור
-        </button>
       </div>
+      )}
 
       {unsavedForQuote && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           בהצעה הפתוחה יש שינויים שלא נשמרו — החישוב כאן מבוסס על הגרסה השמורה. שמרו את ההצעה כדי לעדכן.
         </div>
       )}
-      {status !== "approved" && (
+      {status !== "approved" && !embedded && (
         <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900 flex flex-wrap items-center gap-2">
           <span>ההצעה עדיין לא סומנה כמאושרת. אפשר לחשב עלויות כבר עכשיו; הזמנות לספקים וחיתוך מומלץ להפיק אחרי אישור הלקוח.</span>
           <button type="button" className="btn btn-secondary py-1" onClick={() => onSetStatus(quote.id, "approved")}>
@@ -312,10 +315,11 @@ function ProjectView({
       </div>
       )}
 
-      {costing.estimates.length > 0 && <EstimatesPanel costing={costing} onGoToCatalog={onGoToCatalog} />}
-      {(costing.missing.length > 0 || errors > 0) && <MissingPanel costing={costing} errors={errors} onGoToCatalog={onGoToCatalog} />}
+      {costing.estimates.length > 0 && <EstimatesPanel costing={costing} onComplete={needs.length ? missing.open : undefined} />}
+      {missing.bar}
+      {missing.dialog}
 
-      {onOpenOrders && <OrdersStrip state={state} quote={quote} costing={costing} project={project} onOpen={(kind) => onOpenOrders(kind, quote.id)} />}
+      {onOpenOrders && !embedded && <OrdersStrip state={state} quote={quote} costing={costing} project={project} onOpen={(kind) => onOpenOrders(kind, quote.id)} />}
 
       <nav className="flex gap-1 border-b border-slate-200 overflow-x-auto" aria-label="חלקי הפרויקט">
         {TABS.filter((t) => t.key !== "internal" || readyMade).map(({ key, label, icon: Icon }) => {
@@ -339,7 +343,7 @@ function ProjectView({
         })}
       </nav>
 
-      {tab === "items" && <ItemsTab costing={costing} project={project} catalog={catalog.templates} settings={settings} updateProject={updateProject} />}
+      {tab === "items" && <ItemsTab costing={costing} project={project} catalog={catalog.templates} settings={settings} updateProject={updateProject} needs={needs} onComplete={missing.open} />}
       {(tab === "costs" || (tab === "internal" && readyMade)) && (
         <CostsTab
           key={tab}
@@ -359,7 +363,7 @@ function ProjectView({
 
 
 /** Every estimated value, so the total is never missing a cost and it is clear what is uncertain. */
-function EstimatesPanel({ costing, onGoToCatalog }: { costing: ProjectCosting; onGoToCatalog: () => void }) {
+function EstimatesPanel({ costing, onComplete }: { costing: ProjectCosting; onComplete?: () => void }) {
   const [open, setOpen] = useState(false);
   const c = costing.costs;
   const share = c.total > 0 ? c.estimatedTotal / c.total : 0;
@@ -407,43 +411,12 @@ function EstimatesPanel({ costing, onGoToCatalog }: { costing: ProjectCosting; o
             </table>
           </div>
           <div className="text-xs">
-            להחלפת הערכה במחיר אמיתי — הזינו את המחיר במחירון הייצור; החישוב מתעדכן מיד והשורה יורדת מהרשימה.
-            <button type="button" className="btn btn-secondary py-1 ms-2" onClick={onGoToCatalog}>
-              מחירון ייצור
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function MissingPanel({ costing, errors, onGoToCatalog }: { costing: ProjectCosting; errors: number; onGoToCatalog: () => void }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-      <button type="button" className="w-full flex items-center gap-2 text-start" onClick={() => setOpen((o) => !o)}>
-        <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden />
-        <span className="flex-1">
-          להשלמה במחירון: {costing.missing.length > 0 && `${costing.missing.length} נתונים חסרים (בינתיים מחושבים לפי הערכה)`}
-          {costing.missing.length > 0 && errors > 0 && " · "}
-          {errors > 0 && `${errors} בעיות בפריטים`}
-        </span>
-        <ChevronDown className={`w-4 h-4 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
-      </button>
-      {open && (
-        <div className="mt-2 grid gap-1">
-          <ul className="list-disc ps-5 grid gap-0.5">
-            {costing.missing.slice(0, 40).map((m) => (
-              <li key={m}>{m}</li>
-            ))}
-            {costing.missing.length > 40 && <li>ועוד {costing.missing.length - 40}…</li>}
-          </ul>
-          {errors > 0 && <div>בעיות בפריטים מופיעות בלשונית &quot;פריטים ותבניות&quot;.</div>}
-          <div>
-            <button type="button" className="btn btn-secondary py-1 mt-1" onClick={onGoToCatalog}>
-              השלמת מחירים במחירון הייצור
-            </button>
+            כשמזינים את הנתון האמיתי החישוב מתעדכן מיד והשורה יורדת מהרשימה.
+            {onComplete && (
+              <button type="button" className="btn btn-secondary py-1 ms-2" onClick={onComplete}>
+                השלמת נתונים
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -482,12 +455,17 @@ function ItemsTab({
   catalog,
   settings,
   updateProject,
+  needs,
+  onComplete,
 }: {
   costing: ProjectCosting;
   project: ProjectRecord;
   catalog: TemplateDef[];
   settings: AppState["production"]["settings"];
   updateProject: (fn: (p: ProjectRecord) => ProjectRecord) => void;
+  /** What is missing for the job, and the pop-up that asks for it. */
+  needs: MissingNeed[];
+  onComplete: () => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const setLine = (lineId: string, patch: Partial<ProjectRecord["lines"][string]>) =>
@@ -497,7 +475,7 @@ function ItemsTab({
   return (
     <Section
       title="פריטי ההצעה ותבניות ייצור"
-      subtitle="לכל פריט נבחרת תבנית קליל (חיתוך פרופילים ונוסחאות זכוכית). התבנית מוצעת אוטומטית לפי הסדרה וסוג הפתיחה — יש לאשר או לשנות."
+      subtitle="לכל פריט נבחרת תבנית קליל (מידות חיתוך ונוסחאות זכוכית). התבנית מוצעת אוטומטית לפי הסדרה וסוג הפתיחה — יש לאשר או לשנות."
     >
       <div className="grid gap-2">
         {costing.lines.map((l) => {
@@ -612,6 +590,27 @@ function ItemsTab({
                   ))}
                   {!isOpen && l.issues.length > 3 && <li className="text-slate-500">ועוד {l.issues.length - 3}…</li>}
                 </ul>
+              )}
+              {needs.some((n) => "lineId" in n && n.lineId === l.lineId) && (
+                <div className="px-3 pb-2">
+                  <button type="button" className="btn btn-secondary py-1 text-xs" onClick={onComplete}>
+                    השלמת נתונים
+                  </button>
+                </div>
+              )}
+              {hasTypedGlass(project, l.lineId) && (
+                <div className="px-3 pb-2 text-xs text-slate-600 flex flex-wrap items-center gap-2">
+                  <span>
+                    מידות זכוכית שהוזנו לעבודה הזו:{" "}
+                    {costing.glassRows
+                      .filter((g) => g.lineId === l.lineId && g.widthMm && g.heightMm)
+                      .map((g) => `${g.widthMm}×${g.heightMm} (${g.qty})`)
+                      .join(", ")}
+                  </span>
+                  <button type="button" className="btn btn-ghost px-2 py-0.5 text-xs" onClick={() => updateProject((p) => clearGlassSizes(p, l.lineId))}>
+                    ניקוי והזנה מחדש
+                  </button>
+                </div>
               )}
               {isOpen && !l.supplier && (
                 <div className="border-t border-slate-100 p-3 overflow-x-auto">
@@ -1338,11 +1337,11 @@ function OrdersStrip({
       detail: `${glassUnits} יחידות · ${num2.format(glassArea)} מ״ר`,
       extra: glassOrders.length ? glassOrders.map((o) => `${orderNumberText(o)} ${GLASS_ORDER_STATUS_LABELS[o.status]}`).join(" · ") : "עדיין אין הזמנה",
     },
-    { kind: "profiles", label: "הזמנת פרופילים", icon: Package, detail: `${profiles.length} מק״טים · ${bars} מוטות` },
+    { kind: "profiles", label: "הזמנת חומר", icon: Package, detail: `${profiles.length} מק״טים · ${bars} מוטות` },
     { kind: "hardware", label: "הזמנת פרזול ואביזרים", icon: Hammer, detail: `${costing.hardware.length} פריטים` },
     { kind: "motors", label: "הזמנת מנועים", icon: Zap, detail: `${motors} מנועים` },
-    { kind: "preframes", label: "הזמנת פריקסטים ומשקופי עיוור", icon: SquareDashed, detail: preframeOrderSummary(project.preframes).text || "אין עדיין" },
-    { kind: "cutting", label: "חיתוך פרופילים", icon: Scissors, detail: `${costing.groups.reduce((s, g) => s + g.plan.bars.length, 0)} מוטות לחיתוך` },
+    { kind: "preframes", label: "פריקסטים, משקופי עיוור, ארגזים ותריסים", icon: SquareDashed, detail: preframeOrderSummary(project.preframes).text || "אין עדיין" },
+    { kind: "cutting", label: "מידות חיתוך", icon: Scissors, detail: `${costing.groups.reduce((s, g) => s + g.plan.bars.length, 0)} מוטות לחיתוך` },
   ] as Card[]).filter((c) => !isEklienJob(quote, state.quotes, state.profiles, state.manufacturers) || !(EKLIEN_HIDDEN_ORDER_PAGES as readonly string[]).includes(c.kind));
   return (
     <section className="card p-3 grid gap-2" aria-label="הזמנות לספקים">

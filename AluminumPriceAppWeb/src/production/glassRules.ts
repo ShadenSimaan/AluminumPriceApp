@@ -192,7 +192,7 @@ export const DEFAULT_GLASS_PRICES: GlassPriceList = {
   verified: false,
 };
 
-export type BuildPrice = { price: number; parts: string[]; missing: string[]; fromSeries: boolean };
+export type BuildPrice = { price: number; parts: string[]; missing: string[]; missingPanes: string[]; fromSeries: boolean };
 
 /** Extra cost per m² of a coated / tinted glass type over clear glass. */
 export function coatingSurcharge(typeId: string, types: GlassType[]): number {
@@ -227,7 +227,7 @@ export function sameComposition(b: GlassBuild, cfg: GlassConfig | undefined): bo
  */
 export function priceOfBuild(b: GlassBuild, list: GlassPriceList, types: GlassType[], cfg?: GlassConfig): BuildPrice {
   const parts: string[] = [];
-  const missing: string[] = [];
+  const missingPanes: string[] = [];
   const panes = [b.outer, ...(b.inner ? [b.inner] : [])];
   let price = 0;
   let fromSeries = false;
@@ -238,7 +238,7 @@ export function priceOfBuild(b: GlassBuild, list: GlassPriceList, types: GlassTy
   } else {
     for (const p of panes) {
       const v = list.panes[p.thickness];
-      if (v == null) missing.push(`מחיר זכוכית ${p.thickness} מ״מ`);
+      if (v == null) missingPanes.push(p.thickness);
       price += v ?? 0;
       parts.push(`${p.thickness} מ״מ ₪${v ?? "?"}`);
     }
@@ -266,7 +266,7 @@ export function priceOfBuild(b: GlassBuild, list: GlassPriceList, types: GlassTy
     price += list.argonPerM2;
     parts.push(`ארגון ₪${list.argonPerM2}`);
   }
-  return { price: Math.round(price * 100) / 100, parts, missing, fromSeries };
+  return { price: Math.round(price * 100) / 100, parts, missing: missingPanes.map((t) => `מחיר זכוכית ${t} מ״מ`), missingPanes, fromSeries };
 }
 
 /**

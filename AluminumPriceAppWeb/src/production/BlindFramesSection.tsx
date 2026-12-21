@@ -2,7 +2,9 @@
 // side views that show what each one measures), a quick-add form with the four choices and the box / window sizes and
 // a live front drawing, and one card per blind frame.
 import { useState, useEffect } from "react";
-import { FileUp, Plus, Ruler, Trash2 } from "lucide-react";
+import { ClipboardCopy, FileUp, Plus, Ruler, Trash2 } from "lucide-react";
+import type { LineItem } from "../types";
+import { blindRowsFromItems } from "./boxShutterOrder";
 import { PreframeImportDialog } from "./PreframeImportDialog";
 import { RfqModal } from "../rfq/ui";
 import { ANCHOR_LABELS, effectiveSpec, PROFILE_KEYS, PROFILE_LABELS, profileOverrideText, type ProfileKey, blindFrameMeters, blindSectionScene, blindTotals, isBlindRowComplete, newBlindFrameRow, sillSectionScene, type BlindAnchor, type BlindFrameRow, type BlindFrameSpec } from "./blindFrame";
@@ -61,7 +63,10 @@ export function BlindFramesSection({
   unit,
   adding,
   onAddClose,
+  items = [],
 }: {
+  /** The job's windows: blind frames can be copied from them (window number, size, quantity). */
+  items?: LineItem[];
   order: PreframeOrder;
   set: (fn: (o: PreframeOrder) => PreframeOrder) => void;
   unit: Unit;
@@ -281,6 +286,17 @@ export function BlindFramesSection({
 
       {/* Many frames at once: from an Excel / CSV file or pasted rows */}
       <div className="flex flex-wrap gap-1">
+        {blindRowsFromItems(items, rows).length > 0 && (
+          <button
+            type="button"
+            className="btn btn-ghost text-sky-800"
+            title="מספר החלון, מיקום, רוחב, גובה וכמות מפריטי העבודה; חלון עם תריס מקבל ארגז"
+            onClick={() => set((o) => ({ ...o, blindRows: [...o.blindRows, ...blindRowsFromItems(items, o.blindRows)] }))}
+          >
+            <ClipboardCopy className="w-4 h-4" aria-hidden />
+            העתקה מפריטי העבודה ({blindRowsFromItems(items, rows).length})
+          </button>
+        )}
         <button type="button" className="btn btn-ghost text-sky-800" onClick={() => setImportOpen(true)} title="Excel / CSV, או טבלה שהודבקה — כולל הנחיה ל-AI שמסדר קובץ לא מסודר">
           <FileUp className="w-4 h-4" aria-hidden />
           ייבוא מקובץ Excel

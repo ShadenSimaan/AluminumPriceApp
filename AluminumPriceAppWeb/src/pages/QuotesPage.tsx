@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { BarChart3, ChevronDown, ChevronLeft, FilePlus2, Phone, PhoneCall, Search, Upload, UserPlus } from "lucide-react";
-import { RfqModal } from "../rfq/ui";
+import { ChevronDown, ChevronLeft, FilePlus2, Phone, PhoneCall, Search, Upload } from "lucide-react";
 import type { Customer, Quote } from "../types";
 import { customerName, dashboardStats, FOLLOW_UP_DAYS, quoteDisplayNumber, quoteMatches, quoteStatus, QUOTE_STATUSES, statusLabel, STATUS_STYLES, type QuoteStatus } from "../quote/status";
 import QuoteStatusSelect from "./QuoteStatusSelect";
@@ -27,38 +26,30 @@ type CustomerRow = {
 };
 
 /**
- * The לקוחות page — the app's home: every customer as one card each (no documents here). The month in numbers and
- * the customers to call back open from the ניתוח button. Choosing a customer opens their card, where all their quotations and
- * payment requests are listed.
+ * הצעות מחיר — the app's home: every customer in one vertical list, with the customers to call back above it.
+ * Choosing a customer opens their folder, where all their quotations and payment requests are listed.
  */
-export default function QuotesPage({
-  quotes,
-  customers,
-  onOpenQuote,
-  onSetStatus,
-  onOpenCustomer,
-  onNewCustomer,
-  onImportCustomers,
-  onNewQuoteForCustomer,
-}: {
+type QuotesPageProps = {
   quotes: Quote[];
   customers: Customer[];
   onOpenQuote: (id: string) => void;
   onSetStatus: (id: string, status: QuoteStatus) => void;
   /** Opens the customer's card (all their documents, production and orders). */
   onOpenCustomer: (customerId: string) => void;
+  /** Kept for the empty list's button. */
   onNewCustomer: () => void;
   onImportCustomers: (rows: DraftRow[]) => void;
   onNewQuoteForCustomer: (customerId: string) => void;
-}) {
+};
+
+export default function QuotesPage(props: QuotesPageProps) {
+  const { quotes, customers, onOpenQuote, onSetStatus, onOpenCustomer, onImportCustomers, onNewQuoteForCustomer } = props;
   const [importOpen, setImportOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<QuoteStatus | "all">("all");
   const [sortBy, setSortBy] = useState<SortBy>("recent");
   const stats = useMemo(() => dashboardStats(quotes), [quotes]);
-  const [followOpen, setFollowOpen] = useState(true);
-  /** The month in numbers and the customers to call back open in their own window, so the page lists only customers. */
-  const [analysisOpen, setAnalysisOpen] = useState(false);
+  const [followOpen, setFollowOpen] = useState(false);
   const now = Date.now();
 
   const rows = useMemo<CustomerRow[]>(() => {
@@ -124,32 +115,15 @@ export default function QuotesPage({
 
   return (
     <section className="card p-4 sm:p-5 w-full min-w-0 grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold">לקוחות</h2>
-          <p className="text-sm text-slate-500">כל הלקוחות. לחיצה על לקוח פותחת את הכרטיס שלו עם כל ההצעות והחשבונות.</p>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-xl font-semibold">הצעות מחיר</h2>
+          <p className="text-sm text-slate-500">לקוחות והצעות המחיר שלהם. בוחרים לקוח כדי לראות ולהכין הצעות.</p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {quotes.length > 0 && (
-            <button type="button" className="btn btn-secondary" onClick={() => setAnalysisOpen(true)} title="סיכום החודש, אחוז סגירה ולקוחות לחזור אליהם">
-              <BarChart3 className="w-4 h-4" aria-hidden />
-              ניתוח
-              {stats.followUps.length > 0 && (
-                <span className="text-xs rounded-full bg-amber-200 text-amber-900 px-1.5" title={`${stats.followUps.length} לקוחות לחזור אליהם`}>
-                  {stats.followUps.length}
-                </span>
-              )}
-            </button>
-          )}
-          <button type="button" className="btn btn-secondary" onClick={() => setImportOpen(true)} title="ייבוא לקוחות מקובץ CSV / Excel / אנשי קשר">
-            <Upload className="w-4 h-4" aria-hidden />
-            <span className="hidden sm:inline">ייבוא</span>
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={onNewCustomer}>
-            <UserPlus className="w-4 h-4" aria-hidden />
-            לקוח חדש
-          </button>
-        </div>
+        <button type="button" className="btn btn-ghost px-2 shrink-0" onClick={() => setImportOpen(true)} title="ייבוא לקוחות מקובץ CSV / Excel / אנשי קשר" aria-label="ייבוא לקוחות">
+          <Upload className="w-4 h-4" aria-hidden />
+          <span className="hidden sm:inline">ייבוא</span>
+        </button>
       </div>
       {importOpen && (
         <React.Suspense fallback={null}>
@@ -164,58 +138,39 @@ export default function QuotesPage({
         </React.Suspense>
       )}
 
-      {analysisOpen && (
-        <RfqModal title="ניתוח — סיכום ומעקב" onClose={() => setAnalysisOpen(false)} dir="rtl">
-          <div className="grid gap-3">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-              <Kpi label="הצעות פתוחות" value={String(stats.openCount)} hint={`שווי ${money.format(stats.openValue)}`} onClick={() => (setStatusFilter("sent"), setAnalysisOpen(false))} />
-              <Kpi label="אושרו החודש" value={money.format(stats.approvedThisMonthValue)} hint={`${stats.approvedThisMonthCount} הצעות`} onClick={() => (setStatusFilter("approved"), setAnalysisOpen(false))} />
-              <Kpi label="נוצרו החודש" value={String(stats.createdThisMonth)} />
-              <Kpi label="אחוז סגירה" value={stats.winRate == null ? "—" : `${Math.round(stats.winRate * 100)}%`} hint="מתוך שאושרו או נדחו" />
-            </div>
-
-          {stats.followUps.length > 0 && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50/70">
-              <button
-                type="button"
-                className="w-full flex items-center gap-2 px-3 py-2 text-start"
-                onClick={() => setFollowOpen((o) => !o)}
-                aria-expanded={followOpen}
-              >
-                <PhoneCall className="w-4 h-4 text-amber-700 shrink-0" aria-hidden />
-                <span className="font-semibold text-amber-900">לחזור ללקוח</span>
-                <span className="text-xs rounded-full bg-amber-200/70 text-amber-900 px-1.5">{stats.followUps.length}</span>
-                <span className="text-xs text-amber-800/80 truncate hidden sm:inline">נשלחו לפני {FOLLOW_UP_DAYS} ימים או יותר ועדיין אין תשובה</span>
-                <ChevronDown className={`w-4 h-4 ms-auto text-amber-800 transition-transform ${followOpen ? "rotate-180" : ""}`} aria-hidden />
-              </button>
-              {followOpen && (
-                <ul className="grid gap-1 px-2 pb-2">
-                  {stats.followUps.slice(0, 5).map((q) => {
-                    const customer = customers.find((c) => c.id === q.customerId);
-                    return (
-                      <li key={q.id} className="flex items-center gap-2 rounded-lg bg-white border border-amber-100 px-2.5 py-1.5">
-                        <button type="button" className="min-w-0 flex-1 text-start" onClick={() => onOpenQuote(q.id)}>
-                          <span className="block font-medium truncate">{customerName(customers, q.customerId)}</span>
-                          <span className="block text-xs text-slate-500">
-                            {quoteDisplayNumber(q)} · נשלחה לפני {Math.floor((now - (q.statusChangedAt ?? q.date)) / DAY)} ימים · <span dir="ltr">{money.format(q.totals?.grand ?? 0)}</span>
-                          </span>
-                        </button>
-                        {customer?.phone && (
-                          <a href={`tel:${customer.phone}`} className="btn btn-secondary px-2.5 py-1.5" aria-label={`חיוג ל${customer.name}`} title={customer.phone}>
-                            <PhoneCall className="w-4 h-4" aria-hidden />
-                          </a>
-                        )}
-                        <QuoteStatusSelect quote={q} onChange={(status) => onSetStatus(q.id, status)} />
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
+      {stats.followUps.length > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/70">
+          <button type="button" className="w-full flex items-center gap-2 px-3 py-2 text-start" onClick={() => setFollowOpen((o) => !o)} aria-expanded={followOpen}>
+            <PhoneCall className="w-4 h-4 text-amber-700 shrink-0" aria-hidden />
+            <span className="font-semibold text-amber-900">לחזור ללקוח</span>
+            <span className="text-xs rounded-full bg-amber-200/70 text-amber-900 px-1.5">{stats.followUps.length}</span>
+            <span className="text-xs text-amber-800/80 truncate hidden sm:inline">נשלחו לפני {FOLLOW_UP_DAYS} ימים או יותר ועדיין אין תשובה</span>
+            <ChevronDown className={`w-4 h-4 ms-auto text-amber-800 transition-transform ${followOpen ? "rotate-180" : ""}`} aria-hidden />
+          </button>
+          {followOpen && (
+            <ul className="grid gap-1 px-2 pb-2">
+              {stats.followUps.slice(0, 5).map((q) => {
+                const customer = customers.find((c) => c.id === q.customerId);
+                return (
+                  <li key={q.id} className="flex items-center gap-2 rounded-lg bg-white border border-amber-100 px-2.5 py-1.5">
+                    <button type="button" className="min-w-0 flex-1 text-start" onClick={() => onOpenQuote(q.id)}>
+                      <span className="block font-medium truncate">{customerName(customers, q.customerId)}</span>
+                      <span className="block text-xs text-slate-500">
+                        {quoteDisplayNumber(q)} · נשלחה לפני {Math.floor((now - (q.statusChangedAt ?? q.date)) / DAY)} ימים · <span dir="ltr">{money.format(q.totals?.grand ?? 0)}</span>
+                      </span>
+                    </button>
+                    {customer?.phone && (
+                      <a href={`tel:${customer.phone}`} className="btn btn-secondary px-2.5 py-1.5" aria-label={`חיוג ל${customer.name}`} title={customer.phone}>
+                        <PhoneCall className="w-4 h-4" aria-hidden />
+                      </a>
+                    )}
+                    <QuoteStatusSelect quote={q} onChange={(status) => onSetStatus(q.id, status)} />
+                  </li>
+                );
+              })}
+            </ul>
           )}
-            {stats.followUps.length === 0 && <div className="text-sm text-slate-500">אין לקוחות שמחכים לתשובה מעל {FOLLOW_UP_DAYS} ימים.</div>}
-          </div>
-        </RfqModal>
+        </div>
       )}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -248,18 +203,24 @@ export default function QuotesPage({
 
       {shown.length === 0 ? (
         <div className="text-center text-slate-500 py-10 text-sm">
-          {customers.length === 0 ? "עדיין אין לקוחות. מוסיפים לקוח חדש כדי להתחיל." : "אין לקוחות שמתאימים לחיפוש."}
+          {customers.length === 0 ? (
+            <button type="button" className="btn btn-primary" onClick={props.onNewCustomer}>
+              לקוח חדש
+            </button>
+          ) : (
+            "אין לקוחות שמתאימים לחיפוש."
+          )}
         </div>
       ) : (
         <>
-          <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 min-w-0">
+          <ul className="grid min-w-0 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white overflow-hidden">
             {shown.map((r) => {
               const { customer, docs, latest } = r;
               const name = customerName(customers, customer.id);
               const phone = (customer.phone ?? "").trim();
               const st = latest ? quoteStatus(latest) : undefined;
               return (
-                <li key={customer.id} className="min-w-0 rounded-xl border border-slate-200 bg-white hover:border-sky-300 hover:bg-sky-50/30 transition-colors flex items-center gap-2 p-2.5">
+                <li key={customer.id} className="min-w-0 hover:bg-sky-50/40 transition-colors flex items-center gap-2 px-3 py-2.5">
                   <button type="button" className="min-w-0 flex-1 flex items-center gap-3 text-start" onClick={() => onOpenCustomer(customer.id)} title="כרטיס הלקוח">
                     <span className="shrink-0 w-11 h-11 rounded-full bg-sky-100 text-sky-800 font-bold flex items-center justify-center text-sm" aria-hidden>
                       {customerInitials(customer.name)}
@@ -280,8 +241,7 @@ export default function QuotesPage({
                           "אין מסמכים עדיין"
                         )}
                       </span>
-                      {latest && <span className="block text-xs text-slate-400">עודכן לאחרונה: {date.format(latest.date)}</span>}
-                      {phone && <span className="block text-xs text-slate-400"><span dir="ltr">{phone}</span></span>}
+                      {latest && <span className="block text-xs text-slate-400">עודכן {date.format(latest.date)}</span>}
                     </span>
                     <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" aria-hidden />
                   </button>
@@ -304,22 +264,5 @@ export default function QuotesPage({
         </>
       )}
     </section>
-  );
-}
-
-function Kpi({ label, value, hint, onClick }: { label: string; value: string; hint?: string; onClick?: () => void }) {
-  const body = (
-    <>
-      <span className="block text-xs text-slate-500">{label}</span>
-      <span className="block text-lg font-bold tabular-nums leading-tight mt-0.5" dir="auto">{value}</span>
-      {hint && <span className="block text-[11px] text-slate-500 truncate">{hint}</span>}
-    </>
-  );
-  return onClick ? (
-    <button type="button" onClick={onClick} className="rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-start hover:border-sky-300 hover:bg-sky-50/50" title="סינון הרשימה">
-      {body}
-    </button>
-  ) : (
-    <div className="rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2">{body}</div>
   );
 }

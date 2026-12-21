@@ -58,6 +58,7 @@ export default function RfqPage({
   pdfSaveFolder,
   showToast,
   onConvertToCustomerQuote,
+  project,
 }: {
   slice: RfqSlice;
   onChange: (fn: (s: RfqSlice) => RfqSlice) => void;
@@ -65,6 +66,8 @@ export default function RfqPage({
   pdfSaveFolder?: string;
   showToast: Toast;
   onConvertToCustomerQuote?: (draft: SupplierRequest, opts: ConvertToQuoteOptions) => void;
+  /** Inside an approved job (עבודות ביצוע): only the job's requests, and a new one is prepared from the job. */
+  project?: { quoteId: string; requestIds: string[]; prepare: () => void };
 }) {
   const lang = slice.rfqSettings.uiLanguage;
   const pdfLang = slice.rfqSettings.pdfLanguage;
@@ -72,7 +75,9 @@ export default function RfqPage({
   const dir = dirOf(lang);
   const draft = slice.rfqDraft;
   /** List of saved requests, or the open request as a workspace with sections. */
-  const [view, setView] = useState<"list" | "editor">(draft ? "editor" : "list");
+  /** In a job, a request of another job (or none) left open elsewhere is not shown here. */
+  const draftHere = Boolean(draft && (!project || project.requestIds.includes(draft.id) || draft.projectQuoteId === project.quoteId));
+  const [view, setView] = useState<"list" | "editor">(draftHere ? "editor" : "list");
   const [section, setSection] = useState<RfqSection>("items");
   useEffect(() => {
     if (draft?.id) setView("editor");
@@ -148,8 +153,18 @@ export default function RfqPage({
 
   const newRequest = async () => {
     if (!(await guardDiscard())) return;
-    onChange((s) => ({ ...s, rfqDraft: createSupplierRequest({ company: s.rfqSettings.companyDefaults, defaultUnit: appDimensionUnit }) }));
+    if (project) project.prepare();
+    else onChange((s) => ({ ...s, rfqDraft: createSupplierRequest({ company: s.rfqSettings.companyDefaults, defaultUnit: appDimensionUnit }) }));
   };
+  // The + button of the job's בקשות לספק section.
+  const newRequestRef = useRef(newRequest);
+  newRequestRef.current = newRequest;
+  useEffect(() => {
+    if (!project) return;
+    const on = () => void newRequestRef.current();
+    window.addEventListener("aluprice:new-project-request", on);
+    return () => window.removeEventListener("aluprice:new-project-request", on);
+  }, [project]);
 
   const open = async (id: string) => {
     if (draft?.id === id && !dirty) return;
@@ -231,30 +246,30 @@ export default function RfqPage({
     </div>
   );
 
-  const sortedSaved = [...slice.supplierRequests].sort((a, b) => b.updatedAt - a.updatedAt);
+  const sortedSaved = [...slice.supplierRequests].filter((r) => !project || project.requestIds.includes(r.id)).sort((a, b) => b.updatedAt - a.updatedAt);
   const costSummary = draft ? sumSupplierCostsIls(draft) : null;
   const pricedCount = draft ? draft.items.filter((it) => it.supplierPrice).length : 0;
 
   return (
     <div dir={dir} lang={lang} className="grid gap-4 w-full">
-      {view === "list" || !draft ? (
+      {view === "list" || !draft || !draftHere ? (
         <>
         {/* Header */}
         <section className="card p-4 w-full flex flex-wrap items-center justify-between gap-3">
-          <DocumentHeader title={d.featureTitle} subtitle={d.ui.noPricing} />
+          <DocumentHeader title={project ? "בקשות לספק לעבודה זו" : d.featureTitle} subtitle={project ? "הוכנה אוטומטית מההצעה שאושרה — בודקים, עורכים, מפיקים PDF ושולחים לספק. ללא מחירי הלקוח." : d.ui.noPricing} />
           <div className="flex flex-wrap items-center gap-3">
             <Field group label={d.ui.interfaceLanguage}>
               <Segmented<RfqLanguage> value={lang} onChange={(v) => setSettings({ uiLanguage: v })} options={[{ value: "he", label: "עברית" }, { value: "en", label: "English" }]} />
             </Field>
-            {draft && (
+            {draft && draftHere && (
               <Btn variant="primary" onClick={() => setView("editor")}>
                 {lang === "he" ? "המשך עריכה" : "Continue editing"}: <bdi>{draft.projectName || formatRfqNumber(draft.number) || d.ui.untitled}</bdi>
               </Btn>
             )}
             <Btn variant="success" onClick={() => void newRequest()}>
-              + {d.ui.newRequest}
+              + {project ? "בקשה חדשה מהעבודה" : d.ui.newRequest}
             </Btn>
-            <Btn onClick={() => requestFileRef.current?.click()}>{d.ui.importRequestFile}</Btn>
+            {!project && <Btn onClick={() => requestFileRef.current?.click()}>{d.ui.importRequestFile}</Btn>}
             <input
               ref={requestFileRef}
               type="file"

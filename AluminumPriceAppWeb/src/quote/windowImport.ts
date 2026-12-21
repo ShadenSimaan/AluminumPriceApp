@@ -1,4 +1,5 @@
 // Turn a window schedule (CSV / Excel) into quotation lines with a real opening layout.
+import { findProfileFor, withAutoAddons } from "./productConfig";
 import type { Addon, LineItem, Profile } from "../types";
 import type { ImportRow, RowMessage } from "../rfq/import/importer";
 import {
@@ -160,7 +161,11 @@ export function quoteLineFromWindow(
   addonText = "",
   rowText = ""
 ): { line: LineItem; matchedProfile: boolean; unmatchedAddons: string[] } {
-  const profile = matchProfile(profileText, profiles) ?? (profileText.trim() ? undefined : matchProfile(item.frameFinish, profiles));
+  const profile =
+    matchProfile(profileText, profiles) ??
+    (profileText.trim() ? undefined : matchProfile(item.frameFinish, profiles)) ??
+    // A series and the row's shape name the profile when only one price-list profile fits.
+    findProfileFor(`${profileText} ${item.frameFinish ?? ""}`, item.openingType, profiles, rowText).profile;
   const matched = matchedAddonIds(addonText, rowText || addonText, addons);
   const base = lineItemFromWindow(item, addons, {
     profileId: profile?.id,
@@ -169,9 +174,11 @@ export function quoteLineFromWindow(
     priceBasis: "per_m2",
     details: "",
   });
+  // Add-ons the configuration requires (tilt-and-turn mechanism) are ticked as in the item calculator.
+  const listed = base.addons.map((addon) => ({ ...addon, checked: matched.ids.has(addon.id) }));
   const withAddons = withSubtotal({
     ...base,
-    addons: base.addons.map((addon) => ({ ...addon, checked: matched.ids.has(addon.id) })),
+    addons: withAutoAddons(listed, addons, base.configuration, profile),
   });
   return { line: withAddons, matchedProfile: Boolean(profile), unmatchedAddons: matched.unmatched };
 }
@@ -198,8 +205,8 @@ function incompleteQuoteLine(
   const qtyRaw = numericDimension(values.quantity ?? "");
   const qty = qtyRaw != null && qtyRaw > 0 ? String(Math.round(qtyRaw)) : "1";
   const profileText = values.profile?.trim() ?? "";
-  const profile = matchProfile(profileText, profiles);
   const rowText = `${Object.values(values).join("\n")}\n${rawText}`;
+  const profile = matchProfile(profileText, profiles) ?? findProfileFor(profileText, opening ?? undefined, profiles, rowText).profile;
   const matched = matchedAddonIds(values.addons ?? "", rowText, addons);
   const pricedAddons = addons.map((addon) => ({ ...addon, checked: matched.ids.has(addon.id) }));
   if (!opening) {

@@ -1,4 +1,4 @@
-// מחירון ייצור — glass by series: the build-up (outer – gap – inner) of every series, its glazing range,
+// הגדרות זכוכית — glass by series: the build-up (outer – gap – inner) of every series, its glazing range,
 // glass cutting formulas and purchase price; the glass price list by pane; and how every price profile is
 // linked to a series and which glass it gets.
 import { useMemo, useState } from "react";
@@ -224,7 +224,7 @@ export function SeriesGlassConfigs({
                           </ul>
                         ) : (
                           <div className="text-amber-800">
-                            אין נוסחת זכוכית לסדרה זו (לא ב-Alumin-Packer ולא בקטלוג הציבורי של היצרן). מידות הזכוכית מוזנות ידנית בהזמנה, או מוסיפים תבנית עם נוסחת זכוכית ב״תבניות ייצור״.
+                            אין נוסחת זכוכית לסדרה זו (לא ב-Alumin-Packer ולא בקטלוג הציבורי של היצרן). מידות הזכוכית מוזנות ידנית בהזמנה, או מוסיפים תבנית עם נוסחת זכוכית בהגדרות חיתוך.
                           </div>
                         )}
                       </div>
