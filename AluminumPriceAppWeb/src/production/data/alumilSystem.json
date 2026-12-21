@@ -1,0 +1,1949 @@
+{
+ "source": "Alumil Connect (alumilcom.sharepoint.com) — technical catalogues and the Profiles list",
+ "catalogs": {
+  "S350": "S350.pdf"
+ },
+ "info": {
+  "AL34116": {
+   "series": "S350",
+   "use": "NOT ASSIGNED",
+   "connectMakat": "AL34116",
+   "weightGm": 108.0,
+   "ixCm4": 0.0,
+   "iyCm4": 0.33,
+   "page": 17,
+   "barMm": null
+  },
+  "M11008": {
+   "series": "S350",
+   "use": "FRAME",
+   "connectMakat": "M11008",
+   "weightGm": 1143.0,
+   "ixCm4": 18.35,
+   "iyCm4": 4.88,
+   "page": 13,
+   "barMm": 6000
+  },
+  "M11435": {
+   "series": "S350",
+   "use": "GLAZING BEAD",
+   "connectMakat": "M11435",
+   "weightGm": 428.0,
+   "ixCm4": 1.03,
+   "iyCm4": 1.32,
+   "page": 17,
+   "barMm": 6000
+  },
+  "M12241": {
+   "series": "S350",
+   "use": "ADD-ON PROFILE",
+   "connectMakat": "M12241",
+   "weightGm": 286.0,
+   "ixCm4": 2.32,
+   "iyCm4": 2.07,
+   "page": 13,
+   "barMm": 6000
+  },
+  "M12242": {
+   "series": "S350",
+   "use": "",
+   "connectMakat": null,
+   "weightGm": 356.0,
+   "ixCm4": 3.3,
+   "iyCm4": 2.75,
+   "page": 13,
+   "barMm": null
+  },
+  "M12340": {
+   "series": "S350",
+   "use": "",
+   "connectMakat": null,
+   "weightGm": 599.0,
+   "ixCm4": 3.35,
+   "iyCm4": 10.66,
+   "page": 13,
+   "barMm": null
+  },
+  "M12412": {
+   "series": "S350",
+   "use": "STIFFENER",
+   "connectMakat": "M12412M",
+   "weightGm": 871.6,
+   "ixCm4": 5.58,
+   "iyCm4": 5.59,
+   "page": 14,
+   "barMm": 6000
+  },
+  "M14254": {
+   "series": "S350",
+   "use": "ADJOINING PROFILE",
+   "connectMakat": "M14254",
+   "weightGm": 422.0,
+   "ixCm4": 1.43,
+   "iyCm4": 1.42,
+   "page": 13,
+   "barMm": 6000
+  },
+  "M856": {
+   "series": "S350",
+   "use": "MOSQUITO NET PROFILE",
+   "connectMakat": "M856",
+   "weightGm": 516.0,
+   "ixCm4": 2.7,
+   "iyCm4": 0.74,
+   "page": 10,
+   "barMm": 6000
+  },
+  "M857": {
+   "series": "S350",
+   "use": "MOSQUITO NET PROFILE",
+   "connectMakat": "M857",
+   "weightGm": 274.0,
+   "ixCm4": 0.86,
+   "iyCm4": 0.67,
+   "page": 10,
+   "barMm": 6000
+  },
+  "M858": {
+   "series": "S350",
+   "use": "MOSQUITO NET PROFILE",
+   "connectMakat": "M858",
+   "weightGm": 361.0,
+   "ixCm4": 1.3,
+   "iyCm4": 0.15,
+   "page": 10,
+   "barMm": 6000
+  },
+  "M865": {
+   "series": "S350",
+   "use": "MOSQUITO NET PROFILE",
+   "connectMakat": "M865",
+   "weightGm": 168.0,
+   "ixCm4": 0.28,
+   "iyCm4": 0.15,
+   "page": 10,
+   "barMm": 6000
+  },
+  "M866": {
+   "series": "S350",
+   "use": "MOSQUITO NET PROFILE",
+   "connectMakat": "M866",
+   "weightGm": 258.0,
+   "ixCm4": 0.48,
+   "iyCm4": 0.93,
+   "page": 10,
+   "barMm": 6000
+  },
+  "M867": {
+   "series": "S350",
+   "use": "MOSQUITO NET PROFILE",
+   "connectMakat": "M867",
+   "weightGm": 289.0,
+   "ixCm4": 0.99,
+   "iyCm4": 0.39,
+   "page": 10,
+   "barMm": 6000
+  },
+  "M868": {
+   "series": "S350",
+   "use": "MOSQUITO NET PROFILE",
+   "connectMakat": "M868",
+   "weightGm": 711.0,
+   "ixCm4": 1.11,
+   "iyCm4": 11.63,
+   "page": 10,
+   "barMm": 6000
+  },
+  "M869": {
+   "series": "S350",
+   "use": "ADJOINING PROFILE",
+   "connectMakat": "M869",
+   "weightGm": 180.0,
+   "ixCm4": 0.06,
+   "iyCm4": 0.16,
+   "page": 10,
+   "barMm": 6000
+  },
+  "M9010": {
+   "series": "S350",
+   "use": "ADD-ON PROFILE",
+   "connectMakat": "M9010",
+   "weightGm": 132.0,
+   "ixCm4": 0.27,
+   "iyCm4": 0.02,
+   "page": 11,
+   "barMm": 5000
+  },
+  "M9336": {
+   "series": "S350",
+   "use": "ADD-ON PROFILE",
+   "connectMakat": "M9336",
+   "weightGm": 349.0,
+   "ixCm4": 3.01,
+   "iyCm4": 0.22,
+   "page": 11,
+   "barMm": 6000
+  },
+  "M9336A": {
+   "series": "S350",
+   "use": "ADD-ON PROFILE",
+   "connectMakat": "M9336A",
+   "weightGm": 386.0,
+   "ixCm4": 0.39,
+   "iyCm4": 4.69,
+   "page": 11,
+   "barMm": null
+  },
+  "M9338": {
+   "series": "S350",
+   "use": "ADD-ON PROFILE",
+   "connectMakat": "M9338",
+   "weightGm": 429.0,
+   "ixCm4": 7.05,
+   "iyCm4": 1.45,
+   "page": 11,
+   "barMm": 6000
+  },
+  "M9338A": {
+   "series": "S350",
+   "use": "",
+   "connectMakat": null,
+   "weightGm": 526.0,
+   "ixCm4": 8.36,
+   "iyCm4": 1.68,
+   "page": 11,
+   "barMm": null
+  },
+  "M9342": {
+   "series": "S350",
+   "use": "ADD-ON PROFILE",
+   "connectMakat": "M9342",
+   "weightGm": 465.0,
+   "ixCm4": 12.76,
+   "iyCm4": 0.99,
+   "page": 11,
+   "barMm": null
+  },
+  "M9348": {
+   "series": "S350",
+   "use": "ADD-ON PROFILE",
+   "connectMakat": "M9348",
+   "weightGm": 280.0,
+   "ixCm4": 4.51,
+   "iyCm4": 0.56,
+   "page": 11,
+   "barMm": 6000
+  },
+  "M9353": {
+   "series": "S350",
+   "use": "SHUTTERS SYSTEM PROFILE",
+   "connectMakat": "M9353",
+   "weightGm": 511.0,
+   "ixCm4": 13.73,
+   "iyCm4": 1.84,
+   "page": 11,
+   "barMm": 6000
+  },
+  "M9356": {
+   "series": "S350",
+   "use": "ADD-ON PROFILE",
+   "connectMakat": "M9356",
+   "weightGm": 656.0,
+   "ixCm4": 23.26,
+   "iyCm4": 1.11,
+   "page": 12,
+   "barMm": 6000
+  },
+  "M9357": {
+   "series": "S350",
+   "use": "ADD-ON PROFILE",
+   "connectMakat": "M9357",
+   "weightGm": 384.0,
+   "ixCm4": 4.1,
+   "iyCm4": 0.63,
+   "page": 12,
+   "barMm": 6000
+  },
+  "M9368": {
+   "series": "S350",
+   "use": "",
+   "connectMakat": null,
+   "weightGm": 590.0,
+   "ixCm4": 12.71,
+   "iyCm4": 1.6,
+   "page": 12,
+   "barMm": null
+  },
+  "M9534": {
+   "series": "S350",
+   "use": "ADD-ON PROFILE",
+   "connectMakat": "M9534",
+   "weightGm": 713.0,
+   "ixCm4": 20.74,
+   "iyCm4": 1.75,
+   "page": 12,
+   "barMm": null
+  },
+  "M9538": {
+   "series": "S350",
+   "use": "ADD-ON PROFILE",
+   "connectMakat": "M9538",
+   "weightGm": 388.0,
+   "ixCm4": 6.66,
+   "iyCm4": 1.37,
+   "page": 12,
+   "barMm": 6000
+  },
+  "M9553": {
+   "series": "S350",
+   "use": "",
+   "connectMakat": null,
+   "weightGm": 582.0,
+   "ixCm4": 12.26,
+   "iyCm4": 1.95,
+   "page": 12,
+   "barMm": null
+  },
+  "M9558": {
+   "series": "S350",
+   "use": "ADD-ON PROFILE",
+   "connectMakat": "M9558",
+   "weightGm": 483.0,
+   "ixCm4": 9.96,
+   "iyCm4": 1.69,
+   "page": 12,
+   "barMm": 6000
+  },
+  "M9559": {
+   "series": "S350",
+   "use": "ADD-ON PROFILE",
+   "connectMakat": "M9559",
+   "weightGm": 588.0,
+   "ixCm4": 10.83,
+   "iyCm4": 1.05,
+   "page": 12,
+   "barMm": 6000
+  },
+  "S314": {
+   "series": "S350",
+   "use": "TRACK PROFILE",
+   "connectMakat": "S314",
+   "weightGm": 1779.0,
+   "ixCm4": 19.62,
+   "iyCm4": 61.51,
+   "page": 17,
+   "barMm": 6000
+  },
+  "S318": {
+   "series": "S350",
+   "use": "TRACK PROFILE",
+   "connectMakat": "S318",
+   "weightGm": 2312.0,
+   "ixCm4": 23.3,
+   "iyCm4": 149.9,
+   "page": 17,
+   "barMm": 6000
+  },
+  "S325": {
+   "series": "S350",
+   "use": "SHUTTERS SYSTEM PROFILE",
+   "connectMakat": "S325",
+   "weightGm": 957.5,
+   "ixCm4": 20.98,
+   "iyCm4": 5.01,
+   "page": 13,
+   "barMm": 6000
+  },
+  "S326": {
+   "series": "S350",
+   "use": "TRACK PROFILE",
+   "connectMakat": "S326",
+   "weightGm": 1787.0,
+   "ixCm4": 57.09,
+   "iyCm4": 11.02,
+   "page": 15,
+   "barMm": 6000
+  },
+  "S327": {
+   "series": "S350",
+   "use": "ADJOINING PROFILE",
+   "connectMakat": "S327",
+   "weightGm": 480.6,
+   "ixCm4": 1.17,
+   "iyCm4": 1.48,
+   "page": 13,
+   "barMm": 4700
+  },
+  "S328": {
+   "series": "S350",
+   "use": "ADD-ON PROFILE",
+   "connectMakat": "S328",
+   "weightGm": 125.3,
+   "ixCm4": 0.01,
+   "iyCm4": 0.29,
+   "page": 17,
+   "barMm": 6000
+  },
+  "S333": {
+   "series": "S350",
+   "use": "ADD-ON PROFILE",
+   "connectMakat": "S333",
+   "weightGm": 168.0,
+   "ixCm4": 0.55,
+   "iyCm4": 0.15,
+   "page": 15,
+   "barMm": 6000
+  },
+  "S339": {
+   "series": "S350",
+   "use": "T PROFILE",
+   "connectMakat": "S339",
+   "weightGm": 1718.4,
+   "ixCm4": 34.0,
+   "iyCm4": 9.0,
+   "page": 13,
+   "barMm": 6000
+  },
+  "S341": {
+   "series": "S350",
+   "use": "GLAZING BEAD",
+   "connectMakat": "S341",
+   "weightGm": 377.0,
+   "ixCm4": 0.77,
+   "iyCm4": 0.76,
+   "page": 17,
+   "barMm": 6000
+  },
+  "S343": {
+   "series": "S350",
+   "use": "DECORATIVE PROFILE",
+   "connectMakat": "S343",
+   "weightGm": 281.5,
+   "ixCm4": 0.02,
+   "iyCm4": 4.97,
+   "page": 13,
+   "barMm": 6000
+  },
+  "S347": {
+   "series": "S350",
+   "use": "ADD-ON PROFILE",
+   "connectMakat": "S347",
+   "weightGm": 177.0,
+   "ixCm4": 0.05,
+   "iyCm4": 0.34,
+   "page": 13,
+   "barMm": 6000
+  },
+  "S350": {
+   "series": "S350",
+   "use": "TRACK PROFILE",
+   "connectMakat": "S350",
+   "weightGm": 1551.0,
+   "ixCm4": 72.25,
+   "iyCm4": 7.05,
+   "page": 13,
+   "barMm": 6000
+  },
+  "S35019": {
+   "series": "S350",
+   "use": "TRIM PROFILE",
+   "connectMakat": "S35019",
+   "weightGm": 691.0,
+   "ixCm4": 6.7,
+   "iyCm4": 8.33,
+   "page": 15,
+   "barMm": 6000
+  },
+  "S352": {
+   "series": "S350",
+   "use": "TRACK PROFILE",
+   "connectMakat": "S352",
+   "weightGm": 1610.0,
+   "ixCm4": 47.77,
+   "iyCm4": 10.1,
+   "page": 14,
+   "barMm": 6000
+  },
+  "S354": {
+   "series": "S350",
+   "use": "ROD PROFILE",
+   "connectMakat": "S354",
+   "weightGm": 104.0,
+   "ixCm4": 0.09,
+   "iyCm4": 0.01,
+   "page": 14,
+   "barMm": 6000
+  },
+  "S356": {
+   "series": "S350",
+   "use": "SASH PROFILE",
+   "connectMakat": "S356",
+   "weightGm": 1005.0,
+   "ixCm4": 6.77,
+   "iyCm4": 7.05,
+   "page": 14,
+   "barMm": 6000
+  },
+  "S357": {
+   "series": "S350",
+   "use": "ADD-ON PROFILE",
+   "connectMakat": "S357",
+   "weightGm": 179.0,
+   "ixCm4": 0.07,
+   "iyCm4": 0.08,
+   "page": 14,
+   "barMm": 6000
+  },
+  "S358": {
+   "series": "S350",
+   "use": "ADJOINING PROFILE",
+   "connectMakat": "S358",
+   "weightGm": 786.0,
+   "ixCm4": 4.27,
+   "iyCm4": 6.37,
+   "page": 14,
+   "barMm": 6000
+  },
+  "S360": {
+   "series": "S350",
+   "use": "ADJOINING PROFILE",
+   "connectMakat": "S360",
+   "weightGm": 800.0,
+   "ixCm4": 4.4,
+   "iyCm4": 1.65,
+   "page": 14,
+   "barMm": 6000
+  },
+  "S361": {
+   "series": "S350",
+   "use": "ADJOINING PROFILE",
+   "connectMakat": "S361",
+   "weightGm": 568.0,
+   "ixCm4": 3.01,
+   "iyCm4": 1.46,
+   "page": 14,
+   "barMm": 6000
+  },
+  "S362": {
+   "series": "S350",
+   "use": "INTERLOCK PROFILE",
+   "connectMakat": "S362",
+   "weightGm": 198.0,
+   "ixCm4": 1.28,
+   "iyCm4": 0.04,
+   "page": 14,
+   "barMm": 6000
+  },
+  "S363": {
+   "series": "S350",
+   "use": "INTERLOCK PROFILE",
+   "connectMakat": "S363",
+   "weightGm": 184.0,
+   "ixCm4": 1.26,
+   "iyCm4": 0.02,
+   "page": 14,
+   "barMm": 6000
+  },
+  "S364": {
+   "series": "S350",
+   "use": "SHUTTERS SYSTEM PROFILE",
+   "connectMakat": "S364",
+   "weightGm": 1000.0,
+   "ixCm4": 6.04,
+   "iyCm4": 19.6,
+   "page": 14,
+   "barMm": 6000
+  },
+  "S366": {
+   "series": "S350",
+   "use": "SASH PROFILE",
+   "connectMakat": "S366",
+   "weightGm": 1413.0,
+   "ixCm4": 19.33,
+   "iyCm4": 9.72,
+   "page": 14,
+   "barMm": 6000
+  },
+  "S368": {
+   "series": "S350",
+   "use": "TRACK PROFILE",
+   "connectMakat": "S368",
+   "weightGm": 986.0,
+   "ixCm4": 5.89,
+   "iyCm4": 5.98,
+   "page": 15,
+   "barMm": 6000
+  },
+  "S370": {
+   "series": "S350",
+   "use": "SHUTTERS SYSTEM PROFILE",
+   "connectMakat": "S370",
+   "weightGm": 631.0,
+   "ixCm4": 3.38,
+   "iyCm4": 4.55,
+   "page": 15,
+   "barMm": 6000
+  },
+  "S371": {
+   "series": "S350",
+   "use": "MOSQUITO NET PROFILE",
+   "connectMakat": "S371",
+   "weightGm": 690.0,
+   "ixCm4": 1.69,
+   "iyCm4": 7.44,
+   "page": 15,
+   "barMm": 6000
+  },
+  "S372": {
+   "series": "S350",
+   "use": "ADJOINING PROFILE",
+   "connectMakat": "S372",
+   "weightGm": 164.0,
+   "ixCm4": 0.82,
+   "iyCm4": 0.06,
+   "page": 15,
+   "barMm": 6000
+  },
+  "S374": {
+   "series": "S350",
+   "use": "TRACK PROFILE",
+   "connectMakat": "S374",
+   "weightGm": 2292.0,
+   "ixCm4": 167.37,
+   "iyCm4": 14.2,
+   "page": 15,
+   "barMm": 6000
+  },
+  "S380": {
+   "series": "S350",
+   "use": "COVER PROFIL",
+   "connectMakat": "S380",
+   "weightGm": 181.0,
+   "ixCm4": 0.05,
+   "iyCm4": 0.65,
+   "page": 15,
+   "barMm": 6000
+  },
+  "S384": {
+   "series": "S350",
+   "use": "SASH PROFILE",
+   "connectMakat": "S384",
+   "weightGm": 1625.0,
+   "ixCm4": 12.14,
+   "iyCm4": 30.7,
+   "page": 15,
+   "barMm": 6000
+  },
+  "S387": {
+   "series": "S350",
+   "use": "TRIM PROFILE",
+   "connectMakat": "S387",
+   "weightGm": 547.0,
+   "ixCm4": 5.19,
+   "iyCm4": 2.1,
+   "page": 16,
+   "barMm": 6000
+  },
+  "S388": {
+   "series": "S350",
+   "use": "TRACK PROFILE",
+   "connectMakat": "S388",
+   "weightGm": 1997.0,
+   "ixCm4": 87.0,
+   "iyCm4": 12.61,
+   "page": 16,
+   "barMm": 6000
+  },
+  "S389": {
+   "series": "S350",
+   "use": "TRACK PROFILE",
+   "connectMakat": "S389",
+   "weightGm": 1472.0,
+   "ixCm4": 9.41,
+   "iyCm4": 34.63,
+   "page": 15,
+   "barMm": 6000
+  },
+  "S390": {
+   "series": "S350",
+   "use": "SASH PROFILE",
+   "connectMakat": "S390",
+   "weightGm": 1661.0,
+   "ixCm4": 12.2,
+   "iyCm4": 31.21,
+   "page": 16,
+   "barMm": 6000
+  },
+  "S392": {
+   "series": "S350",
+   "use": "ADD-ON PROFILE",
+   "connectMakat": "S392",
+   "weightGm": 602.0,
+   "ixCm4": 0.19,
+   "iyCm4": 15.79,
+   "page": 16,
+   "barMm": 6000
+  },
+  "S394": {
+   "series": "S350",
+   "use": "TRACK PROFILE",
+   "connectMakat": "S394",
+   "weightGm": 1858.0,
+   "ixCm4": 70.78,
+   "iyCm4": 11.45,
+   "page": 16,
+   "barMm": 6000
+  },
+  "S395": {
+   "series": "S350",
+   "use": "ADD-ON PROFILE",
+   "connectMakat": "S395",
+   "weightGm": 670.0,
+   "ixCm4": 1.22,
+   "iyCm4": 17.5,
+   "page": 16,
+   "barMm": 6000
+  },
+  "S398": {
+   "series": "S350",
+   "use": "TRACK PROFILE",
+   "connectMakat": "S398",
+   "weightGm": 2145.0,
+   "ixCm4": 124.21,
+   "iyCm4": 13.43,
+   "page": 16,
+   "barMm": 6000
+  },
+  "S463": {
+   "series": "S350",
+   "use": "ADD-ON PROFILE",
+   "connectMakat": "S463",
+   "weightGm": 197.0,
+   "ixCm4": 0.21,
+   "iyCm4": 0.69,
+   "page": 16,
+   "barMm": 6000
+  },
+  "S490": {
+   "series": "S350",
+   "use": "MOSQUITO NET PROFILE",
+   "connectMakat": "S490",
+   "weightGm": 981.0,
+   "ixCm4": 3.3,
+   "iyCm4": 22.43,
+   "page": 16,
+   "barMm": 6000
+  },
+  "S491": {
+   "series": "S350",
+   "use": "MOSQUITO NET PROFILE",
+   "connectMakat": "S491",
+   "weightGm": 440.0,
+   "ixCm4": 1.87,
+   "iyCm4": 0.73,
+   "page": 16,
+   "barMm": 6000
+  }
+ },
+ "newProfiles": [
+  {
+   "id": "as-s350-AL34116",
+   "series": "S350",
+   "makat": "AL34116",
+   "name": "פרופיל עזר",
+   "weightGm": 108.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 17: 108.0 גרם/מ׳, Ix 0.0 Iy 0.33 cm⁴ · Alumil Connect: NOT ASSIGNED"
+  },
+  {
+   "id": "as-s350-M11008",
+   "series": "S350",
+   "makat": "M11008",
+   "name": "משקוף",
+   "weightGm": 1143.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 13: 1143.0 גרם/מ׳, Ix 18.35 Iy 4.88 cm⁴ · Alumil Connect: FRAME",
+   "stockLengthMm": 6000,
+   "category": "משקופים"
+  },
+  {
+   "id": "as-s350-M11435",
+   "series": "S350",
+   "makat": "M11435",
+   "name": "סרגל זיגוג",
+   "weightGm": 428.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 17: 428.0 גרם/מ׳, Ix 1.03 Iy 1.32 cm⁴ · Alumil Connect: GLAZING BEAD",
+   "stockLengthMm": 6000,
+   "category": "סרגלים"
+  },
+  {
+   "id": "as-s350-M12241",
+   "series": "S350",
+   "makat": "M12241",
+   "name": "פרופיל תוספת",
+   "weightGm": 286.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 13: 286.0 גרם/מ׳, Ix 2.32 Iy 2.07 cm⁴ · Alumil Connect: ADD-ON PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-M12242",
+   "series": "S350",
+   "makat": "M12242",
+   "name": "פרופיל",
+   "weightGm": 356.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 13: 356.0 גרם/מ׳, Ix 3.3 Iy 2.75 cm⁴"
+  },
+  {
+   "id": "as-s350-M12340",
+   "series": "S350",
+   "makat": "M12340",
+   "name": "פרופיל",
+   "weightGm": 599.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 13: 599.0 גרם/מ׳, Ix 3.35 Iy 10.66 cm⁴"
+  },
+  {
+   "id": "as-s350-M12412",
+   "series": "S350",
+   "makat": "M12412",
+   "name": "מחזק",
+   "weightGm": 871.6,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 14: 871.6 גרם/מ׳, Ix 5.58 Iy 5.59 cm⁴ · Alumil Connect: STIFFENER",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-M14254",
+   "series": "S350",
+   "makat": "M14254",
+   "name": "פרופיל חיבור",
+   "weightGm": 422.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 13: 422.0 גרם/מ׳, Ix 1.43 Iy 1.42 cm⁴ · Alumil Connect: ADJOINING PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-M856",
+   "series": "S350",
+   "makat": "M856",
+   "name": "רשת",
+   "weightGm": 516.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 10: 516.0 גרם/מ׳, Ix 2.7 Iy 0.74 cm⁴ · Alumil Connect: MOSQUITO NET PROFILE",
+   "stockLengthMm": 6000,
+   "category": "רשתות"
+  },
+  {
+   "id": "as-s350-M857",
+   "series": "S350",
+   "makat": "M857",
+   "name": "רשת",
+   "weightGm": 274.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 10: 274.0 גרם/מ׳, Ix 0.86 Iy 0.67 cm⁴ · Alumil Connect: MOSQUITO NET PROFILE",
+   "stockLengthMm": 6000,
+   "category": "רשתות"
+  },
+  {
+   "id": "as-s350-M858",
+   "series": "S350",
+   "makat": "M858",
+   "name": "רשת",
+   "weightGm": 361.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 10: 361.0 גרם/מ׳, Ix 1.3 Iy 0.15 cm⁴ · Alumil Connect: MOSQUITO NET PROFILE",
+   "stockLengthMm": 6000,
+   "category": "רשתות"
+  },
+  {
+   "id": "as-s350-M865",
+   "series": "S350",
+   "makat": "M865",
+   "name": "רשת",
+   "weightGm": 168.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 10: 168.0 גרם/מ׳, Ix 0.28 Iy 0.15 cm⁴ · Alumil Connect: MOSQUITO NET PROFILE",
+   "stockLengthMm": 6000,
+   "category": "רשתות"
+  },
+  {
+   "id": "as-s350-M866",
+   "series": "S350",
+   "makat": "M866",
+   "name": "רשת",
+   "weightGm": 258.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 10: 258.0 גרם/מ׳, Ix 0.48 Iy 0.93 cm⁴ · Alumil Connect: MOSQUITO NET PROFILE",
+   "stockLengthMm": 6000,
+   "category": "רשתות"
+  },
+  {
+   "id": "as-s350-M867",
+   "series": "S350",
+   "makat": "M867",
+   "name": "רשת",
+   "weightGm": 289.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 10: 289.0 גרם/מ׳, Ix 0.99 Iy 0.39 cm⁴ · Alumil Connect: MOSQUITO NET PROFILE",
+   "stockLengthMm": 6000,
+   "category": "רשתות"
+  },
+  {
+   "id": "as-s350-M868",
+   "series": "S350",
+   "makat": "M868",
+   "name": "רשת",
+   "weightGm": 711.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 10: 711.0 גרם/מ׳, Ix 1.11 Iy 11.63 cm⁴ · Alumil Connect: MOSQUITO NET PROFILE",
+   "stockLengthMm": 6000,
+   "category": "רשתות"
+  },
+  {
+   "id": "as-s350-M869",
+   "series": "S350",
+   "makat": "M869",
+   "name": "פרופיל חיבור",
+   "weightGm": 180.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 10: 180.0 גרם/מ׳, Ix 0.06 Iy 0.16 cm⁴ · Alumil Connect: ADJOINING PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-M9010",
+   "series": "S350",
+   "makat": "M9010",
+   "name": "פרופיל תוספת",
+   "weightGm": 132.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 11: 132.0 גרם/מ׳, Ix 0.27 Iy 0.02 cm⁴ · Alumil Connect: ADD-ON PROFILE",
+   "stockLengthMm": 5000
+  },
+  {
+   "id": "as-s350-M9336",
+   "series": "S350",
+   "makat": "M9336",
+   "name": "פרופיל תוספת",
+   "weightGm": 349.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 11: 349.0 גרם/מ׳, Ix 3.01 Iy 0.22 cm⁴ · Alumil Connect: ADD-ON PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-M9336A",
+   "series": "S350",
+   "makat": "M9336A",
+   "name": "פרופיל תוספת",
+   "weightGm": 386.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 11: 386.0 גרם/מ׳, Ix 0.39 Iy 4.69 cm⁴ · Alumil Connect: ADD-ON PROFILE"
+  },
+  {
+   "id": "as-s350-M9338",
+   "series": "S350",
+   "makat": "M9338",
+   "name": "פרופיל תוספת",
+   "weightGm": 429.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 11: 429.0 גרם/מ׳, Ix 7.05 Iy 1.45 cm⁴ · Alumil Connect: ADD-ON PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-M9338A",
+   "series": "S350",
+   "makat": "M9338A",
+   "name": "פרופיל",
+   "weightGm": 526.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 11: 526.0 גרם/מ׳, Ix 8.36 Iy 1.68 cm⁴"
+  },
+  {
+   "id": "as-s350-M9342",
+   "series": "S350",
+   "makat": "M9342",
+   "name": "פרופיל תוספת",
+   "weightGm": 465.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 11: 465.0 גרם/מ׳, Ix 12.76 Iy 0.99 cm⁴ · Alumil Connect: ADD-ON PROFILE"
+  },
+  {
+   "id": "as-s350-M9348",
+   "series": "S350",
+   "makat": "M9348",
+   "name": "פרופיל תוספת",
+   "weightGm": 280.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 11: 280.0 גרם/מ׳, Ix 4.51 Iy 0.56 cm⁴ · Alumil Connect: ADD-ON PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-M9353",
+   "series": "S350",
+   "makat": "M9353",
+   "name": "תריס",
+   "weightGm": 511.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 11: 511.0 גרם/מ׳, Ix 13.73 Iy 1.84 cm⁴ · Alumil Connect: SHUTTERS SYSTEM PROFILE",
+   "stockLengthMm": 6000,
+   "category": "תריסים"
+  },
+  {
+   "id": "as-s350-M9356",
+   "series": "S350",
+   "makat": "M9356",
+   "name": "פרופיל תוספת",
+   "weightGm": 656.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 12: 656.0 גרם/מ׳, Ix 23.26 Iy 1.11 cm⁴ · Alumil Connect: ADD-ON PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-M9357",
+   "series": "S350",
+   "makat": "M9357",
+   "name": "פרופיל תוספת",
+   "weightGm": 384.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 12: 384.0 גרם/מ׳, Ix 4.1 Iy 0.63 cm⁴ · Alumil Connect: ADD-ON PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-M9368",
+   "series": "S350",
+   "makat": "M9368",
+   "name": "פרופיל",
+   "weightGm": 590.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 12: 590.0 גרם/מ׳, Ix 12.71 Iy 1.6 cm⁴"
+  },
+  {
+   "id": "as-s350-M9534",
+   "series": "S350",
+   "makat": "M9534",
+   "name": "פרופיל תוספת",
+   "weightGm": 713.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 12: 713.0 גרם/מ׳, Ix 20.74 Iy 1.75 cm⁴ · Alumil Connect: ADD-ON PROFILE"
+  },
+  {
+   "id": "as-s350-M9538",
+   "series": "S350",
+   "makat": "M9538",
+   "name": "פרופיל תוספת",
+   "weightGm": 388.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 12: 388.0 גרם/מ׳, Ix 6.66 Iy 1.37 cm⁴ · Alumil Connect: ADD-ON PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-M9553",
+   "series": "S350",
+   "makat": "M9553",
+   "name": "פרופיל",
+   "weightGm": 582.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 12: 582.0 גרם/מ׳, Ix 12.26 Iy 1.95 cm⁴"
+  },
+  {
+   "id": "as-s350-M9558",
+   "series": "S350",
+   "makat": "M9558",
+   "name": "פרופיל תוספת",
+   "weightGm": 483.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 12: 483.0 גרם/מ׳, Ix 9.96 Iy 1.69 cm⁴ · Alumil Connect: ADD-ON PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-M9559",
+   "series": "S350",
+   "makat": "M9559",
+   "name": "פרופיל תוספת",
+   "weightGm": 588.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 12: 588.0 גרם/מ׳, Ix 10.83 Iy 1.05 cm⁴ · Alumil Connect: ADD-ON PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-S314",
+   "series": "S350",
+   "makat": "S314",
+   "name": "מסילה (משקוף)",
+   "weightGm": 1779.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 17: 1779.0 גרם/מ׳, Ix 19.62 Iy 61.51 cm⁴ · Alumil Connect: TRACK PROFILE",
+   "stockLengthMm": 6000,
+   "category": "משקופים"
+  },
+  {
+   "id": "as-s350-S318",
+   "series": "S350",
+   "makat": "S318",
+   "name": "מסילה (משקוף)",
+   "weightGm": 2312.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 17: 2312.0 גרם/מ׳, Ix 23.3 Iy 149.9 cm⁴ · Alumil Connect: TRACK PROFILE",
+   "stockLengthMm": 6000,
+   "category": "משקופים"
+  },
+  {
+   "id": "as-s350-S325",
+   "series": "S350",
+   "makat": "S325",
+   "name": "תריס",
+   "weightGm": 957.5,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 13: 957.5 גרם/מ׳, Ix 20.98 Iy 5.01 cm⁴ · Alumil Connect: SHUTTERS SYSTEM PROFILE",
+   "stockLengthMm": 6000,
+   "category": "תריסים"
+  },
+  {
+   "id": "as-s350-S326",
+   "series": "S350",
+   "makat": "S326",
+   "name": "מסילה (משקוף)",
+   "weightGm": 1787.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 15: 1787.0 גרם/מ׳, Ix 57.09 Iy 11.02 cm⁴ · Alumil Connect: TRACK PROFILE",
+   "stockLengthMm": 6000,
+   "category": "משקופים"
+  },
+  {
+   "id": "as-s350-S327",
+   "series": "S350",
+   "makat": "S327",
+   "name": "פרופיל חיבור",
+   "weightGm": 480.6,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 13: 480.6 גרם/מ׳, Ix 1.17 Iy 1.48 cm⁴ · Alumil Connect: ADJOINING PROFILE",
+   "stockLengthMm": 4700
+  },
+  {
+   "id": "as-s350-S328",
+   "series": "S350",
+   "makat": "S328",
+   "name": "פרופיל תוספת",
+   "weightGm": 125.3,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 17: 125.3 גרם/מ׳, Ix 0.01 Iy 0.29 cm⁴ · Alumil Connect: ADD-ON PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-S333",
+   "series": "S350",
+   "makat": "S333",
+   "name": "פרופיל תוספת",
+   "weightGm": 168.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 15: 168.0 גרם/מ׳, Ix 0.55 Iy 0.15 cm⁴ · Alumil Connect: ADD-ON PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-S339",
+   "series": "S350",
+   "makat": "S339",
+   "name": "קורת T",
+   "weightGm": 1718.4,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 13: 1718.4 גרם/מ׳, Ix 34.0 Iy 9.0 cm⁴ · Alumil Connect: T PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-S341",
+   "series": "S350",
+   "makat": "S341",
+   "name": "סרגל זיגוג",
+   "weightGm": 377.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 17: 377.0 גרם/מ׳, Ix 0.77 Iy 0.76 cm⁴ · Alumil Connect: GLAZING BEAD",
+   "stockLengthMm": 6000,
+   "category": "סרגלים"
+  },
+  {
+   "id": "as-s350-S343",
+   "series": "S350",
+   "makat": "S343",
+   "name": "פרופיל דקורטיבי",
+   "weightGm": 281.5,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 13: 281.5 גרם/מ׳, Ix 0.02 Iy 4.97 cm⁴ · Alumil Connect: DECORATIVE PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-S347",
+   "series": "S350",
+   "makat": "S347",
+   "name": "פרופיל תוספת",
+   "weightGm": 177.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 13: 177.0 גרם/מ׳, Ix 0.05 Iy 0.34 cm⁴ · Alumil Connect: ADD-ON PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-S350",
+   "series": "S350",
+   "makat": "S350",
+   "name": "מסילה (משקוף)",
+   "weightGm": 1551.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 13: 1551.0 גרם/מ׳, Ix 72.25 Iy 7.05 cm⁴ · Alumil Connect: TRACK PROFILE",
+   "stockLengthMm": 6000,
+   "category": "משקופים"
+  },
+  {
+   "id": "as-s350-S35019",
+   "series": "S350",
+   "makat": "S35019",
+   "name": "הלבשה",
+   "weightGm": 691.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 15: 691.0 גרם/מ׳, Ix 6.7 Iy 8.33 cm⁴ · Alumil Connect: TRIM PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-S352",
+   "series": "S350",
+   "makat": "S352",
+   "name": "מסילה (משקוף)",
+   "weightGm": 1610.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 14: 1610.0 גרם/מ׳, Ix 47.77 Iy 10.1 cm⁴ · Alumil Connect: TRACK PROFILE",
+   "stockLengthMm": 6000,
+   "category": "משקופים"
+  },
+  {
+   "id": "as-s350-S354",
+   "series": "S350",
+   "makat": "S354",
+   "name": "מוט",
+   "weightGm": 104.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 14: 104.0 גרם/מ׳, Ix 0.09 Iy 0.01 cm⁴ · Alumil Connect: ROD PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-S356",
+   "series": "S350",
+   "makat": "S356",
+   "name": "כנף",
+   "weightGm": 1005.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 14: 1005.0 גרם/מ׳, Ix 6.77 Iy 7.05 cm⁴ · Alumil Connect: SASH PROFILE",
+   "stockLengthMm": 6000,
+   "category": "כנפיים"
+  },
+  {
+   "id": "as-s350-S357",
+   "series": "S350",
+   "makat": "S357",
+   "name": "פרופיל תוספת",
+   "weightGm": 179.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 14: 179.0 גרם/מ׳, Ix 0.07 Iy 0.08 cm⁴ · Alumil Connect: ADD-ON PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-S358",
+   "series": "S350",
+   "makat": "S358",
+   "name": "פרופיל חיבור",
+   "weightGm": 786.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 14: 786.0 גרם/מ׳, Ix 4.27 Iy 6.37 cm⁴ · Alumil Connect: ADJOINING PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-S360",
+   "series": "S350",
+   "makat": "S360",
+   "name": "פרופיל חיבור",
+   "weightGm": 800.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 14: 800.0 גרם/מ׳, Ix 4.4 Iy 1.65 cm⁴ · Alumil Connect: ADJOINING PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-S361",
+   "series": "S350",
+   "makat": "S361",
+   "name": "פרופיל חיבור",
+   "weightGm": 568.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 14: 568.0 גרם/מ׳, Ix 3.01 Iy 1.46 cm⁴ · Alumil Connect: ADJOINING PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-S362",
+   "series": "S350",
+   "makat": "S362",
+   "name": "שולב (אגף)",
+   "weightGm": 198.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 14: 198.0 גרם/מ׳, Ix 1.28 Iy 0.04 cm⁴ · Alumil Connect: INTERLOCK PROFILE",
+   "stockLengthMm": 6000,
+   "category": "שולבים"
+  },
+  {
+   "id": "as-s350-S363",
+   "series": "S350",
+   "makat": "S363",
+   "name": "שולב (אגף)",
+   "weightGm": 184.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 14: 184.0 גרם/מ׳, Ix 1.26 Iy 0.02 cm⁴ · Alumil Connect: INTERLOCK PROFILE",
+   "stockLengthMm": 6000,
+   "category": "שולבים"
+  },
+  {
+   "id": "as-s350-S364",
+   "series": "S350",
+   "makat": "S364",
+   "name": "תריס",
+   "weightGm": 1000.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 14: 1000.0 גרם/מ׳, Ix 6.04 Iy 19.6 cm⁴ · Alumil Connect: SHUTTERS SYSTEM PROFILE",
+   "stockLengthMm": 6000,
+   "category": "תריסים"
+  },
+  {
+   "id": "as-s350-S366",
+   "series": "S350",
+   "makat": "S366",
+   "name": "כנף",
+   "weightGm": 1413.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 14: 1413.0 גרם/מ׳, Ix 19.33 Iy 9.72 cm⁴ · Alumil Connect: SASH PROFILE",
+   "stockLengthMm": 6000,
+   "category": "כנפיים"
+  },
+  {
+   "id": "as-s350-S368",
+   "series": "S350",
+   "makat": "S368",
+   "name": "מסילה (משקוף)",
+   "weightGm": 986.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 15: 986.0 גרם/מ׳, Ix 5.89 Iy 5.98 cm⁴ · Alumil Connect: TRACK PROFILE",
+   "stockLengthMm": 6000,
+   "category": "משקופים"
+  },
+  {
+   "id": "as-s350-S370",
+   "series": "S350",
+   "makat": "S370",
+   "name": "תריס",
+   "weightGm": 631.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 15: 631.0 גרם/מ׳, Ix 3.38 Iy 4.55 cm⁴ · Alumil Connect: SHUTTERS SYSTEM PROFILE",
+   "stockLengthMm": 6000,
+   "category": "תריסים"
+  },
+  {
+   "id": "as-s350-S371",
+   "series": "S350",
+   "makat": "S371",
+   "name": "רשת",
+   "weightGm": 690.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 15: 690.0 גרם/מ׳, Ix 1.69 Iy 7.44 cm⁴ · Alumil Connect: MOSQUITO NET PROFILE",
+   "stockLengthMm": 6000,
+   "category": "רשתות"
+  },
+  {
+   "id": "as-s350-S372",
+   "series": "S350",
+   "makat": "S372",
+   "name": "פרופיל חיבור",
+   "weightGm": 164.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 15: 164.0 גרם/מ׳, Ix 0.82 Iy 0.06 cm⁴ · Alumil Connect: ADJOINING PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-S374",
+   "series": "S350",
+   "makat": "S374",
+   "name": "מסילה (משקוף)",
+   "weightGm": 2292.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 15: 2292.0 גרם/מ׳, Ix 167.37 Iy 14.2 cm⁴ · Alumil Connect: TRACK PROFILE",
+   "stockLengthMm": 6000,
+   "category": "משקופים"
+  },
+  {
+   "id": "as-s350-S380",
+   "series": "S350",
+   "makat": "S380",
+   "name": "כיסוי",
+   "weightGm": 181.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 15: 181.0 גרם/מ׳, Ix 0.05 Iy 0.65 cm⁴ · Alumil Connect: COVER PROFIL",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-S384",
+   "series": "S350",
+   "makat": "S384",
+   "name": "כנף",
+   "weightGm": 1625.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 15: 1625.0 גרם/מ׳, Ix 12.14 Iy 30.7 cm⁴ · Alumil Connect: SASH PROFILE",
+   "stockLengthMm": 6000,
+   "category": "כנפיים"
+  },
+  {
+   "id": "as-s350-S387",
+   "series": "S350",
+   "makat": "S387",
+   "name": "הלבשה",
+   "weightGm": 547.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 16: 547.0 גרם/מ׳, Ix 5.19 Iy 2.1 cm⁴ · Alumil Connect: TRIM PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-S388",
+   "series": "S350",
+   "makat": "S388",
+   "name": "מסילה (משקוף)",
+   "weightGm": 1997.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 16: 1997.0 גרם/מ׳, Ix 87.0 Iy 12.61 cm⁴ · Alumil Connect: TRACK PROFILE",
+   "stockLengthMm": 6000,
+   "category": "משקופים"
+  },
+  {
+   "id": "as-s350-S389",
+   "series": "S350",
+   "makat": "S389",
+   "name": "מסילה (משקוף)",
+   "weightGm": 1472.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 15: 1472.0 גרם/מ׳, Ix 9.41 Iy 34.63 cm⁴ · Alumil Connect: TRACK PROFILE",
+   "stockLengthMm": 6000,
+   "category": "משקופים"
+  },
+  {
+   "id": "as-s350-S390",
+   "series": "S350",
+   "makat": "S390",
+   "name": "כנף",
+   "weightGm": 1661.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 16: 1661.0 גרם/מ׳, Ix 12.2 Iy 31.21 cm⁴ · Alumil Connect: SASH PROFILE",
+   "stockLengthMm": 6000,
+   "category": "כנפיים"
+  },
+  {
+   "id": "as-s350-S392",
+   "series": "S350",
+   "makat": "S392",
+   "name": "פרופיל תוספת",
+   "weightGm": 602.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 16: 602.0 גרם/מ׳, Ix 0.19 Iy 15.79 cm⁴ · Alumil Connect: ADD-ON PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-S394",
+   "series": "S350",
+   "makat": "S394",
+   "name": "מסילה (משקוף)",
+   "weightGm": 1858.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 16: 1858.0 גרם/מ׳, Ix 70.78 Iy 11.45 cm⁴ · Alumil Connect: TRACK PROFILE",
+   "stockLengthMm": 6000,
+   "category": "משקופים"
+  },
+  {
+   "id": "as-s350-S395",
+   "series": "S350",
+   "makat": "S395",
+   "name": "פרופיל תוספת",
+   "weightGm": 670.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 16: 670.0 גרם/מ׳, Ix 1.22 Iy 17.5 cm⁴ · Alumil Connect: ADD-ON PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-S398",
+   "series": "S350",
+   "makat": "S398",
+   "name": "מסילה (משקוף)",
+   "weightGm": 2145.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 16: 2145.0 גרם/מ׳, Ix 124.21 Iy 13.43 cm⁴ · Alumil Connect: TRACK PROFILE",
+   "stockLengthMm": 6000,
+   "category": "משקופים"
+  },
+  {
+   "id": "as-s350-S463",
+   "series": "S350",
+   "makat": "S463",
+   "name": "פרופיל תוספת",
+   "weightGm": 197.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 16: 197.0 גרם/מ׳, Ix 0.21 Iy 0.69 cm⁴ · Alumil Connect: ADD-ON PROFILE",
+   "stockLengthMm": 6000
+  },
+  {
+   "id": "as-s350-S490",
+   "series": "S350",
+   "makat": "S490",
+   "name": "רשת",
+   "weightGm": 981.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 16: 981.0 גרם/מ׳, Ix 3.3 Iy 22.43 cm⁴ · Alumil Connect: MOSQUITO NET PROFILE",
+   "stockLengthMm": 6000,
+   "category": "רשתות"
+  },
+  {
+   "id": "as-s350-S491",
+   "series": "S350",
+   "makat": "S491",
+   "name": "רשת",
+   "weightGm": 440.0,
+   "supplier": "Alumil",
+   "notes": "קטלוג Alumil S350 עמ׳ 16: 440.0 גרם/מ׳, Ix 1.87 Iy 0.73 cm⁴ · Alumil Connect: MOSQUITO NET PROFILE",
+   "stockLengthMm": 6000,
+   "category": "רשתות"
+  }
+ ],
+ "templates": [
+  {
+   "id": "at-s350-p46",
+   "series": "S350",
+   "name": "חלון הזזה 2 כנפיים — מסילה S352",
+   "notes": "מקור: Alumil S350, קטלוג טכני עמ׳ 46 — Two sash parallel sliding (frame rail S352). נוסחאות הקטלוג: Fw = L, Fh = H.",
+   "parts": [
+    {
+     "profileId": "as-s350-S352",
+     "label": "L",
+     "eq": "L",
+     "qty": 2,
+     "cut": {
+      "left": "45t",
+      "right": "45t",
+      "axis": "L",
+      "source": "Alumil S350 · עמ׳ 46",
+      "note": "בקטלוג: Fw"
+     }
+    },
+    {
+     "profileId": "as-s350-S352",
+     "label": "H",
+     "eq": "H",
+     "qty": 2,
+     "cut": {
+      "left": "45b",
+      "right": "45b",
+      "axis": "H",
+      "source": "Alumil S350 · עמ׳ 46",
+      "note": "בקטלוג: Fh"
+     }
+    },
+    {
+     "profileId": "as-s350-S384",
+     "label": "L",
+     "eq": "L/2+9.7",
+     "qty": 4,
+     "cut": {
+      "left": "45t",
+      "right": "45t",
+      "axis": "L",
+      "source": "Alumil S350 · עמ׳ 46",
+      "note": "בקטלוג: Sw=Fw/2+9,7"
+     }
+    },
+    {
+     "profileId": "as-s350-S384",
+     "label": "H",
+     "eq": "H-62.2",
+     "qty": 4,
+     "cut": {
+      "left": "45b",
+      "right": "45b",
+      "axis": "H",
+      "source": "Alumil S350 · עמ׳ 46",
+      "note": "בקטלוג: Sh=Fh-62,2"
+     }
+    },
+    {
+     "profileId": "as-s350-S362",
+     "label": "H",
+     "eq": "H-132.2",
+     "qty": 2,
+     "cut": {
+      "left": "90",
+      "right": "90",
+      "axis": "H",
+      "source": "Alumil S350 · עמ׳ 46",
+      "note": "בקטלוג: Sh-70"
+     }
+    },
+    {
+     "profileId": "as-s350-S463",
+     "label": "L",
+     "eq": "L-30",
+     "qty": 1,
+     "cut": {
+      "left": "90",
+      "right": "90",
+      "axis": "L",
+      "source": "Alumil S350 · עמ׳ 46",
+      "note": "בקטלוג: Fw-30"
+     }
+    }
+   ],
+   "glass": [
+    {
+     "label": "זכוכית",
+     "eqW": "L/2-134.3",
+     "eqH": "H-206.2",
+     "qty": 2,
+     "note": "קטלוג: Gw=Sw-144, Gh=Sh-144"
+    }
+   ]
+  },
+  {
+   "id": "at-s350-p51",
+   "series": "S350",
+   "name": "חלון הזזה 3 כנפיים — מסילה תלת-נתיבית S374",
+   "notes": "מקור: Alumil S350, קטלוג טכני עמ׳ 51 — Three sash parallel sliding (frame rail S374). נוסחאות הקטלוג: Fw = L, Fh = H.",
+   "parts": [
+    {
+     "profileId": "as-s350-S374",
+     "label": "L",
+     "eq": "L",
+     "qty": 2,
+     "cut": {
+      "left": "45t",
+      "right": "45t",
+      "axis": "L",
+      "source": "Alumil S350 · עמ׳ 51",
+      "note": "בקטלוג: Fw"
+     }
+    },
+    {
+     "profileId": "as-s350-S374",
+     "label": "H",
+     "eq": "H",
+     "qty": 2,
+     "cut": {
+      "left": "45b",
+      "right": "45b",
+      "axis": "H",
+      "source": "Alumil S350 · עמ׳ 51",
+      "note": "בקטלוג: Fh"
+     }
+    },
+    {
+     "profileId": "as-s350-S384",
+     "label": "L",
+     "eq": "(L+100.8)/3",
+     "qty": 6,
+     "cut": {
+      "left": "45t",
+      "right": "45t",
+      "axis": "L",
+      "source": "Alumil S350 · עמ׳ 51",
+      "note": "בקטלוג: Sw=(Fw+100,8)/3"
+     }
+    },
+    {
+     "profileId": "as-s350-S384",
+     "label": "H",
+     "eq": "H-62.2",
+     "qty": 6,
+     "cut": {
+      "left": "45b",
+      "right": "45b",
+      "axis": "H",
+      "source": "Alumil S350 · עמ׳ 51",
+      "note": "בקטלוג: Sh=Fh-62,2"
+     }
+    },
+    {
+     "profileId": "as-s350-S362",
+     "label": "H",
+     "eq": "H-132.2",
+     "qty": 4,
+     "cut": {
+      "left": "90",
+      "right": "90",
+      "axis": "H",
+      "source": "Alumil S350 · עמ׳ 51",
+      "note": "בקטלוג: Sh-70"
+     }
+    },
+    {
+     "profileId": "as-s350-S463",
+     "label": "L",
+     "eq": "L-30",
+     "qty": 1,
+     "cut": {
+      "left": "90",
+      "right": "90",
+      "axis": "L",
+      "source": "Alumil S350 · עמ׳ 51",
+      "note": "בקטלוג: Fw-30"
+     }
+    }
+   ],
+   "glass": [
+    {
+     "label": "זכוכית",
+     "eqW": "(L+100.8)/3-144",
+     "eqH": "H-206.2",
+     "qty": 3,
+     "note": "קטלוג: Gw=Sw-144, Gh=Sh-144"
+    }
+   ]
+  },
+  {
+   "id": "at-s350-p54",
+   "series": "S350",
+   "name": "חלון הזזה 4 כנפיים — מסילה S352",
+   "notes": "מקור: Alumil S350, קטלוג טכני עמ׳ 54 — Four sash parallel sliding (frame rail S352). נוסחאות הקטלוג: Fw = L, Fh = H.",
+   "parts": [
+    {
+     "profileId": "as-s350-S352",
+     "label": "L",
+     "eq": "L",
+     "qty": 2,
+     "cut": {
+      "left": "45t",
+      "right": "45t",
+      "axis": "L",
+      "source": "Alumil S350 · עמ׳ 54",
+      "note": "בקטלוג: Fw"
+     }
+    },
+    {
+     "profileId": "as-s350-S352",
+     "label": "H",
+     "eq": "H",
+     "qty": 2,
+     "cut": {
+      "left": "45b",
+      "right": "45b",
+      "axis": "H",
+      "source": "Alumil S350 · עמ׳ 54",
+      "note": "בקטלוג: Fh"
+     }
+    },
+    {
+     "profileId": "as-s350-S384",
+     "label": "L",
+     "eq": "(L+90.8)/4",
+     "qty": 8,
+     "cut": {
+      "left": "45t",
+      "right": "45t",
+      "axis": "L",
+      "source": "Alumil S350 · עמ׳ 54",
+      "note": "בקטלוג: Sw=(Fw+90,8)/4"
+     }
+    },
+    {
+     "profileId": "as-s350-S384",
+     "label": "H",
+     "eq": "H-62.2",
+     "qty": 8,
+     "cut": {
+      "left": "45b",
+      "right": "45b",
+      "axis": "H",
+      "source": "Alumil S350 · עמ׳ 54",
+      "note": "בקטלוג: Sh=Fh-62,2"
+     }
+    },
+    {
+     "profileId": "as-s350-S360",
+     "label": "H",
+     "eq": "H-106.2",
+     "qty": 1,
+     "cut": {
+      "left": "90",
+      "right": "90",
+      "axis": "H",
+      "source": "Alumil S350 · עמ׳ 54",
+      "note": "בקטלוג: Sh-44"
+     }
+    },
+    {
+     "profileId": "as-s350-S362",
+     "label": "H",
+     "eq": "H-132.2",
+     "qty": 4,
+     "cut": {
+      "left": "90",
+      "right": "90",
+      "axis": "H",
+      "source": "Alumil S350 · עמ׳ 54",
+      "note": "בקטלוג: Sh-70"
+     }
+    },
+    {
+     "profileId": "as-s350-S463",
+     "label": "L",
+     "eq": "L-30",
+     "qty": 1,
+     "cut": {
+      "left": "90",
+      "right": "90",
+      "axis": "L",
+      "source": "Alumil S350 · עמ׳ 54",
+      "note": "בקטלוג: Fw-30"
+     }
+    }
+   ],
+   "glass": [
+    {
+     "label": "זכוכית",
+     "eqW": "(L+90.8)/4-144",
+     "eqH": "H-206.2",
+     "qty": 4,
+     "note": "קטלוג: Gw=Sw-144, Gh=Sh-144"
+    }
+   ]
+  },
+  {
+   "id": "at-s350-p59",
+   "series": "S350",
+   "name": "חלון הזזה 2 כנפיים עם רשת — מסילה S398",
+   "notes": "מקור: Alumil S350, קטלוג טכני עמ׳ 59 — Two sash parallel sliding with fly-screen (frame rail S398). נוסחאות הקטלוג: Fw = L, Fh = H.",
+   "parts": [
+    {
+     "profileId": "as-s350-S398",
+     "label": "L",
+     "eq": "L",
+     "qty": 2,
+     "cut": {
+      "left": "45t",
+      "right": "45t",
+      "axis": "L",
+      "source": "Alumil S350 · עמ׳ 59",
+      "note": "בקטלוג: Fw"
+     }
+    },
+    {
+     "profileId": "as-s350-S398",
+     "label": "H",
+     "eq": "H",
+     "qty": 2,
+     "cut": {
+      "left": "45b",
+      "right": "45b",
+      "axis": "H",
+      "source": "Alumil S350 · עמ׳ 59",
+      "note": "בקטלוג: Fh"
+     }
+    },
+    {
+     "profileId": "as-s350-S384",
+     "label": "L",
+     "eq": "L/2+9.7",
+     "qty": 4,
+     "cut": {
+      "left": "45t",
+      "right": "45t",
+      "axis": "L",
+      "source": "Alumil S350 · עמ׳ 59",
+      "note": "בקטלוג: Sw=Fw/2+9,7"
+     }
+    },
+    {
+     "profileId": "as-s350-S384",
+     "label": "H",
+     "eq": "H-62.2",
+     "qty": 4,
+     "cut": {
+      "left": "45b",
+      "right": "45b",
+      "axis": "H",
+      "source": "Alumil S350 · עמ׳ 59",
+      "note": "בקטלוג: Sh=Fh-62,2"
+     }
+    },
+    {
+     "profileId": "as-s350-S490",
+     "label": "L",
+     "eq": "L/2+9.7",
+     "qty": 2,
+     "cut": {
+      "left": "45t",
+      "right": "45t",
+      "axis": "L",
+      "source": "Alumil S350 · עמ׳ 59",
+      "note": "בקטלוג: Sw=Fw/2+9,7"
+     }
+    },
+    {
+     "profileId": "as-s350-S490",
+     "label": "H",
+     "eq": "H-62.2",
+     "qty": 2,
+     "cut": {
+      "left": "45b",
+      "right": "45b",
+      "axis": "H",
+      "source": "Alumil S350 · עמ׳ 59",
+      "note": "בקטלוג: Sh=Fh-62,2"
+     }
+    },
+    {
+     "profileId": "as-s350-S362",
+     "label": "H",
+     "eq": "H-132.2",
+     "qty": 2,
+     "cut": {
+      "left": "90",
+      "right": "90",
+      "axis": "H",
+      "source": "Alumil S350 · עמ׳ 59",
+      "note": "בקטלוג: Sh-70"
+     }
+    },
+    {
+     "profileId": "as-s350-M9010",
+     "label": "H",
+     "eq": "H-62.2",
+     "qty": 1,
+     "cut": {
+      "left": "90",
+      "right": "90",
+      "axis": "H",
+      "source": "Alumil S350 · עמ׳ 59",
+      "note": "בקטלוג: Sh=Fh-62,2"
+     }
+    },
+    {
+     "profileId": "as-s350-S463",
+     "label": "L",
+     "eq": "L-30",
+     "qty": 1,
+     "cut": {
+      "left": "90",
+      "right": "90",
+      "axis": "L",
+      "source": "Alumil S350 · עמ׳ 59",
+      "note": "בקטלוג: Fw-30"
+     }
+    }
+   ],
+   "glass": [
+    {
+     "label": "זכוכית",
+     "eqW": "L/2-134.3",
+     "eqH": "H-206.2",
+     "qty": 2,
+     "note": "קטלוג: Gw=Sw-144, Gh=Sh-144"
+    }
+   ]
+  }
+ ]
+}

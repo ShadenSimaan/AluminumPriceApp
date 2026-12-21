@@ -327,7 +327,7 @@ export function resolveCut({ series, makat: rawMakat, part, profileName, sheet }
     status,
     component,
     side,
-    source: fromRule ? `קליל ${ov!.source}` : hit ? sheetRef(hit.sheet) : undefined,
+    source: fromRule ? (/^(Alumil\b|קליל )/.test(ov!.source!) ? ov!.source : `קליל ${ov!.source}`) : hit ? sheetRef(hit.sheet) : undefined,
     sourceUrl: src?.url,
     sourcePdfPage: fromRule ? undefined : hit?.sheet.pdfPage,
     catalogDesc: hit?.row.desc,
