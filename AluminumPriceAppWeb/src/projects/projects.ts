@@ -53,6 +53,16 @@ const parse = (s: string | undefined) => {
  * location, opening drawing, glass, colour, series and the add-ons chosen — and nothing about the customer's
  * prices, the margin or the customer's contact details.
  */
+/** An EKLIEN line: priced by the EKLIEN list, or on a profile of the EKLIEN company. */
+export function isEklienLine(line: Quote["items"][number], state: Pick<AppState, "profiles" | "manufacturers">): boolean {
+  return Boolean(line.eklien) || lineManufacturer(line, state.profiles, state.manufacturers)?.id === EKLEIN_ID;
+}
+
+/** Supplier requests (בקשה לספק) are for ordering from EKLIEN only: a job without EKLIEN lines has none. */
+export function hasEklienLines(quote: Pick<Quote, "items">, state: Pick<AppState, "profiles" | "manufacturers">): boolean {
+  return (quote.items ?? []).some((l) => isEklienLine(l, state));
+}
+
 export function supplierRequestFromQuote(state: AppState, quote: Quote, now = Date.now()): SupplierRequest {
   const unit = state.dimensionUnit ?? "cm";
   const req = createSupplierRequest({ company: state.rfqSettings.companyDefaults, defaultUnit: unit, now });
@@ -60,7 +70,9 @@ export function supplierRequestFromQuote(state: AppState, quote: Quote, now = Da
   const taken: string[] = [];
   const series = new Set<string>();
   const items: RfqItem[] = [];
+  const onlyEklien = hasEklienLines(quote, state);
   for (const line of quote.items) {
+    if (onlyEklien && !isEklienLine(line, state)) continue;
     const profile = state.profiles.find((p) => p.id === line.profileId) ?? state.profiles.find((p) => p.name === line.profileName);
     const maker = lineManufacturer(line, state.profiles, state.manufacturers);
     const seriesText = line.eklien ? `EKLIEN ${line.eklien.seriesId}` : [maker?.name, profile?.spec?.series].filter(Boolean).join(" ");
@@ -131,7 +143,7 @@ export function ensureSupplierRequest(state: AppState, quoteId: string, now = Da
     const id = fromLines[0].id;
     return { ...state, supplierRequests: state.supplierRequests.map((r) => (r.id === id ? { ...r, projectQuoteId: quoteId } : r)) };
   }
-  if (!quote.items.length) return state;
+  if (!quote.items.length || !hasEklienLines(quote, state)) return state;
   const req = { ...supplierRequestFromQuote(state, quote, now), number: state.nextSupplierRequestNumber };
   return { ...state, supplierRequests: [...state.supplierRequests, req], nextSupplierRequestNumber: state.nextSupplierRequestNumber + 1 };
 }

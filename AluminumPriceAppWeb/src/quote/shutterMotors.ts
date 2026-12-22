@@ -1,10 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- saved settings are untyped JSON */
-// Electric roller-shutter motors, sized by the shutter and priced from the Open Art price list.
+// Electric roller-shutter motors, sized by the shutter and priced from the אור תריס price list.
 //
 // Weight = width (m) × height (m) × 15 kg/m². The smallest motor whose lifting capacity carries that weight is
 // chosen and its factory price is used once per motor; the customer price is that price + a markup per motor
 // (set in the catalog). A shutter heavier than the largest motor (240 kg) is flagged for manual pricing.
-// Prices are the Open Art list (Dec 2026), before VAT; all values are editable.
+// Prices are the אור תריס list (Dec 2026), before VAT; all values are editable.
 
 import type { Addon } from "../types";
 import type { ProfileSpec } from "./profileSpec";
@@ -86,7 +86,7 @@ export const OPEN_ART_CAPACITIES: MotorCapacity[] = [
 ];
 
 export const DEFAULT_SHUTTER_MOTORS: ShutterMotorSettings = {
-  supplier: "Open Art",
+  supplier: "אור תריס",
   kgPerM2: 15,
   capacities: OPEN_ART_CAPACITIES,
   markup: 0,
@@ -179,7 +179,7 @@ export function withAutoMotor(addons: Addon[], globalAddons: Addon[], profile: P
 const num = (v: unknown, d: number) => (typeof v === "number" && isFinite(v) ? v : typeof v === "string" && v.trim() && isFinite(Number(v)) ? Number(v) : d);
 const str = (v: unknown, d = "") => (typeof v === "string" ? v : d);
 
-/** Reads saved settings; the earlier torque-class model (no `capacities`) is replaced by the Open Art list. */
+/** Reads saved settings; the earlier torque-class model (no `capacities`) is replaced by the אור תריס list. */
 export function normalizeShutterMotors(raw: unknown): ShutterMotorSettings {
   const d = DEFAULT_SHUTTER_MOTORS;
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -200,7 +200,8 @@ export function normalizeShutterMotors(raw: unknown): ShutterMotorSettings {
   const db = DEFAULT_SHUTTER_BOXES;
   const dr = DEFAULT_ROLLER_SHUTTERS;
   return {
-    supplier: str(r.supplier, d.supplier) || d.supplier,
+    // The motor price list is אור תריס's (it was mislabelled Open Art, who make the boxes).
+    supplier: (str(r.supplier, d.supplier) || d.supplier).replace(/^open\s*art$/i, d.supplier),
     kgPerM2: num(r.kgPerM2, d.kgPerM2) || d.kgPerM2,
     capacities: capacities.length ? capacities : structuredClone(d.capacities),
     markup: num(r.markup, 0),

@@ -4,6 +4,7 @@
 // else the smallest id), so two devices never delete each other's copy.
 import type { Addon, AppState, LineItem, Profile } from "../types";
 import { eklienSeriesForProfile, eklienCatalogProfileName } from "./eklienCatalog";
+import { combineProfiles, profileIdentity } from "./profileMerge";
 
 const isFixedId = (id: string) => id.startsWith("addon-default-") || id.startsWith("profile-default-") || id.startsWith("eklien-");
 
@@ -12,7 +13,7 @@ function pickKept<T extends { id: string }>(group: T[]): T {
 }
 
 /** Keep one of each key, in the place of its first copy. `removed` maps each dropped id to the kept id. */
-function dedupe<T extends { id: string }>(list: T[], keyOf: (x: T) => string | null): { list: T[]; removed: Map<string, string> } {
+function dedupe<T extends { id: string }>(list: T[], keyOf: (x: T) => string | null, combine: (kept: T, group: T[]) => T = (k) => k): { list: T[]; removed: Map<string, string> } {
   const groups = new Map<string, T[]>();
   for (const x of list) {
     const k = keyOf(x);
@@ -33,26 +34,33 @@ function dedupe<T extends { id: string }>(list: T[], keyOf: (x: T) => string | n
     if (x.id !== kept.id) removed.set(x.id, kept.id);
     if (placed.has(k!)) continue;
     placed.add(k!);
-    out.push(kept);
+    out.push(combine(kept, group));
   }
   return removed.size ? { list: out, removed } : { list, removed };
 }
 
 const addonKey = (a: Addon) => a.name.trim().replace(/\s+/g, " ") || null;
 
+/**
+ * Same product at the same price: same name, or — once analysed — the same company, series, opening, glass, screen,
+ * shutter, box, glazing and extras ("7600 זכוכית" and "7600 חלון הזזה — זכוכית").
+ */
 function profileKey(p: Profile): string | null {
   const series = eklienSeriesForProfile(p);
   if (series && p.name === eklienCatalogProfileName(series)) return `eklien|${series.id}`;
+  const identity = profileIdentity(p);
+  if (identity) return `${identity}|${p.unitPrice}`;
   const name = p.name.trim().replace(/\s+/g, " ");
   return name ? `${name}|${p.manufacturerId ?? ""}|${p.unitPrice}` : null;
 }
+
 
 export function dedupeAddons(addons: Addon[]): Addon[] {
   return dedupe(addons, addonKey).list;
 }
 
 export function dedupeProfiles(profiles: Profile[]): { profiles: Profile[]; removed: Map<string, string> } {
-  const r = dedupe(profiles, profileKey);
+  const r = dedupe(profiles, profileKey, combineProfiles);
   return { profiles: r.list, removed: r.removed };
 }
 

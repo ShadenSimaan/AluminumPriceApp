@@ -58,3 +58,16 @@ describe("EKLIEN customer catalog in the quotation PDF", () => {
     }
   }, 60000);
 });
+
+describe("upgrade prices follow the line's markup", () => {
+  it("uses the percentage set on the quotation line, not only the general one", async () => {
+    const { eklienCustomerCatalog } = await import("../eklienOptions");
+    const { defaultEklienConfig, DEFAULT_EKLIEN_DEFAULTS } = await import("../eklienPricing");
+    const base = defaultEklienConfig("sliding_door", DEFAULT_EKLIEN_DEFAULTS);
+    const at = (markupPercent: number) =>
+      eklienCustomerCatalog([{ eklien: { ...base, markupPercent } }], DEFAULT_EKLIEN_DEFAULTS).upgrades.find((u) => u.id === "gopt:argon")?.price;
+    // argon: $2 per m² × 3.65
+    expect(at(40)).toContain("₪10");
+    expect(at(100)).toContain("₪15");
+  });
+});

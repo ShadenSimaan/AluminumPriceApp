@@ -122,7 +122,7 @@ describe("aluminium in whole bars and the profile order", () => {
     const r = computeProject(withMotor, newProject("q", settings), settings, catalog, undefined, DEFAULT_SHUTTER_MOTORS);
     const motor = r.hardware.find((h) => h.fromQuote);
     // 4.0 × 2.4 × 15 = 144 kg → 170 kg motor, ₪1,439 from Open Art.
-    expect(motor).toMatchObject({ makat: "170 ק״ג", qty: 1, unitPrice: 1439, supplier: "Open Art", section: "מנועים לתריסים" });
+    expect(motor).toMatchObject({ makat: "170 ק״ג", qty: 1, unitPrice: 1439, supplier: "אור תריס", section: "מנועים לתריסים" });
     expect(motor!.note).toContain("144");
   });
 });

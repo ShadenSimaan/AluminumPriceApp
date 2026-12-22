@@ -314,9 +314,15 @@ export interface PdfQuotePayload {
 }
 
 export interface PdfGlassOption {
+  /** Glass type id (built-in ones get a picture and a comparison row). */
+  id?: string;
   name: string;
   nameEn?: string;
   description: string;
+  /** "מתאים במיוחד ל…" — where this type fits best. */
+  examples?: string;
+  /** 1–3 for the quick comparison (built-in types only). */
+  rating?: { light: number; sun: number; insulation: number };
 }
 
 export type PdfExportResult =

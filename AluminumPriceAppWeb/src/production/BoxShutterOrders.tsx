@@ -18,12 +18,15 @@ export function shutterRuleText(s: RollerShutterSettings): string {
 }
 
 export function BoxShutterOrders({
+  only,
   blindRows,
   boxes,
   shutters,
   onExportPdf,
   onOpenBlindFrames,
 }: {
+  /** Each order has its own page: הזמנת ארגזים or הזמנת תריסים. */
+  only: "boxes" | "shutters";
   blindRows: BlindFrameRow[];
   boxes: ShutterBoxSettings;
   shutters: RollerShutterSettings;
@@ -47,8 +50,7 @@ export function BoxShutterOrders({
     </div>
   );
 
-  return (
-    <>
+  return only === "boxes" ? (
       <Section
         title={`הזמנת ארגזים — ${boxes.supplier}`}
         subtitle={boxRuleText(boxes)}
@@ -82,8 +84,9 @@ export function BoxShutterOrders({
         ) : (
           empty
         )}
+        {withoutBox > 0 && boxRows.length > 0 && <p className="text-xs text-slate-500">{withoutBox} משקופי עיוור בלי ארגז אינם בהזמנה.</p>}
       </Section>
-
+  ) : (
       <Section
         title={`הזמנת תריסים — ${shutters.supplier}`}
         subtitle={shutterRuleText(shutters)}
@@ -114,11 +117,8 @@ export function BoxShutterOrders({
         ) : (
           empty
         )}
-        {withoutBox > 0 && (boxRows.length > 0 || shutterRows.length > 0) && (
-          <p className="text-xs text-slate-500">{withoutBox} משקופי עיוור בלי ארגז אינם בהזמנה.</p>
-        )}
+        {withoutBox > 0 && shutterRows.length > 0 && <p className="text-xs text-slate-500">{withoutBox} משקופי עיוור בלי ארגז אינם בהזמנה.</p>}
       </Section>
-    </>
   );
 }
 

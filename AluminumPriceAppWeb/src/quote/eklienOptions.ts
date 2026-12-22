@@ -726,7 +726,7 @@ const ORDER: EklienOptionCategory[] = ["series", "mechanism", "liftSlide", "hand
 
 /**
  * "קטלוג המוצרים שלך": every option chosen in the quotation's EKLIEN windows, once, with the windows it is in; and
- * "אפשרויות שדרוג": compatible options not chosen, with the customer's price (₪ with the markup). Upgrades leave
+ * "אפשרויות שדרוג": compatible options not chosen, with the customer's price (₪ with the markup set on the line). Upgrades leave
  * out prices that are not confirmed supplier rates, and options the estimator hid.
  */
 export function eklienCustomerCatalog(
@@ -740,6 +740,8 @@ export function eklienCustomerCatalog(
   const candidates = new Map<string, string[]>();
   /** Series of the first window an upgrade is offered for (glass is priced as the difference from its glass). */
   const candidateSeries = new Map<string, string>();
+  /** Rate and markup of that window: the upgrade is priced with the percentage set on the quotation line. */
+  const candidatePricing = new Map<string, Pick<EklienDefaults, "usdToIls" | "markupPercent">>();
   items.forEach((item, index) => {
     const cfg = item.eklien;
     if (!cfg) return;
@@ -750,6 +752,12 @@ export function eklienCustomerCatalog(
       if (selected.includes(id)) continue;
       candidates.set(id, [...(candidates.get(id) ?? []), label]);
       if (!candidateSeries.has(id)) candidateSeries.set(id, cfg.seriesId);
+      if (!candidatePricing.has(id)) {
+        candidatePricing.set(id, {
+          usdToIls: cfg.usdToIls > 0 ? cfg.usdToIls : defaults.usdToIls,
+          markupPercent: Number.isFinite(cfg.markupPercent) ? cfg.markupPercent : defaults.markupPercent,
+        });
+      }
     }
   });
   const entry = (id: string, windows: string[], price?: string): CustomerCatalogEntry | undefined => {
@@ -779,7 +787,7 @@ export function eklienCustomerCatalog(
       if (!o || o.review || o.usd == null) return undefined;
       const series = findEklienSeries(candidateSeries.get(id));
       const usd = o.category === "glass" && series ? glassUpgradeUsd(series, id.slice("glass:".length)) : o.usd;
-      return entry(id, w, usd === 0 ? "ללא תוספת" : `₪${eklienSellIls(usd, defaults).toLocaleString("he-IL")} ${EKLIEN_UNIT_LABELS[o.unit]}`);
+      return entry(id, w, usd === 0 ? "ללא תוספת" : `₪${eklienSellIls(usd, candidatePricing.get(id) ?? defaults).toLocaleString("he-IL")} ${EKLIEN_UNIT_LABELS[o.unit]}`);
     })
     .filter((e): e is CustomerCatalogEntry => Boolean(e));
   return { entries: entries.sort((a, b) => sortKey(a) - sortKey(b)), upgrades: upgrades.sort((a, b) => sortKey(a) - sortKey(b)) };

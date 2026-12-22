@@ -96,7 +96,14 @@ export function EklienCatalogPanel({
       {settings.upgrades && (
         <div className="space-y-2">
           <div className="text-sm font-semibold text-sky-800">אפשרויות שדרוג</div>
-          <p className="text-xs text-slate-500">לא כלולות במחיר ההצעה ואינן משנות את הסכום. מוצגות רק אפשרויות שמתאימות לחלונות ושמחירן אושר כמחיר ספק.</p>
+          <p className="text-xs text-slate-500">
+            לא כלולות במחיר ההצעה ואינן משנות את הסכום. מוצגות רק אפשרויות שמתאימות לחלונות ושמחירן אושר כמחיר ספק. המחירים ללקוח כוללים את אחוז הרווח שהוגדר בחלון
+            {(() => {
+              const ms = [...new Set(items.map((i) => i.eklien?.markupPercent).filter((m): m is number => typeof m === "number"))];
+              return ms.length ? ` (${ms.map((m) => `${m}%`).join(" / ")})` : ` (${defaults.markupPercent}%)`;
+            })()}
+            .
+          </p>
           {upgrades.length ? (
             <div className="grid gap-2 md:grid-cols-2">
               {upgrades.map((e) => (

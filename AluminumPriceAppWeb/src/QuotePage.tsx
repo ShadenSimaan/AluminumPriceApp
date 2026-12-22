@@ -2401,11 +2401,13 @@ const QuotePage: React.FC<QuotePageProps> = ({
       {/* Add Item modal — מחשבון פריט popup (add-profile step shown inside when chosen) */}
       {showAddItemModal && (
         <div
-          className="fixed inset-0 bg-slate-900/40 flex justify-start z-50"
+          className="fixed inset-0 bg-slate-900/50 flex items-stretch sm:items-center justify-center z-50 sm:p-4"
           onClick={closeAddItemModal}
         >
           <div
-            className="side-panel bg-white shadow-2xl w-full max-w-2xl h-full overflow-y-auto overflow-x-hidden"
+            role="dialog"
+            aria-modal="true"
+            className="center-panel bg-white shadow-2xl w-full max-w-3xl h-full sm:h-auto sm:max-h-[92dvh] sm:rounded-2xl overflow-y-auto overflow-x-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="p-4 border-b flex items-center justify-between sticky top-0 z-10 bg-white">
@@ -2592,7 +2594,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                   onOpenDetailed={() => setCalcDrawingOpen(true)}
                 />
               </ItemStep>
-              <ItemStep n={4} title="מחיר ותוספות">
+              <ItemStep n={4} title="מחיר">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <LabeledInput
                   label="מחיר למ״ר"
@@ -2624,6 +2626,8 @@ const QuotePage: React.FC<QuotePageProps> = ({
                 value={itemEditor.details || ""}
                 onChange={(v) => setItemEditor({ ...itemEditor, details: v })}
               />
+              </ItemStep>
+              <ItemStep n={5} title="תוספות" aside="מחוץ לשרטוט · מחיר ליחידה">
               <div>
                 {itemEditor.eklien || activeProfile?.manufacturerId === EKLEIN_ID ? (
                   <p className="text-xs text-slate-500 mb-2" data-testid="eklien-addons-note">
@@ -2631,8 +2635,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                   </p>
                 ) : (
                 <>
-                <div className="text-sm font-medium mb-2">תוספות (מחיר ליח׳)</div>
-                <div className="flex flex-wrap gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2" data-testid="item-addons">
                   {state.addons.map((a) => {
                     const stored =
                       itemEditor.addons.find((ia) => ia.id === a.id) ||
@@ -2652,9 +2655,9 @@ const QuotePage: React.FC<QuotePageProps> = ({
                       setItemEditor({ ...itemEditor, addons: next });
                     };
                     return (
-                      <div key={a.id} className="grid gap-0.5 rounded-lg border border-slate-200 px-2 py-1">
+                      <div key={a.id} className={`grid gap-0.5 rounded-lg border px-2 py-1.5 ${itemAddon.checked ? "border-sky-400 bg-sky-50" : "border-slate-200 bg-white"}`}>
                         <div className="flex items-center gap-2">
-                          <label className="flex items-center gap-2 cursor-pointer">
+                          <label className="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
                             <input
                               type="checkbox"
                               className="w-5 h-5 cursor-pointer"
@@ -2978,6 +2981,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
             askedKeys={[]}
             confirm={async (message) => window.confirm(message)}
             saveLabel="חזרה למחשבון"
+            variant="quote"
             onCancel={() => setCalcDrawingOpen(false)}
             onSave={(configuration) => {
               setItemEditor({
@@ -3006,6 +3010,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
             askedKeys={[]}
             confirm={async (message) => window.confirm(message)}
             saveLabel="שמור בהצעה"
+            variant="quote"
             onCancel={() => setDrawingEditId(null)}
             onSave={(configuration) => {
               const current = state.current.items.find((item) => item.id === drawingEditId);
@@ -3031,7 +3036,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
       {/* Edit Item Modal */}
       {editingItemId && editDraft && (
         <div
-          className="fixed inset-0 bg-slate-900/40 flex justify-start z-50"
+          className="fixed inset-0 bg-slate-900/50 flex items-stretch sm:items-center justify-center z-50 sm:p-4"
           onClick={() => {
             setEditingItemId(null);
             setEditDraft(null);
@@ -3041,10 +3046,12 @@ const QuotePage: React.FC<QuotePageProps> = ({
         >
           <div
             ref={(el) => el && setEditItemModalContentEl(el)}
-            className="side-panel bg-white shadow-2xl w-full max-w-2xl h-full overflow-y-auto overflow-x-hidden"
+            role="dialog"
+            aria-modal="true"
+            className="center-panel bg-white shadow-2xl w-full max-w-3xl h-full sm:h-auto sm:max-h-[92dvh] sm:rounded-2xl overflow-y-auto overflow-x-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-4 border-b flex items-center justify-between">
+            <div className="p-4 border-b flex items-center justify-between sticky top-0 z-10 bg-white">
               <h3 className="text-lg font-semibold">
                 {showAddProfileModal
                   ? profileModalEditId
@@ -3245,14 +3252,14 @@ const QuotePage: React.FC<QuotePageProps> = ({
                 onChange={(v) => setEditDraft({ ...editDraft, details: v })}
               />
               <div>
-                <div className="text-sm font-medium mb-2">תוספות (מחיר ליח׳)</div>
-                <div className="flex flex-wrap gap-2">
+                <div className="text-sm font-medium mb-2">תוספות (מחיר ליח׳) — מחוץ לשרטוט</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2" data-testid="item-addons">
                   {editDraft.addons.map((a, idx) => (
                     <div
                       key={a.id}
-                      className="flex items-center gap-2 rounded-lg border border-slate-200 px-2 py-1"
+                      className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 ${a.checked ? "border-sky-400 bg-sky-50" : "border-slate-200 bg-white"}`}
                     >
-                      <label className="flex items-center gap-1">
+                      <label className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={a.checked}

@@ -232,7 +232,7 @@ export type Quote = {
 };
 
 export type AppUIState = {
-  tab: "dashboard" | "quote" | "quotes" | "customers" | "customer" | "rfq" | "catalog" | "settings" | "production" | "glassOrders" | "profileOrders" | "hardwareOrders" | "motorOrders" | "preframeOrders" | "cuttingJobs" | "projects" | "analytics";
+  tab: "home" | "jobHome" | "boxOrders" | "shutterOrders" | "dashboard" | "quote" | "quotes" | "customers" | "customer" | "rfq" | "catalog" | "settings" | "production" | "glassOrders" | "profileOrders" | "hardwareOrders" | "motorOrders" | "preframeOrders" | "cuttingJobs" | "projects" | "analytics";
   /** Approved job open under עבודות ביצוע (its sections are the production / order tabs and בקשות לספק). */
   projectQuoteId?: string;
   /** Customer whose card (כרטיס לקוח) is open — the customer the user is working on. */

@@ -10,27 +10,33 @@ import { customerName, quoteDisplayNumber } from "../quote/status";
 import { EKLIEN_HIDDEN_ORDER_PAGES, isEklienJob } from "../quote/manufacturers";
 import QuoteStatusSelect from "../pages/QuoteStatusSelect";
 import type { QuoteStatus } from "../quote/status";
-import { paidTotal, projectPayments } from "./projects";
+import { hasEklienLines, paidTotal, projectPayments } from "./projects";
 
 const money = new Intl.NumberFormat("he-IL", { style: "currency", currency: "ILS", maximumFractionDigits: 0 });
 const dateFmt = new Intl.DateTimeFormat("he-IL", { day: "2-digit", month: "2-digit", year: "numeric" });
 
 /** The sections of a job, in working order. `kind` matches the order pages (hidden for EKLIEN-only jobs). */
-export const PROJECT_SECTIONS: { tab: AppTab; label: string; kind?: string }[] = [
-  { tab: "production", label: "ייצור ועלויות" },
-  { tab: "profileOrders", label: "הזמנת חומר", kind: "profiles" },
-  { tab: "glassOrders", label: "זכוכית", kind: "glass" },
-  { tab: "hardwareOrders", label: "פרזול ואביזרים", kind: "hardware" },
-  { tab: "motorOrders", label: "מנועים" },
-  { tab: "preframeOrders", label: "משקופים, ארגזים ותריסים" },
-  { tab: "cuttingJobs", label: "מידות חיתוך", kind: "cutting" },
-  { tab: "rfq", label: "בקשות לספק" },
+export const PROJECT_SECTIONS: { tab: AppTab; label: string; emoji: string; kind?: string; eklienOnly?: boolean }[] = [
+  { tab: "jobHome", label: "ראשי", emoji: "🏠" },
+  { tab: "production", label: "ייצור ועלויות", emoji: "💰" },
+  { tab: "profileOrders", label: "הזמנת חומר", emoji: "🧱", kind: "profiles" },
+  { tab: "glassOrders", label: "זכוכית", emoji: "🪟", kind: "glass" },
+  { tab: "hardwareOrders", label: "פרזול ואביזרים", emoji: "🔩", kind: "hardware" },
+  { tab: "motorOrders", label: "מנועים", emoji: "⚡" },
+  { tab: "boxOrders", label: "הזמנת ארגזים", emoji: "📦" },
+  { tab: "shutterOrders", label: "הזמנת תריסים", emoji: "🎚️" },
+  { tab: "preframeOrders", label: "פריקסטים ומשקופי עיוור", emoji: "📐" },
+  { tab: "cuttingJobs", label: "מידות חיתוך", emoji: "✂️", kind: "cutting" },
+  { tab: "rfq", label: "בקשה לספק EKLIEN", emoji: "📨", eklienOnly: true },
 ];
 
+/** The sections of this job: EKLIEN jobs have no Klil/Alumil order pages; only they have a supplier request. */
 export function projectSections(state: AppState, quote: Quote) {
-  const eklien = isEklienJob(quote, state.quotes, state.profiles, state.manufacturers);
-  return PROJECT_SECTIONS.filter((s) => !eklien || !s.kind || !(EKLIEN_HIDDEN_ORDER_PAGES as readonly string[]).includes(s.kind));
+  const eklien = hasEklienLines(quote, state);
+  const eklienOnly = isEklienJob(quote, state.quotes, state.profiles, state.manufacturers);
+  return PROJECT_SECTIONS.filter((s) => (s.eklienOnly ? eklien : !eklienOnly || !s.kind || !(EKLIEN_HIDDEN_ORDER_PAGES as readonly string[]).includes(s.kind)));
 }
+
 
 export default function ProjectHeader({
   state,
@@ -95,6 +101,7 @@ export default function ProjectHeader({
 
       {payOpen && <PaymentsEditor payments={payments} value={value} onChange={setPayments} onClose={() => setPayOpen(false)} />}
 
+      {tab !== "jobHome" && (
       <div ref={rowRef} className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 snap-x" role="tablist" aria-label="חלקי העבודה">
         {sections.map((s) => {
           const active = s.tab === tab;
@@ -109,11 +116,13 @@ export default function ProjectHeader({
                 active ? "bg-sky-600 text-white border-sky-600" : "bg-white border-slate-200 text-slate-700 hover:border-sky-300"
               }`}
             >
+              <span aria-hidden className="me-1">{s.emoji}</span>
               {s.label}
             </button>
           );
         })}
       </div>
+      )}
     </section>
   );
 }

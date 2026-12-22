@@ -376,8 +376,8 @@ export type LinkCatalog = {
 export function productionSeriesFor(spec: Pick<ProfileSpec, "series" | "altSeries">, catalog: LinkCatalog): string | undefined {
   for (const code of [spec.series, spec.altSeries]) {
     if (!code) continue;
-    const name = PRODUCTION_SERIES_ALIAS[code] ?? code;
-    if (catalog.templateSeries.has(name)) return name;
+    // The series' own catalogue first (e.g. Alumil S350 from the technical catalogue), then its older spelling.
+    for (const name of [code, PRODUCTION_SERIES_ALIAS[code]]) if (name && catalog.templateSeries.has(name)) return name;
   }
   return undefined;
 }
@@ -443,7 +443,7 @@ function wantedKind(spec: Pick<ProfileSpec, "category" | "opening">): string | n
 export function linkProduction(spec: Omit<ProfileSpec, "production">, catalog: LinkCatalog): ProfileSpec["production"] {
   const candidates = [spec.series, spec.altSeries]
     .filter((c): c is string => Boolean(c))
-    .map((c) => PRODUCTION_SERIES_ALIAS[c] ?? c)
+    .flatMap((c) => [c, PRODUCTION_SERIES_ALIAS[c] ?? c])
     .filter((c, i, a) => catalog.templateSeries.has(c) && a.indexOf(c) === i);
   if (!candidates.length) return { series: undefined, templateIds: [] };
   const want = wantedKind(spec);
@@ -460,7 +460,7 @@ export function linkProduction(spec: Omit<ProfileSpec, "production">, catalog: L
 }
 
 /** Bump when the linking rules change: profiles not confirmed by hand are re-linked once on load. */
-export const PROFILE_LINK_VERSION = 2;
+export const PROFILE_LINK_VERSION = 3;
 
 /** Re-link the production templates of every profile the user has not confirmed (names and prices stay). */
 export function relinkProfiles(profiles: Profile[], catalog: LinkCatalog): Profile[] {

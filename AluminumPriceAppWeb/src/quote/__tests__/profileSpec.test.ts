@@ -98,7 +98,7 @@ describe("production link", () => {
 
   it("uses the second series or the Alumin-Packer spelling when the first has no templates", () => {
     expect(organize("7500 -7300 זכוכית עם תריס 1200", KLIL_ID).spec!.production.series).toBe("7300");
-    expect(organize("חלון דלת S350 ALUMIL", ALUMIL_ID).spec!.production.series).toBe("s350");
+    expect(organize("חלון דלת S350 ALUMIL", ALUMIL_ID).spec!.production.series).toBe("S350"); // the Alumil technical catalogue first (the Alumin-Packer "s350" stays as a fallback)
     expect(organize("חלון  דלת 9200 עם  ארגז ו תריס אור").spec!.production.series).toBe("9000");
   });
 

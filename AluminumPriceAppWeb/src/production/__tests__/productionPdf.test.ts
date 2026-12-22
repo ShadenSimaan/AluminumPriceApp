@@ -136,3 +136,15 @@ describe("customer PDF stays free of internal costs", () => {
     expect(withGlass.getPageCount()).toBe(without.getPageCount() + 1);
   }, 30_000);
 });
+
+describe("glass options page only when relevant", () => {
+  const glassTypes = DEFAULT_STATE.production.settings.glassTypes;
+  it("is left out for a quote without windows or doors, and gives examples to the built-in types", () => {
+    const pergola = { ...DEFAULT_STATE.current, items: [line("a", "פרגולה אלומיניום", "400", "300")] };
+    expect(toCustomerPdfPayload(pergola, { glassTypes }).glassOptions).toBeUndefined();
+    const windows = { ...DEFAULT_STATE.current, items: [line("a", "7300 חלון הזזה", "176", "173")] };
+    const opts = toCustomerPdfPayload(windows, { glassTypes }).glassOptions!;
+    expect(opts.find((o) => o.id === "low_e")?.examples).toContain("ממוזג");
+    expect(JSON.stringify(opts)).not.toContain("pricePerM2");
+  });
+});

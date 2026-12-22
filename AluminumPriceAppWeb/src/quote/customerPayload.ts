@@ -2,6 +2,8 @@ import type { AppCurrentState, FreeFormAddition, LineItem, Manufacturer, Profile
 import type { PdfFreeFormAddition, PdfLineItem, PdfManufacturer, PdfQuotePayload } from "../pdfExporter";
 import type { RfqItem } from "../rfq/types";
 import { lineManufacturer } from "./manufacturers";
+import { GLASS_EXAMPLES } from "./glassExamples";
+import { analyzeProfileName } from "./profileSpec";
 import type { EklienDefaults } from "./eklienPricing";
 import { eklienCustomerCatalog, normalizeEklienCatalogSettings } from "./eklienOptions";
 
@@ -68,6 +70,16 @@ function toPdfManufacturer(m: Manufacturer | undefined): PdfManufacturer | undef
   return m ? { id: m.id, name: m.name, logoUrl: m.logoUrl } : undefined;
 }
 
+/** Lines with glass the customer chooses: windows and doors that are not EKLIEN (pergolas, railings and services have none). */
+export function hasGlazedLines(items: LineItem[], profiles: Profile[]): boolean {
+  return items.some((item) => {
+    if (item.eklien) return false;
+    if (item.configuration && item.configuration.openingType !== "custom") return true;
+    const category = profiles.find((p) => p.id === item.profileId)?.spec?.category ?? (item.profileName ? analyzeProfileName(item.profileName).category : undefined);
+    return category === "window" || category === "door";
+  });
+}
+
 export function toCustomerPdfPayload(
   current: AppCurrentState,
   extra: {
@@ -78,7 +90,7 @@ export function toCustomerPdfPayload(
     profiles?: Profile[];
     manufacturers?: Manufacturer[];
     /** Glass types from the production price list; only names and customer descriptions are copied. */
-    glassTypes?: { name: string; nameEn?: string; description?: string; supplierOnly?: boolean }[];
+    glassTypes?: { id?: string; name: string; nameEn?: string; description?: string; supplierOnly?: boolean }[];
     /** EKLIEN settings: the customer catalog is built from them (selling prices only, never supplier costs). */
     eklienDefaults?: EklienDefaults;
   }
@@ -114,11 +126,21 @@ export function toCustomerPdfPayload(
     pdfDateMs: extra.pdfDateMs,
     quoteUnchanged: extra.quoteUnchanged,
     // Purchase prices never leave the production module: only the wording is copied.
+    // Only when the quote has glazed Klil/Alumil windows or doors (EKLIEN glass is in its own upgrades page).
     glassOptions:
-      current.glassOptionsSection !== false && extra.glassTypes
+      current.glassOptionsSection !== false && extra.glassTypes && hasGlazedLines(current.items, profiles)
         ? extra.glassTypes
             .filter((g) => g.description?.trim() && !g.supplierOnly)
-            .map((g) => ({ name: g.name, nameEn: g.nameEn && g.nameEn !== g.name ? g.nameEn : undefined, description: g.description!.trim() }))
+            .map((g) => {
+              const ex = g.id ? GLASS_EXAMPLES[g.id] : undefined;
+              return {
+                id: g.id,
+                name: g.name,
+                nameEn: g.nameEn && g.nameEn !== g.name ? g.nameEn : undefined,
+                description: g.description!.trim(),
+                ...(ex ? { examples: ex.examples, rating: { light: ex.light, sun: ex.sun, insulation: ex.insulation } } : {}),
+              };
+            })
         : undefined,
     originalHardwareNote: current.originalHardwareNote !== false,
     eklienCatalog: customerEklienCatalog(current, extra.eklienDefaults),

@@ -40,7 +40,7 @@ export default function ProjectsPage({
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-xl font-semibold">עבודות ביצוע</h2>
-          <p className="text-sm text-slate-500">הצעות שאושרו. בכל עבודה: ייצור ועלויות, הזמנת חומר, זכוכית, פרזול, מנועים, פריקסטים, מידות חיתוך ובקשות לספק.</p>
+          <p className="text-sm text-slate-500">הצעות שאושרו. בכל עבודה: ייצור ועלויות, הזמנת חומר, זכוכית, פרזול, מנועים, ארגזים ותריסים, פריקסטים ומידות חיתוך (ובעבודת EKLIEN — בקשה לספק).</p>
         </div>
         {looseRequests > 0 && onOpenAllRequests && (
           <button type="button" className="btn btn-ghost px-2 shrink-0" onClick={onOpenAllRequests} title="בקשות לספק שלא שויכו לעבודה">

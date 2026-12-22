@@ -9,7 +9,9 @@ import { AppCurrentState, AppState, Customer, LineItem, Profile, FreeFormAdditio
 import { readStateFromFile, writeStateToFile, isTauri, getDataFilePath, SAVED_AT_KEY, chooseStartupSource, stateHasData, logDataEvent } from "./storage";
 import QuotePage from "./QuotePage";
 import AppSidebar, { PROJECT_TABS, type AddAction, type AppTab } from "./shell/AppSidebar";
-import { ensureSupplierRequest, isProjectQuote, projectRequests, supplierRequestFromQuote } from "./projects/projects";
+import HomePage from "./pages/HomePage";
+import ProfileDuplicatesCard from "./quote/ProfileDuplicatesCard";
+import { ensureSupplierRequest, hasEklienLines, isProjectQuote, projectRequests, supplierRequestFromQuote } from "./projects/projects";
 import ProjectHeader from "./projects/ProjectHeader";
 import { customerName, quoteDisplayNumber } from "./quote/status";
 import QuotesPage from "./pages/QuotesPage";
@@ -54,6 +56,7 @@ import { applyEklienSettings, DEFAULT_EKLIEN_DEFAULTS, type EklienDefaults } fro
 const LS_KEY = "aluminum-quote-app:new-mobile-style-v1";
 
 const RfqPage = React.lazy(() => import("./rfq/RfqPage"));
+const EklienJobOrderCard = React.lazy(() => import("./projects/EklienJobOrderCard"));
 const ProductionPage = React.lazy(() => import("./production/ProductionPage"));
 const LaborSettings = React.lazy(() => import("./production/CostSettingsPanels"));
 const GlassOrdersPage = React.lazy(() => import("./production/GlassOrdersPage"));
@@ -61,9 +64,10 @@ const JobOrdersPage = React.lazy(() => import("./production/JobOrdersPage"));
 const CustomerHubPage = React.lazy(() => import("./pages/CustomerHubPage"));
 const ProjectsPage = React.lazy(() => import("./projects/ProjectsPage"));
 const AnalyticsPage = React.lazy(() => import("./analytics/AnalyticsPage"));
+const JobHubPage = React.lazy(() => import("./projects/JobHubPage"));
 /** Sidebar tab of each job page (order pages and the cutting list), and back. */
-const JOB_PAGE_TAB = { profiles: "profileOrders", hardware: "hardwareOrders", motors: "motorOrders", preframes: "preframeOrders", cutting: "cuttingJobs" } as const;
-const JOB_PAGE_KIND = { profileOrders: "profiles", hardwareOrders: "hardware", motorOrders: "motors", preframeOrders: "preframes", cuttingJobs: "cutting" } as const;
+const JOB_PAGE_TAB = { profiles: "profileOrders", hardware: "hardwareOrders", motors: "motorOrders", boxes: "boxOrders", shutters: "shutterOrders", preframes: "preframeOrders", cutting: "cuttingJobs" } as const;
+const JOB_PAGE_KIND = { profileOrders: "profiles", hardwareOrders: "hardware", motorOrders: "motors", boxOrders: "boxes", shutterOrders: "shutters", preframeOrders: "preframes", cuttingJobs: "cutting" } as const;
 
 /** The quote's phone, or the phone saved on the customer's card when the quote has none. */
 function customerPhoneFor(state: AppState): string {
@@ -101,9 +105,9 @@ function createAddonsFromGlobal(globalAddons: Addon[]): Addon[] {
   return globalAddons.map((a) => ({ ...a, checked: false }));
 }
 
-/** Every launch opens on the customer list (the open document stays under "המסמך הפתוח"). */
+/** Every launch opens on the start screen: הצעות מחיר / עבודות ביצוע / ניתוח נתונים (the open document stays). */
 function startOnCustomerList(s: AppState): AppState {
-  return { ...s, ui: { ...s.ui, tab: "customers", settingsOpen: false, profilesSettingsOpen: false, orderSettings: false, glassSettings: false } };
+  return { ...s, ui: { ...s.ui, tab: "home", settingsOpen: false, profilesSettingsOpen: false, orderSettings: false, glassSettings: false } };
 }
 
 /** ===== Validate + migrate any LS object to the proper shape ===== */
@@ -999,7 +1003,7 @@ export default function App() {
 
   // ✅ On app load: ALWAYS start with a fresh new quote (not old one)
   useEffect(() => {
-    startNewEmptyQuote("customers");
+    startNewEmptyQuote("home");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1476,6 +1480,7 @@ export default function App() {
 
   /** ======= Settings dialog: profiles CRUD ======= */
   const profileFormRef = useRef<HTMLDivElement>(null);
+  const [profileDialogOpen, setProfileDialogOpen] = useState(false);
   const addonFormRef = useRef<HTMLDivElement>(null);
 
   const [profileDraft, setProfileDraft] = useState<{
@@ -1540,7 +1545,7 @@ export default function App() {
   }
 
   /** Opens an approved job under עבודות ביצוע, on its first section (ייצור ועלויות) unless another is given. */
-  function openProject(quoteId: string, section: AppTab = "production") {
+  function openProject(quoteId: string, section: AppTab = "jobHome") {
     const q = state.quotes.find((x) => x.id === quoteId);
     if (!q) return;
     setState((s) => {
@@ -1827,8 +1832,12 @@ export default function App() {
   function editProfile(p: Profile) {
     setAddonDraft({ name: "", price: "" }); // exit addon edit mode
     setProfileDraft({ id: p.id, name: p.name, unitPrice: String(p.unitPrice), manufacturerId: p.manufacturerId });
-    setTimeout(() => profileFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   }
+  function closeProfileDialog() {
+    setProfileDialogOpen(false);
+    setProfileDraft((d) => ({ name: "", unitPrice: "", manufacturerId: d.manufacturerId }));
+  }
+
   function saveProfileEdit() {
     if (!profileDraft.id) return;
     setState((s) => ({
@@ -2008,7 +2017,7 @@ export default function App() {
     if (t === "customers" || t === "quotes" || t === "dashboard") return { label: "לקוח חדש", run: () => setCustomerForm({ mode: "new" }) };
     if (t === "customer" && state.ui.customerId) return { label: "הצעת מחיר חדשה", run: () => newQuoteForCustomer(state.ui.customerId!) };
     if (t === "quote") return { label: "הוספת מוצר", run: () => window.dispatchEvent(new CustomEvent("aluprice:add-item")) };
-    if (t === "catalog") return { label: "פרופיל חדש", run: () => addProfile() };
+    if (t === "catalog") return { label: "פרופיל חדש", run: () => (setProfileDraft((d) => ({ name: "", unitPrice: "", manufacturerId: d.manufacturerId })), setProfileDialogOpen(true)) };
     if (inProject && projectQuote) {
       if (t === "glassOrders" && !state.ui.glassSettings)
         return {
@@ -2066,7 +2075,17 @@ export default function App() {
           />
         )}
         {/* Pages */}
-        {state.ui.tab === "projects" ? (
+        {state.ui.tab === "home" ? (
+          <HomePage state={state} onNavigate={navigateTo} />
+        ) : state.ui.tab === "jobHome" ? (
+          projectQuote ? (
+            <React.Suspense fallback={<div className="card p-6 text-center text-slate-500">…</div>}>
+              <JobHubPage state={state} quote={projectQuote} onSection={openSection} />
+            </React.Suspense>
+          ) : (
+            <HomePage state={state} onNavigate={navigateTo} />
+          )
+        ) : state.ui.tab === "projects" ? (
           <React.Suspense fallback={<div className="card p-6 text-center text-slate-500">…</div>}>
             <ProjectsPage state={state} onOpenProject={(id) => openProject(id)} onOpenCustomers={() => navigateTo("customers")} onOpenAllRequests={() => setState((s) => ({ ...s, ui: { ...s.ui, tab: "rfq", projectQuoteId: undefined } }))} />
           </React.Suspense>
@@ -2130,6 +2149,25 @@ export default function App() {
           />
         ) : state.ui.tab === "rfq" ? (
           <React.Suspense fallback={<div className="card p-6 text-center text-slate-500">…</div>}>
+            {inProject && projectQuote && hasEklienLines(projectQuote, state) && (
+              <EklienJobOrderCard
+                state={state}
+                quote={projectQuote}
+                pdfSaveFolder={state.pdfSaveFolder}
+                showToast={showToast}
+                onSaveRequest={(req) =>
+                  setState((s) => {
+                    const exists = s.supplierRequests.some((r) => r.id === req.id);
+                    return {
+                      ...s,
+                      supplierRequests: exists ? s.supplierRequests.map((r) => (r.id === req.id ? req : r)) : [...s.supplierRequests, req],
+                      nextSupplierRequestNumber: exists ? s.nextSupplierRequestNumber : Math.max(s.nextSupplierRequestNumber, (req.number ?? 0) + 1),
+                      rfqDraft: s.rfqDraft?.id === req.id ? req : s.rfqDraft,
+                    };
+                  })
+                }
+              />
+            )}
             <RfqPage
               key={inProject ? `project-${projectQuote?.id}` : "all"}
               slice={rfqSlice}
@@ -2446,65 +2484,50 @@ export default function App() {
 
               <EklienPriceListCard defaults={state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS} onChange={saveEklienDefaults} />
 
-              <div ref={profileFormRef} className="text-sm sm:text-base text-slate-600">
-                הוספה/עריכה של פרופילים (למשל 4300, 7300) עם מחיר למ״ר.
-                {profileDraft.id && (
-                  <span className="mr-2 inline-block mt-1 text-sky-600 font-medium">— מעריכים פרופיל</span>
-                )}
+              <div ref={profileFormRef} className="flex flex-wrap items-center justify-between gap-2 text-sm sm:text-base text-slate-600">
+                <span>פרופילים (למשל 4300, 7300) עם מחיר למ״ר.</span>
+                <button type="button" className="btn btn-primary" onClick={() => (setProfileDraft({ name: "", unitPrice: "", manufacturerId: profileDraft.manufacturerId }), setProfileDialogOpen(true))}>
+                  + פרופיל חדש
+                </button>
               </div>
 
-              <div className="space-y-2">
-                <label className="grid gap-1.5 max-w-xs">
-                  <span className="text-sm text-slate-700">חברה</span>
-                  <CompanySelect
-                    value={profileDraft.manufacturerId}
-                    manufacturers={state.manufacturers}
-                    onChange={(id) => setProfileDraft({ ...profileDraft, manufacturerId: id })}
-                  />
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3">
-                <SettingsInput
-                  label="שם פרופיל"
-                  value={profileDraft.name}
-                  onChange={(v) =>
-                    setProfileDraft({ ...profileDraft, name: v })
-                  }
-                />
-                <SettingsInput
-                  label="מחיר למ״ר"
-                  value={profileDraft.unitPrice}
-                  onChange={(v) =>
-                    setProfileDraft({ ...profileDraft, unitPrice: v })
-                  }
-                  inputMode="numeric"
-                />
-                <div className="flex items-end gap-2 flex-wrap sm:flex-nowrap">
-                  {profileDraft.id ? (
-                    <button
-                      className="px-3 py-2 rounded-lg bg-sky-500 text-white text-sm sm:text-base flex-1 sm:flex-none"
-                      onClick={saveProfileEdit}
-                    >
-                      שמירת עריכה
-                    </button>
-                  ) : (
-                    <button
-                      className="px-3 py-2 rounded-lg bg-sky-500 text-white text-sm sm:text-base flex-1 sm:flex-none"
-                      onClick={addProfile}
-                    >
-                      הוספת פרופיל
-                    </button>
-                  )}
-                  <button
-                    className="px-3 py-2 rounded-lg bg-white border text-sm sm:text-base flex-1 sm:flex-none"
-                    onClick={() =>
-                      setProfileDraft({ name: "", unitPrice: "" })
-                    }
-                  >
-                    ניקוי
-                  </button>
+              {(profileDialogOpen || profileDraft.id) && (
+                <div className="fixed inset-0 z-[60] bg-slate-900/50 flex items-center justify-center p-4" onClick={closeProfileDialog}>
+                  <div role="dialog" aria-modal="true" aria-label={profileDraft.id ? "עריכת פרופיל" : "פרופיל חדש"} className="center-panel w-full max-w-lg rounded-2xl bg-white shadow-2xl p-4 sm:p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-lg font-semibold">{profileDraft.id ? "עריכת פרופיל" : "פרופיל חדש"}</h2>
+                      <button type="button" className="btn btn-ghost px-2" onClick={closeProfileDialog} aria-label="סגירה">
+                        ✕
+                      </button>
+                    </div>
+                    <label className="grid gap-1.5">
+                      <span className="text-sm text-slate-700">חברה</span>
+                      <CompanySelect value={profileDraft.manufacturerId} manufacturers={state.manufacturers} onChange={(id) => setProfileDraft({ ...profileDraft, manufacturerId: id })} />
+                    </label>
+                    <SettingsInput label="שם פרופיל" value={profileDraft.name} onChange={(v) => setProfileDraft({ ...profileDraft, name: v })} />
+                    <SettingsInput label="מחיר למ״ר" value={profileDraft.unitPrice} onChange={(v) => setProfileDraft({ ...profileDraft, unitPrice: v })} inputMode="numeric" />
+                    <p className="text-xs text-slate-500">הסדרה, סוג הפתיחה, התוספות ונוסחאות החיתוך מקטלוג קליל / אלומיל מזוהים מהשם — ואפשר לתקן אותם ברשימה.</p>
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button type="button" className="btn btn-secondary" onClick={closeProfileDialog}>
+                        ביטול
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => {
+                          if (profileDraft.id) saveProfileEdit();
+                          else addProfile();
+                          setProfileDialogOpen(false);
+                        }}
+                      >
+                        {profileDraft.id ? "שמירה" : "הוספת פרופיל"}
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                </div>
-              </div>
+              )}
+
+              <ProfileDuplicatesCard state={state} setState={setState} />
 
               <ProfileMarketToolbar
                 state={state}

@@ -128,7 +128,7 @@ export default function ShutterMotorPanel({ value, onChange }: { value: ShutterM
           + הוספת מנוע
         </button>
         <button type="button" className="text-xs text-slate-600 hover:underline" onClick={() => onChange({ ...value, capacities: structuredClone(OPEN_ART_CAPACITIES) })}>
-          החזרת מחירון Open Art המקורי
+          החזרת מחירון אור תריס המקורי
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-sm rounded-lg bg-white border border-slate-200 px-3 py-2">
@@ -150,7 +150,6 @@ export default function ShutterMotorPanel({ value, onChange }: { value: ShutterM
         )}
       </div>
       <OtherMotorSuppliers value={value} onChange={onChange} />
-      <BoxShutterPrices value={value} onChange={onChange} />
     </div>
   );
 }
@@ -240,16 +239,16 @@ function OtherMotorSuppliers({ value, onChange }: { value: ShutterMotorSettings;
   );
 }
 
-/** ארגזים (Open Art) and תריסים (אור תריס): sizes from the blind frames and the prices. */
-function BoxShutterPrices({ value, onChange }: { value: ShutterMotorSettings; onChange: (v: ShutterMotorSettings) => void }) {
+/** ארגזים (Open Art) and תריסים (אור תריס): sizes from the blind frames and the prices; `only` shows one of them. */
+export function BoxShutterPrices({ value, onChange, only }: { value: ShutterMotorSettings; onChange: (v: ShutterMotorSettings) => void; only?: "boxes" | "shutters" }) {
   const b = value.boxes;
   const r = value.rollerShutters;
   const setB = (patch: Partial<typeof b>) => onChange({ ...value, boxes: { ...b, ...patch } });
   const setR = (patch: Partial<typeof r>) => onChange({ ...value, rollerShutters: { ...r, ...patch } });
   const field = "grid gap-0.5 text-sm";
   return (
-    <div className="grid gap-3 md:grid-cols-2" data-testid="box-shutter-prices">
-      <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
+    <div className={`grid gap-3 ${only ? "" : "md:grid-cols-2"}`} data-testid="box-shutter-prices">
+      {only !== "shutters" && <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
         <div className="font-semibold text-slate-800">ארגזי תריס — לפי משקופי העיוור</div>
         <div className="flex flex-wrap gap-3">
           <label className={field}>
@@ -273,8 +272,8 @@ function BoxShutterPrices({ value, onChange }: { value: ShutterMotorSettings; on
             <Num value={b.heightDeductCm} w="w-16" label="הפחתה מהגובה" onChange={(v) => setB({ heightDeductCm: v })} />
           </label>
         </div>
-      </div>
-      <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
+      </div>}
+      {only !== "boxes" && <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
         <div className="font-semibold text-slate-800">תריסי גלילה — לפי משקופי העיוור</div>
         <div className="flex flex-wrap gap-3">
           <label className={field}>
@@ -294,7 +293,7 @@ function BoxShutterPrices({ value, onChange }: { value: ShutterMotorSettings; on
             <Num value={r.heightAddCm} w="w-16" label="תוספת לגובה" onChange={(v) => setR({ heightAddCm: v })} />
           </label>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

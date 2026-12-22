@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BarChart3, Boxes, ClipboardList, Factory, FileText, Menu, Plus, Settings, X } from "lucide-react";
+import { BarChart3, Boxes, ClipboardList, Factory, FileText, Home, Menu, Plus, Settings, X } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import CompanyLogo from "../brand/CompanyLogo";
 import type { AppState } from "../types";
@@ -20,7 +20,7 @@ type NavEntry = {
 };
 
 /** The sections of a project under עבודות ביצוע (each is one page with the job open). */
-export const PROJECT_TABS: AppTab[] = ["production", "profileOrders", "glassOrders", "hardwareOrders", "motorOrders", "preframeOrders", "cuttingJobs", "rfq"];
+export const PROJECT_TABS: AppTab[] = ["jobHome", "boxOrders", "shutterOrders", "production", "profileOrders", "glassOrders", "hardwareOrders", "motorOrders", "preframeOrders", "cuttingJobs", "rfq"];
 
 /** The two working areas, then analytics. */
 const MAIN_NAV: NavEntry[] = [
@@ -30,9 +30,14 @@ const MAIN_NAV: NavEntry[] = [
 ];
 const TOOLS_NAV: NavEntry[] = [{ key: "catalog", label: "קטלוג ומחירון", icon: Boxes, hint: "פרופילים ומחיר למ״ר, תוספות וחברות" }];
 const SETTINGS_NAV: NavEntry = { key: "settings", label: "הגדרות", icon: Settings };
+const HOME_NAV: NavEntry = { key: "home", label: "ראשי", icon: Home, hint: "מסך הפתיחה: הצעות, עבודות וניתוח" };
 
 /** Page names shown in the phone top bar. */
 const PAGE_TITLES: Partial<Record<AppTab, string>> = {
+  home: "ראשי",
+  jobHome: "עבודת ביצוע",
+  boxOrders: "הזמנת ארגזים",
+  shutterOrders: "הזמנת תריסים",
   customer: "תיקיית לקוח",
   dashboard: "הצעות מחיר",
   quotes: "הצעות מחיר",
@@ -42,12 +47,12 @@ const PAGE_TITLES: Partial<Record<AppTab, string>> = {
   glassOrders: "זכוכית",
   hardwareOrders: "פרזול ואביזרים",
   motorOrders: "מנועים",
-  preframeOrders: "משקופים, ארגזים ותריסים",
+  preframeOrders: "פריקסטים ומשקופי עיוור",
   cuttingJobs: "מידות חיתוך",
   rfq: "בקשות לספק",
 };
 
-const ALL_NAV = [...MAIN_NAV, ...TOOLS_NAV, SETTINGS_NAV];
+const ALL_NAV = [HOME_NAV, ...MAIN_NAV, ...TOOLS_NAV, SETTINGS_NAV];
 
 const isActive = (entry: NavEntry, tab: AppTab) => tab === entry.key || Boolean(entry.also?.includes(tab));
 
@@ -184,6 +189,7 @@ export default function AppSidebar({
           </button>
         )}
         <nav className="app-sidebar-nav grid content-start gap-1 flex-1 min-h-0 overflow-y-auto overscroll-contain -mx-1 px-1">
+          {item(HOME_NAV)}
           {item(MAIN_NAV[0])}
           {customerItem}
           {item(MAIN_NAV[1])}
@@ -201,7 +207,9 @@ export default function AppSidebar({
       {/* Phones and tablets: slim top bar */}
       <header className="lg:hidden sticky top-0 z-40 w-full bg-white/95 backdrop-blur border-b border-slate-200 px-3 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2">
         <div className="flex items-center gap-2">
-          <CompanyLogo size="header" />
+          <button type="button" onClick={() => go("home")} aria-label="מסך הפתיחה" className="shrink-0">
+            <CompanyLogo size="header" />
+          </button>
           <div className="flex-1 min-w-0">
             <div className="font-bold truncate leading-tight">{tabLabel(tab) || "אלום סמעאן סאמי"}</div>
             {PROJECT_TABS.includes(tab) && project ? (
@@ -275,7 +283,7 @@ export default function AppSidebar({
               </div>
             )}
             <div className="grid grid-cols-2 gap-2">
-              {[...TOOLS_NAV, SETTINGS_NAV].map((entry) => {
+              {[HOME_NAV, ...TOOLS_NAV, SETTINGS_NAV].map((entry) => {
                 const Icon = entry.icon;
                 const active = isActive(entry, tab);
                 return (

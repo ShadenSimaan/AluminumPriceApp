@@ -21,7 +21,8 @@ import { ProfilesManager } from "./ProfilesManager";
 import { CuttingView } from "./CuttingView";
 import { MotorOrderTab } from "./MotorOrderTab";
 import { motorOrderRows, motorOrderTotal } from "./motorOrder";
-import ShutterMotorPanel from "../quote/ShutterMotorPanel";
+import ShutterMotorPanel, { BoxShutterPrices } from "../quote/ShutterMotorPanel";
+import { boxOrderRows, orderTotal, shutterOrderRows } from "./boxShutterOrder";
 import { motorsForSupplier, type ShutterMotorSettings } from "../quote/shutterMotors";
 import { HardwareOrderTab } from "./HardwareOrderTab";
 import { ProfileOrderTab } from "./ProfileOrderTab";
@@ -40,7 +41,7 @@ import { Collapsible, VerifyBadge } from "./ui";
 import { SupplierContactsEditor } from "./SupplierContactsEditor";
 import { findSupplier, missingSupplierNames, newOrderSupplier, supplierOrderMessage, suppliersOf } from "./supplierContacts";
 
-export type JobOrderKind = "profiles" | "hardware" | "motors" | "preframes" | "cutting";
+export type JobOrderKind = "profiles" | "hardware" | "motors" | "boxes" | "shutters" | "preframes" | "cutting";
 
 export type JobOrdersPageProps = {
   kind: JobOrderKind;
@@ -78,12 +79,24 @@ const TEXT: Record<JobOrderKind, { title: string; intro: string; settings: strin
   },
   motors: {
     title: "הזמנת מנועים",
-    intro: "בוחרים לקוח ופותחים עבודה: מנוע לכל תריס חשמלי לפי משקלו (רוחב × גובה × ק״ג למ״ר), עם צד יציאת הכבל ושליטה. מפיקים PDF להזמנה מהמפעל (Open Art).",
+    intro: "בוחרים לקוח ופותחים עבודה: מנוע לכל תריס חשמלי לפי משקלו (רוחב × גובה × ק״ג למ״ר), עם צד יציאת הכבל ושליטה. מפיקים PDF להזמנה מהספק (אור תריס).",
     settings: "מחירון מנועים ותריסים",
     icon: Zap,
   },
+  boxes: {
+    title: "הזמנת ארגזים",
+    intro: "בוחרים לקוח ופותחים עבודה: ארגזי התריס במידות שמחושבות ממשקופי העיוור, עם מספר החלון. מפיקים PDF לספק (Open Art).",
+    settings: "מחירי ארגזים",
+    icon: SquareDashed,
+  },
+  shutters: {
+    title: "הזמנת תריסים",
+    intro: "בוחרים לקוח ופותחים עבודה: תריסי הגלילה במידות שמחושבות ממשקופי העיוור, עם מספר החלון. מפיקים PDF לספק (אור תריס).",
+    settings: "מחירי תריסים",
+    icon: SquareDashed,
+  },
   preframes: {
-    title: "פריקסטים, משקופי עיוור, ארגזים ותריסים",
+    title: "פריקסטים ומשקופי עיוור",
     intro: "בוחרים לקוח ופותחים עבודה: פריקסטים (רוחב, גובה וסף תחתון, או ייבוא מ-Excel) ומשקופי עיוור (חלון וארגז, מחובר, סף, עוגן — עם שרטוט וחתכי פרופיל). מפיקים PDF לספק ושולחים לו בוואטסאפ.",
     settings: "ספקים",
     icon: SquareDashed,
@@ -130,6 +143,11 @@ function jobSummary(kind: JobOrderKind, costing: ProjectCosting, project: Projec
     const qty = rows.reduce((s, r) => s + r.qty, 0);
     const over = rows.filter((r) => r.overLimit).length;
     return { text: `${qty} מנועים · ${ils.format(motorOrderTotal(rows))}${over ? ` · ${over} לתמחור ידני` : ""}`, empty: !rows.length };
+  }
+  if (kind === "boxes" || kind === "shutters") {
+    const rows = kind === "boxes" ? boxOrderRows(project.preframes.blindRows, motors.boxes) : shutterOrderRows(project.preframes.blindRows, motors.rollerShutters);
+    const qty = rows.reduce((s, r) => s + r.qty, 0);
+    return { text: `${qty} ${kind === "boxes" ? "ארגזים" : "תריסים"} · ${ils.format(orderTotal(rows))}`, empty: !rows.length };
   }
   if (kind === "preframes") {
     const t = preframeOrderSummary(project.preframes);
@@ -217,7 +235,7 @@ function JobRow({ kind, q, state, onOpen }: { kind: JobOrderKind; q: Quote; stat
         <span className="font-medium">{customerName(state.customers, q.customerId)}</span>
         <span className={`text-xs border rounded-full px-2 whitespace-nowrap ${STATUS_STYLES[st]}`}>{statusLabel(st, q.documentType)}</span>
         <span className={`text-xs ${summary.empty ? "text-slate-400" : "text-slate-500"}`}>
-          {summary.empty ? (kind === "motors" ? "אין מנועים (לא סומנה תוספת מנוע)" : kind === "preframes" ? "עדיין לא הוזנו פריקסטים או משקופי עיוור" : kind === "cutting" ? "אין חלקים לחיתוך (חסרות תבניות או מידות)" : "אין פריטים להזמנה (חסרות תבניות או מידות)") : summary.text}
+          {summary.empty ? (kind === "motors" ? "אין מנועים (לא סומנה תוספת מנוע)" : kind === "preframes" ? "עדיין לא הוזנו פריקסטים או משקופי עיוור" : kind === "boxes" || kind === "shutters" ? "אין משקופי עיוור עם ארגז" : kind === "cutting" ? "אין חלקים לחיתוך (חסרות תבניות או מידות)" : "אין פריטים להזמנה (חסרות תבניות או מידות)") : summary.text}
         </span>
         <span className="flex-1" />
         <span className="text-sm text-sky-700 inline-flex items-center gap-1">
@@ -243,7 +261,7 @@ function supplierNeeds(kind: JobOrderKind, state: AppState, costing: ProjectCost
 function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpen, onOpenQuote, showToast, embedded }: JobOrdersPageProps & { quote: Quote; onBack: () => void }) {
   const { settings, project, costing, updateProject } = useJob(state, quote, onUpdateProduction);
   const needs = useMemo(() => {
-    const list = needsFor(kind, costing.needs).filter((n) => kind !== "motors" || motorOrderRows(quote.items, state.shutterMotors, project.motorEdits).some((r) => "lineId" in n && r.lineId === n.lineId));
+    const list = needsFor(kind === "boxes" || kind === "shutters" ? "preframes" : kind, costing.needs).filter((n) => kind !== "motors" || motorOrderRows(quote.items, state.shutterMotors, project.motorEdits).some((r) => "lineId" in n && r.lineId === n.lineId));
     if (kind === "motors")
       for (const r of motorOrderRows(quote.items, state.shutterMotors, project.motorEdits))
         if (r.overLimit) list.push(makeNeed({ kind: "motorCapacity", rowKey: r.key, reference: r.reference, weightKg: r.weightKg }, [r.reference]));
@@ -346,7 +364,6 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
   async function exportBoxShutterPdf(which: "boxes" | "shutters", withPrices: boolean) {
     try {
       const m = await import("./pdf/productionPdfs");
-      const { boxOrderRows, shutterOrderRows } = await import("./boxShutterOrder");
       const { boxRuleText, shutterRuleText } = await import("./BoxShutterOrders");
       const settingsFor = state.shutterMotors;
       const boxes = which === "boxes";
@@ -534,8 +551,22 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
           onSendWhatsapp={sendMotorsWhatsapp}
           onOpenSettings={() => onSettingsOpen(true)}
         />
-      ) : kind === "preframes" ? (
+      ) : kind === "boxes" || kind === "shutters" ? (
         <>
+          {!project.preframes.blindRows.length && (
+            <div className="card p-3 text-sm text-slate-600">
+              המידות נלקחות ממשקופי העיוור של העבודה. מזינים אותם (או מעתיקים מפריטי העבודה) בחלק ״פריקסטים ומשקופי עיוור״.
+            </div>
+          )}
+          <BoxShutterOrders
+            only={kind}
+            blindRows={project.preframes.blindRows}
+            boxes={state.shutterMotors.boxes}
+            shutters={state.shutterMotors.rollerShutters}
+            onExportPdf={exportBoxShutterPdf}
+          />
+        </>
+      ) : kind === "preframes" ? (
         <PreframeOrderTab
           items={quote.items}
           project={project}
@@ -548,13 +579,6 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
           suppliers={suppliersOf(state.production.orderSuppliers, "preframes")}
           onOpenSettings={() => onSettingsOpen(true)}
         />
-        <BoxShutterOrders
-          blindRows={project.preframes.blindRows}
-          boxes={state.shutterMotors.boxes}
-          shutters={state.shutterMotors.rollerShutters}
-          onExportPdf={exportBoxShutterPdf}
-        />
-        </>
       ) : kind === "cutting" ? (
         <CuttingView costing={costing} settings={settings} onExport={exportCuttingPdf} onOpenSettings={() => onSettingsOpen(true)} />
       ) : (
@@ -641,6 +665,10 @@ function OrderSettings({
           ? "מחירי הקנייה של האלומיניום (לק״ג, לפני מע״מ) ונתוני כל מק״ט — משקל למטר, אורך מוט ושרטוט. ההזמנה והעלויות מחושבות מכאן. פנימי בלבד."
           : kind === "motors"
           ? "מחיר הרכישה של התריסים, מחירון המנועים של הספק לפי כושר הרמה (לפני מע״מ), משקל התריס לכל מ״ר, התוספת למנוע במחיר ללקוח, והוספת מנוע אוטומטית לפריט עם תריס. תוספות המנוע בהצעה, העלויות וההזמנה מחושבות מכאן."
+          : kind === "boxes"
+          ? "ארגזי התריס (Open Art): מחיר למטר רץ, מינימום וההפחתות ממידות משקוף העיוור. פנימי בלבד."
+          : kind === "shutters"
+          ? "תריסי הגלילה (אור תריס): מחיר למ״ר, ההפחתה מהרוחב והתוספת לגובה ממידות משקוף העיוור. פנימי בלבד."
           : kind === "preframes"
           ? "ספקי הפריקסטים: שם, טלפון לוואטסאפ ואיש קשר. בהזמנה בוחרים ספק, וה-PDF נשלח אליו בלחיצה."
           : kind === "cutting"
@@ -654,6 +682,8 @@ function OrderSettings({
           </Collapsible>
           <ShutterMotorPanel value={state.shutterMotors} onChange={onUpdateMotors} />
         </>
+      ) : kind === "boxes" || kind === "shutters" ? (
+        <BoxShutterPrices value={state.shutterMotors} onChange={onUpdateMotors} only={kind} />
       ) : kind === "preframes" ? (
         suppliersSection
       ) : kind === "cutting" ? (

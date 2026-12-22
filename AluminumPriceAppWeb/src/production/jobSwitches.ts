@@ -8,6 +8,8 @@ export const JOB_SWITCHES: { key: OrderKind; label: string; icon: typeof Layers 
   { key: "profiles", label: "הזמנת חומר", icon: Package },
   { key: "hardware", label: "פרזול", icon: Hammer },
   { key: "motors", label: "מנועים", icon: Zap },
-  { key: "preframes", label: "משקופים, ארגזים ותריסים", icon: SquareDashed },
+  { key: "boxes", label: "ארגזים", icon: SquareDashed },
+  { key: "shutters", label: "תריסים", icon: SquareDashed },
+  { key: "preframes", label: "פריקסטים ומשקופים", icon: SquareDashed },
   { key: "cutting", label: "מידות חיתוך", icon: Scissors },
 ];

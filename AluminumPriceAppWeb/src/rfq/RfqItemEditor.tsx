@@ -9,6 +9,7 @@ import RfqDiagram, { RfqLegend, type DividerDragPhase } from "./RfqDiagram";
 import type { DiagramDivider, DiagramRegion } from "./diagram";
 import { Btn, Field, RfqModal, Segmented, Select, TextArea, TextInput } from "./ui";
 import LayoutEditor from "./editor/LayoutEditor";
+import SimpleLayoutEditor from "./editor/SimpleLayoutEditor";
 import GlassEditor from "./editor/GlassEditor";
 import SectionDialog from "./editor/SectionDialog";
 import ShadingEditor from "./editor/ShadingEditor";
@@ -62,6 +63,7 @@ export default function RfqItemEditor({
   onSave,
   onCancel,
   saveLabel,
+  variant = "rfq",
 }: {
   initial: RfqItem;
   isNew: boolean;
@@ -77,7 +79,11 @@ export default function RfqItemEditor({
   onCancel: () => void;
   /** Overrides the RFQ wording when this editor is used inside a customer quotation. */
   saveLabel?: string;
+  /** "quote": the drawing of a quotation line — shape, sizes, divisions and opening only. Glass, shutters, screens and
+   *  accessories are chosen outside the drawing, in the calculator (they are priced there). */
+  variant?: "rfq" | "quote";
 }) {
+  const quoteMode = variant === "quote";
   const d = dict(lang);
   const dir = dirOf(lang);
   const [item, setItem] = useState<RfqItem>(initial);
@@ -245,7 +251,7 @@ export default function RfqItemEditor({
             <Field label={d.ui.reference} error={errText("reference")}>
               <TextInput dir="ltr" value={item.reference} onChange={(v) => update({ reference: v })} invalid={!!err("reference")} />
             </Field>
-            <Field group={!!def.category} label={d.ui.category}>
+            {!quoteMode && <Field group={!!def.category} label={d.ui.category}>
               {def.category ? (
                 <div className="px-3 py-2 rounded-md bg-slate-50 border border-slate-200">{d.category[def.category]}</div>
               ) : (
@@ -255,7 +261,7 @@ export default function RfqItemEditor({
                   options={(["window", "door"] as RfqCategory[]).map((c) => ({ value: c, label: d.category[c] }))}
                 />
               )}
-            </Field>
+            </Field>}
             <Field label={d.ui.quantity} error={errText("quantity")}>
               <TextInput dir="ltr" inputMode="numeric" value={qtyText} onChange={setQty} invalid={!!err("quantity")} />
             </Field>
@@ -264,19 +270,21 @@ export default function RfqItemEditor({
             </Field>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_auto] gap-3 items-start">
+          <div className={`grid grid-cols-2 gap-3 items-start ${quoteMode ? "" : "sm:grid-cols-[1fr_1fr_auto]"}`}>
             <Field label={`${d.ui.width} (${item.unit})`} error={errText("widthCm")}>
               <TextInput dir="ltr" inputMode="decimal" value={wText} onChange={(v) => setDim("w", v)} invalid={!!err("widthCm")} />
             </Field>
             <Field label={`${d.ui.height} (${item.unit})`} error={errText("heightCm")}>
               <TextInput dir="ltr" inputMode="decimal" value={hText} onChange={(v) => setDim("h", v)} invalid={!!err("heightCm")} />
             </Field>
-            <Field group label={d.ui.unit}>
-              <Segmented<RfqUnit> value={item.unit} onChange={setUnit} options={(["mm", "cm"] as RfqUnit[]).map((u) => ({ value: u, label: unitLabel(u) }))} />
-            </Field>
+            {!quoteMode && (
+              <Field group label={d.ui.unit}>
+                <Segmented<RfqUnit> value={item.unit} onChange={setUnit} options={(["mm", "cm"] as RfqUnit[]).map((u) => ({ value: u, label: unitLabel(u) }))} />
+              </Field>
+            )}
           </div>
 
-          <div role="tablist" className="flex flex-wrap gap-1 border-b border-slate-200">
+          {!quoteMode && <div role="tablist" className="flex flex-wrap gap-1 border-b border-slate-200">
             {tabs.map((t) => (
               <button
                 key={t.id}
@@ -290,13 +298,22 @@ export default function RfqItemEditor({
                 {t.bad ? <span className="text-rose-600"> ●</span> : null}
               </button>
             ))}
-          </div>
+          </div>}
+          {quoteMode && (
+            <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-600">
+              כאן רק הצורה, המידות, החלוקה והפתיחה. זכוכית, תריס, רשת, מנוע ושאר התוספות נבחרים מחוץ לשרטוט — בשלב ״תוספות״ של המחשבון.
+            </div>
+          )}
           {notice && <div className="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-800">{notice}</div>}
 
           {tab === "design" &&
             (item.openingType !== "custom" ? (
               <>
-                <LayoutEditor item={item} lang={lang} selectedId={selected} onSelect={openSection} change={change} confirm={confirm} />
+                {quoteMode ? (
+                  <SimpleLayoutEditor item={item} selectedId={selected} onSelect={openSection} change={change} confirm={confirm} />
+                ) : (
+                  <LayoutEditor item={item} lang={lang} selectedId={selected} onSelect={openSection} change={change} confirm={confirm} />
+                )}
                 {issueFor("panels") && <div className="text-xs text-rose-600">{d.issue[issueFor("panels")!.code]}</div>}
                 {(def.swing || item.openingType === "hinged_door_double") && (
                   <Section title={d.ui.configuration}>
@@ -358,12 +375,12 @@ export default function RfqItemEditor({
               </Section>
             ))}
 
-          {tab === "glass" && (
+          {!quoteMode && tab === "glass" && (
             <GlassEditor item={item} lang={lang} change={change} selectedId={selected} onSelect={setSelectedId} confirm={confirm} notify={notify} ask={ask} suppressSpecId={sectionOpen ? selected : undefined} />
           )}
-          {tab === "shading" && <ShadingEditor item={item} lang={lang} change={change} profile={profile} asked={asked} onAsk={onAsk} />}
-          {tab === "hardware" && <HardwareEditor item={item} lang={lang} change={change} profile={profile} asked={asked} onAsk={onAsk} />}
-          {tab === "more" && (
+          {!quoteMode && tab === "shading" && <ShadingEditor item={item} lang={lang} change={change} profile={profile} asked={asked} onAsk={onAsk} />}
+          {!quoteMode && tab === "hardware" && <HardwareEditor item={item} lang={lang} change={change} profile={profile} asked={asked} onAsk={onAsk} />}
+          {!quoteMode && tab === "more" && (
             <div className="grid gap-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Field label={d.ui.frameFinish} hint={d.ui.unspecifiedHint}>
@@ -400,7 +417,7 @@ export default function RfqItemEditor({
         </div>
 
         {/* Live preview — same diagram definition as the overview and the PDF */}
-        <aside className="grid gap-3 content-start lg:sticky lg:top-0">
+        <aside className="grid gap-3 content-start self-start lg:sticky lg:top-0">
           <div className="rounded-lg border border-slate-200 bg-white p-2">
             <div className="text-xs text-slate-500 mb-1 flex justify-between gap-2">
               <span>{d.ui.preview}</span>
@@ -409,13 +426,22 @@ export default function RfqItemEditor({
             <RfqDiagram
               item={previewItem}
               lang={lang}
-              width={340}
-              height={300}
+              width={quoteMode ? 360 : 340}
+              height={quoteMode ? 340 : 300}
               interaction={interactive ? { selectedId: selected, onSelect: onSelectRegion, onDividerDrag: tab === "design" ? onDividerDrag : undefined } : undefined}
             />
             <div className="text-[11px] text-slate-500 mt-1">{d.ui.schematicNote}</div>
           </div>
-          <RfqLegend lang={lang} compact />
+          {quoteMode ? (
+            <details className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+              <summary className="cursor-pointer text-slate-600">מה הסמלים בשרטוט?</summary>
+              <div className="mt-2">
+                <RfqLegend lang={lang} compact />
+              </div>
+            </details>
+          ) : (
+            <RfqLegend lang={lang} compact />
+          )}
           {issues.length > 0 && (showIssues || issues.some((i) => i.field === "shading" || i.field === "layout")) && (
             <ul className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-2 list-disc ps-5">
               {issues
