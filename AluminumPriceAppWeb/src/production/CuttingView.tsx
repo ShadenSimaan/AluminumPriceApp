@@ -2,13 +2,15 @@
 // the bars drawn to scale (trim, pieces with length and item number, kerf, offcut) and the lengths to cut with their
 // direction (L = width, H = height), position and cutting shape from the Klil catalog; then the same pieces per window.
 import { useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, Settings2 } from "lucide-react";
+import { ChevronDown, Trash2 } from "lucide-react";
 import type { ProjectCosting } from "./compute";
-import type { CostingSettings } from "./types";
+import type { CostingSettings, ProjectRecord } from "./types";
 import { makatImageUrl } from "./profileImages";
 import { OrderActionBar } from "./OrderActionBar";
+import { JobBottomBar } from "./JobBottomBar";
+import { AddCutDialog } from "./JobAddDialogs";
 import { ils, num1 } from "./format";
-import { Kpi, Section, VerifyBadge } from "./ui";
+import { NumberField, Section, VerifyBadge } from "./ui";
 import type { CutInfo } from "./cutShapes";
 import { kerfAlongBar } from "./cutting";
 
@@ -27,7 +29,28 @@ function patterns(g: Group): { bar: Bar; count: number; first: number }[] {
   return [...map.values()];
 }
 
-export function CuttingView({ costing, settings, onExport, onOpenSettings }: { costing: ProjectCosting; settings: CostingSettings; onExport: () => void; onOpenSettings: () => void }) {
+export function CuttingView({
+  costing,
+  project,
+  settings,
+  updateProject,
+  onExport,
+  onExportCsv,
+  onPrintPdf,
+  onOpenSettings,
+}: {
+  costing: ProjectCosting;
+  project: ProjectRecord;
+  settings: CostingSettings;
+  updateProject: (fn: (p: ProjectRecord) => ProjectRecord) => void;
+  onExport: () => void;
+  onExportCsv: () => void;
+  onPrintPdf: () => void;
+  /** The page's settings (prices, suppliers), when the page has no title bar of its own. */
+  onOpenSettings?: () => void;
+}) {
+  const [adding, setAdding] = useState(false);
+  const extra = project.extraCuts ?? [];
   const c = settings.cutting;
   const groups = useMemo(
     () => [...costing.groups].sort((a, b) => a.series.localeCompare(b.series, undefined, { numeric: true }) || a.makat.localeCompare(b.makat, undefined, { numeric: true })),
@@ -43,6 +66,7 @@ export function CuttingView({ costing, settings, onExport, onOpenSettings }: { c
   const kg = groups.reduce((s, g) => s + g.purchasedKg, 0);
   const purchased = groups.reduce((s, g) => s + g.plan.purchasedMm, 0);
   const net = groups.reduce((s, g) => s + g.plan.netMm, 0);
+  const cost = groups.reduce((s, g) => s + g.cost, 0);
   const reusable = groups.reduce((s, g) => s + g.plan.reusableMm, 0);
   const [open, setOpen] = useState<Set<string>>(() => new Set(groups.slice(0, 1).map((g) => g.key)));
   const toggle = (key: string) => setOpen((s) => (s.has(key) ? new Set([...s].filter((k) => k !== key)) : new Set([...s, key])));
@@ -51,34 +75,28 @@ export function CuttingView({ costing, settings, onExport, onOpenSettings }: { c
 
   return (
     <div className="flex flex-col gap-3 min-w-0">
-    <OrderActionBar title="מידות חיתוך" pdf={{ label: "מידות חיתוך PDF", shortLabel: "PDF", onClick: onExport, disabled: !groups.length }} />
-    <Section
+    <OrderActionBar
       title="מידות חיתוך"
+      settings={onOpenSettings && { onClick: onOpenSettings, title: "הגדרות חיתוך" }}
+      excel={{ onClick: onExportCsv, disabled: !groups.length }}
+      print={{ onClick: onPrintPdf, disabled: !groups.length }}
+      pdf={{ label: "PDF לסדנה", shortLabel: "PDF", onClick: onExport, disabled: !groups.length }}
+    />
+    <Section
+      title="תכנית החיתוך"
       subtitle={`מוטות ${c.stockLengthMm} מ״מ · מסור ${c.kerfMm} מ״מ · חיתוך קצוות ${c.trimMm} מ״מ מכל צד · שארית לשימוש מ-${c.minReusableMm} מ״מ`}
       actions={
-        <>
-          <button type="button" className="btn btn-ghost" onClick={onOpenSettings}>
-            <Settings2 className="w-4 h-4" aria-hidden />
-            הגדרות חיתוך
-          </button>
+        groups.length > 0 && (
           <button type="button" className="btn btn-ghost" onClick={() => setOpen(open.size ? new Set() : new Set(groups.map((g) => g.key)))}>
             {open.size ? "סגירת הכל" : "פתיחת הכל"}
           </button>
-        </>
+        )
       }
     >
       {groups.length === 0 ? (
-        <div className="text-sm text-slate-500">אין חלקי פרופיל לחיתוך. בחרו תבניות ייצור לפריטים (ייצור ועלויות ← פריטים ותבניות) וודאו שלפריטים יש מידות.</div>
+        <div className="text-sm text-slate-500">אין חלקי פרופיל לחיתוך. בחרו תבניות ייצור לפריטים (ייצור ועלויות ← פריטים ותבניות) וודאו שלפריטים יש מידות, או הוסיפו חלק בכפתור ״הוספת חלק״ למטה.</div>
       ) : (
         <>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-sm">
-            <Kpi label="מק״טים" value={String(groups.length)} />
-            <Kpi label="מוטות לחיתוך" value={String(bars)} />
-            <Kpi label="חיתוכים" value={String(cuts)} />
-            <Kpi label="ק״ג אלומיניום" value={num1.format(kg)} />
-            <Kpi label="ניצולת" value={purchased ? `${num1.format((net / purchased) * 100)}%` : "—"} />
-            <Kpi label="שאריות לשימוש" value={reusable ? `${num1.format(reusable / 1000)} מ׳` : "—"} />
-          </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
             <Legend className="bg-slate-300" text={`חיתוך קצה (${c.trimMm} מ״מ)`} />
             <Legend className="bg-sky-200 border border-sky-600" text="חלק לחיתוך — אורך ומספר פריט" />
@@ -106,7 +124,54 @@ export function CuttingView({ costing, settings, onExport, onOpenSettings }: { c
           <ItemKey costing={costing} />
         </>
       )}
+      {extra.length > 0 && (
+        <div className="grid gap-1.5" data-testid="extra-cuts">
+          <h4 className="border-b border-sky-200 pb-1 font-semibold text-sky-800">חלקים שנוספו ידנית</h4>
+          {extra.map((x) => {
+            const set = (patch: Partial<typeof x>) => updateProject((p) => ({ ...p, extraCuts: p.extraCuts?.map((y) => (y.id === x.id ? { ...y, ...patch } : y)) }));
+            return (
+              <div key={x.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm">
+                <span className="min-w-[10rem] flex-1">
+                  <bdi className="font-bold tabular-nums">{x.makat}</bdi> {x.name}
+                  {x.note && <span className="text-slate-500"> · {x.note}</span>}
+                </span>
+                <label className="flex items-center gap-1 text-xs text-slate-500">
+                  אורך (מ״מ)
+                  <NumberField className="w-20" value={x.lengthMm} allowEmpty={false} onCommit={(v) => set({ lengthMm: Math.max(0, v ?? 0) })} />
+                </label>
+                <label className="flex items-center gap-1 text-xs text-slate-500">
+                  כמות
+                  <NumberField className="w-14" value={x.count} allowEmpty={false} onCommit={(v) => set({ count: Math.max(1, Math.round(v ?? 1)) })} />
+                </label>
+                <button type="button" className="btn btn-ghost px-1.5 text-rose-600" aria-label="מחיקת החלק" title="מחיקת החלק" onClick={() => updateProject((p) => ({ ...p, extraCuts: p.extraCuts?.filter((y) => y.id !== x.id) }))}>
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </Section>
+    <JobBottomBar
+      add={{ label: "הוספת חלק", title: "הוספת חלק לתכנית החיתוך", onClick: () => setAdding(true) }}
+      facts={[
+        { label: "מק״טים", value: String(groups.length) },
+        { label: "מוטות", value: String(bars) },
+        { label: "חיתוכים", value: String(cuts) },
+        { label: "ק״ג", value: num1.format(kg) },
+        { label: "ניצולת", value: purchased ? `${num1.format((net / purchased) * 100)}%` : "—" },
+        ...(reusable ? [{ label: "שאריות", value: `${num1.format(reusable / 1000)} מ׳` }] : []),
+      ]}
+      total={{ label: "עלות אלומיניום", value: ils.format(cost), note: groups.some((g) => g.kgPriceEstimated) ? "כולל מחיר משוער לק״ג" : undefined }}
+    />
+    {adding && (
+      <AddCutDialog
+        settings={settings}
+        jobSeries={series}
+        onAdd={(row) => updateProject((p) => ({ ...p, extraCuts: [...(p.extraCuts ?? []), row] }))}
+        onClose={() => setAdding(false)}
+      />
+    )}
     </div>
   );
 }
@@ -158,13 +223,14 @@ function MakatCard({
             <span className="text-slate-500 tabular-nums">ניצולת {num1.format(util)}%</span>
             <span className={`tabular-nums ${g.plan.wasteRatio > 0.15 ? "text-amber-700 font-medium" : "text-slate-500"}`}>פחת {num1.format(g.plan.wasteRatio * 100)}%</span>
             {g.plan.reusableMm > 0 && <span className="text-emerald-700 tabular-nums">שאריות {num1.format(g.plan.reusableMm / 1000)} מ׳</span>}
-            {g.kgPrice == null ? <VerifyBadge>אין מחיר לק״ג</VerifyBadge> : <span className="text-slate-500 tabular-nums" dir="ltr">{ils.format(g.cost)}</span>}
+            {g.kgPrice == null && <VerifyBadge>אין מחיר לק״ג</VerifyBadge>}
             {g.plan.oversize.length > 0 && <VerifyBadge>{g.plan.oversize.length} חלקים ארוכים מהמוט</VerifyBadge>}
           </span>
         </span>
         <span className="text-center shrink-0 px-2">
           <span className="block text-2xl font-bold text-sky-700 tabular-nums leading-none">{g.plan.bars.length}</span>
           <span className="block text-[11px] text-slate-500">מוטות</span>
+          {g.kgPrice != null && <span className="block text-sm font-semibold tabular-nums text-emerald-800" dir="ltr">{ils.format(g.cost)}</span>}
         </span>
         <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
       </button>
@@ -298,29 +364,29 @@ function ItemKey({ costing }: { costing: ProjectCosting }) {
   return (
     <details className="rounded-lg border border-slate-200 bg-white">
       <summary className="cursor-pointer px-3 py-2 font-semibold text-sm">מפתח פריטים ({lines.length})</summary>
-      <div className="overflow-x-auto px-3 pb-2">
-        <table className="w-full text-sm">
+      <div className="job-list px-3 pb-2">
+        <table className="job-table">
           <thead>
-            <tr className="text-xs text-slate-500 border-b">
-              <th className="text-start py-1 px-1.5 w-12">מס׳</th>
-              <th className="text-start py-1 px-1.5">פריט</th>
-              <th className="text-start py-1 px-1.5">מיקום</th>
-              <th className="text-start py-1 px-1.5">תבנית</th>
-              <th className="text-start py-1 px-1.5">מידות (מ״מ)</th>
-              <th className="text-start py-1 px-1.5">כמות</th>
+            <tr>
+              <th className="w-12">מס׳</th>
+              <th>פריט</th>
+              <th>מיקום</th>
+              <th>תבנית</th>
+              <th>מידות (מ״מ)</th>
+              <th>כמות</th>
             </tr>
           </thead>
           <tbody>
             {lines.map((l, i) => (
-              <tr key={l.lineId} className="border-b border-slate-100">
-                <td className="py-1 px-1.5 font-semibold tabular-nums">{i + 1}</td>
-                <td className="py-1 px-1.5">{l.reference}</td>
-                <td className="py-1 px-1.5">{l.location || "—"}</td>
-                <td className="py-1 px-1.5 text-slate-600">{l.template?.name ?? "—"}</td>
-                <td className="py-1 px-1.5 tabular-nums" dir="ltr">
-                  {l.widthMm} × {l.heightMm}
+              <tr key={l.lineId}>
+                <td data-label="מס׳" className="font-semibold tabular-nums">{i + 1}</td>
+                <td data-label="פריט">{l.reference}</td>
+                <td data-label="מיקום">{l.location || "—"}</td>
+                <td data-label="תבנית">{l.template?.name ?? "—"}</td>
+                <td data-label="מידות (מ״מ)" className="tabular-nums">
+                  <bdi dir="ltr">{l.widthMm} × {l.heightMm}</bdi>
                 </td>
-                <td className="py-1 px-1.5 tabular-nums">{l.units}</td>
+                <td data-label="כמות" className="tabular-nums">{l.units}</td>
               </tr>
             ))}
           </tbody>

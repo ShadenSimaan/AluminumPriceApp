@@ -1395,6 +1395,22 @@ export function preframeOrderCsv(order: PreframeOrder, withPrices: boolean): str
 
 // ---------------------------------------------------------------- Shutter boxes (Open Art) / roller shutters (אור תריס)
 
+/** The boxes or shutters order as a spreadsheet. */
+export function boxShutterCsv(kind: "boxes" | "shutters", rows: (BoxOrderRow | ShutterOrderRow)[], withPrices: boolean): string {
+  return toCsv([
+    ["#", "חלון", "מיקום", "רוחב ס״מ", "גובה ס״מ", kind === "boxes" ? "מ׳ לחיוב" : "מ״ר", "כמות", ...(withPrices ? ["מחיר ליח׳", "סה״כ"] : [])],
+    ...rows.map((r) => [r.no, r.reference, r.location, r.widthCm, r.heightCm, "meters" in r ? r.meters : r.areaM2, r.qty, ...(withPrices ? [r.unitPrice, r.total] : [])]),
+  ]);
+}
+
+/** The cutting list as a spreadsheet: every length per makat. */
+export function cuttingCsv(groups: ProjectCosting["groups"]): string {
+  return toCsv([
+    ["מק״ט", "תיאור", "סדרה", "אורך מ״מ", "כמות", "פריט", "חלק", "מוטות למק״ט", "אורך מוט מ״מ"],
+    ...groups.flatMap((g) => g.pieces.map((p) => [g.makat, g.name, g.series, p.lengthMm, p.count, p.ref ?? "", p.partLabel, g.plan.bars.length, g.stockMm])),
+  ]);
+}
+
 /** הזמנת ארגזים / הזמנת תריסים — sized from the job's blind frames; every row keeps its window number. */
 export async function buildBoxShutterOrderPdf(
   kind: "boxes" | "shutters",
@@ -1436,7 +1452,7 @@ export async function buildBoxShutterOrderPdf(
           String(r.no),
           ...(withShapes ? [""] : []),
           [r.reference, r.location].filter(Boolean).join("\n"),
-          `${fmtNum(r.frameWidthCm, r.frameWidthCm % 1 ? 1 : 0)} × ${fmtNum(r.frameHeightCm, r.frameHeightCm % 1 ? 1 : 0)}`,
+          r.extra ? "—" : `${fmtNum(r.frameWidthCm, r.frameWidthCm % 1 ? 1 : 0)} × ${fmtNum(r.frameHeightCm, r.frameHeightCm % 1 ? 1 : 0)}`,
           fmtNum(r.widthCm, r.widthCm % 1 ? 1 : 0),
           fmtNum(r.heightCm, r.heightCm % 1 ? 1 : 0),
           fmtNum("meters" in r ? r.meters : r.areaM2, 2),

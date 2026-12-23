@@ -43,7 +43,7 @@ export default function HomePage({ state, onNavigate }: { state: AppState; onNav
       <div className="grid grid-cols-2 gap-3">
         <button type="button" onClick={() => onNavigate("catalog")} className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-4 font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-50">
           <span className="text-2xl" aria-hidden>
-            📚
+            🏷️
           </span>
           קטלוג ומחירון
         </button>

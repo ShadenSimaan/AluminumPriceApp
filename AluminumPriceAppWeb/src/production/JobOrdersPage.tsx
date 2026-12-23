@@ -20,9 +20,9 @@ import { AccessoriesManager } from "./AccessoriesManager";
 import { ProfilesManager } from "./ProfilesManager";
 import { CuttingView } from "./CuttingView";
 import { MotorOrderTab } from "./MotorOrderTab";
-import { motorOrderRows, motorOrderTotal } from "./motorOrder";
+import { jobMotorRows, motorOrderTotal } from "./motorOrder";
 import ShutterMotorPanel, { BoxShutterPrices } from "../quote/ShutterMotorPanel";
-import { boxOrderRows, orderTotal, shutterOrderRows } from "./boxShutterOrder";
+import { jobBoxRows, jobShutterRows, orderTotal } from "./boxShutterOrder";
 import { boxShutterPhone, motorsForSupplier, type ShutterMotorSettings } from "../quote/shutterMotors";
 import { HardwareOrderTab } from "./HardwareOrderTab";
 import { ProfileOrderTab } from "./ProfileOrderTab";
@@ -31,7 +31,7 @@ import { BoxShutterOrders } from "./BoxShutterOrders";
 import { preframeOrderSummary } from "./preframeOrder";
 import { DEFAULT_COMPANY_NAME, normalizeWhatsappPhone, sendPdfOnWhatsapp, whatsappSentMessage } from "../share/whatsapp";
 import { profileOrderRows, rowKg } from "./profileOrder";
-import { jobFolderName, productionFilename, saveCsv, saveProductionPdf } from "./exports";
+import { jobFolderName, printProductionPdf, productionFilename, saveCsv, saveProductionPdf } from "./exports";
 import { ils, num1 } from "./format";
 import type { CostingSettings, ProductionState, ProjectRecord, SupplierKind } from "./types";
 import { itemShapes } from "./itemShapes";
@@ -140,13 +140,13 @@ function useJob(state: AppState, quote: Quote, onUpdateProduction: JobOrdersPage
 
 function jobSummary(kind: JobOrderKind, costing: ProjectCosting, project: ProjectRecord, quote: Quote, motors: ShutterMotorSettings): { text: string; empty: boolean } {
   if (kind === "motors") {
-    const rows = motorOrderRows(quote.items, motors, project.motorEdits);
+    const rows = jobMotorRows(quote.items, motors, project);
     const qty = rows.reduce((s, r) => s + r.qty, 0);
     const over = rows.filter((r) => r.overLimit).length;
     return { text: `${qty} מנועים · ${ils.format(motorOrderTotal(rows))}${over ? ` · ${over} לתמחור ידני` : ""}`, empty: !rows.length };
   }
   if (kind === "boxes" || kind === "shutters") {
-    const rows = kind === "boxes" ? boxOrderRows(project.preframes.blindRows, motors.boxes) : shutterOrderRows(project.preframes.blindRows, motors.rollerShutters);
+    const rows = kind === "boxes" ? jobBoxRows(project, motors.boxes) : jobShutterRows(project, motors.rollerShutters);
     const qty = rows.reduce((s, r) => s + r.qty, 0);
     return { text: `${qty} ${kind === "boxes" ? "ארגזים" : "תריסים"} · ${ils.format(orderTotal(rows))}`, empty: !rows.length };
   }
@@ -264,9 +264,9 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
   const toolbarRef = useRef<HTMLDivElement>(null);
   useHeightVar(toolbarRef, "--order-toolbar-h");
   const needs = useMemo(() => {
-    const list = needsFor(kind === "boxes" || kind === "shutters" ? "preframes" : kind, costing.needs).filter((n) => kind !== "motors" || motorOrderRows(quote.items, state.shutterMotors, project.motorEdits).some((r) => "lineId" in n && r.lineId === n.lineId));
+    const list = needsFor(kind === "boxes" || kind === "shutters" ? "preframes" : kind, costing.needs).filter((n) => kind !== "motors" || jobMotorRows(quote.items, state.shutterMotors, project).some((r) => "lineId" in n && r.lineId === n.lineId));
     if (kind === "motors")
-      for (const r of motorOrderRows(quote.items, state.shutterMotors, project.motorEdits))
+      for (const r of jobMotorRows(quote.items, state.shutterMotors, project))
         if (r.overLimit) list.push(makeNeed({ kind: "motorCapacity", rowKey: r.key, reference: r.reference, weightKg: r.weightKg }, [r.reference]));
     return [...list, ...supplierNeeds(kind, state, costing, project)];
   }, [kind, state, quote.items, costing, project]);
@@ -336,7 +336,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
     try {
       const m = await import("./pdf/productionPdfs");
       const motors = jobMotors;
-      const rows = motorOrderRows(quote.items, motors, project.motorEdits);
+      const rows = jobMotorRows(quote.items, motors, project);
       const bytes = await m.buildMotorOrderPdf(rows, { ...docCtx(motors.supplier), notes: project.motorNotes }, {
         withPrices,
         kgPerM2: motors.kgPerM2,
@@ -351,7 +351,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
   }
   async function exportMotorCsv(withPrices: boolean) {
     const m = await import("./pdf/productionPdfs");
-    const rows = motorOrderRows(quote.items, jobMotors, project.motorEdits);
+    const rows = jobMotorRows(quote.items, jobMotors, project);
     if (await saveCsv(m.motorOrderCsv(rows, withPrices), productionFilename("motor_order", customer, quoteDisplayNumber(quote), "csv"))) showToast("קובץ Excel (CSV) נשמר", "success");
   }
   async function exportPreframePdf(withPrices: boolean) {
@@ -369,7 +369,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
     const { boxRuleText, shutterRuleText } = await import("./BoxShutterOrders");
     const { boxes, rollerShutters } = state.shutterMotors;
     const isBoxes = which === "boxes";
-    const rows = isBoxes ? boxOrderRows(project.preframes.blindRows, boxes) : shutterOrderRows(project.preframes.blindRows, rollerShutters);
+    const rows = isBoxes ? jobBoxRows(project, boxes) : jobShutterRows(project, rollerShutters);
     return m.buildBoxShutterOrderPdf(which, rows, docCtx(isBoxes ? boxes.supplier : rollerShutters.supplier), {
       withPrices,
       rule: isBoxes ? boxRuleText(boxes) : shutterRuleText(rollerShutters),
@@ -390,7 +390,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
   async function sendBoxShutterWhatsapp(which: "boxes" | "shutters") {
     const { boxes, rollerShutters } = state.shutterMotors;
     const isBoxes = which === "boxes";
-    const rows = isBoxes ? boxOrderRows(project.preframes.blindRows, boxes) : shutterOrderRows(project.preframes.blindRows, rollerShutters);
+    const rows = isBoxes ? jobBoxRows(project, boxes) : jobShutterRows(project, rollerShutters);
     const supplier = isBoxes ? boxes.supplier : rollerShutters.supplier;
     const qty = rows.reduce((s, r) => s + r.qty, 0);
     await sendToSupplier({
@@ -403,16 +403,44 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
       build: () => buildBoxShutterPdf(which, false),
     });
   }
-  async function printPreframePdf() {
+  /** Opens the supplier's PDF (without prices) to print. */
+  async function print(docKind: Parameters<typeof productionFilename>[0], build: (m: typeof import("./pdf/productionPdfs")) => Promise<Uint8Array>) {
     try {
-      const m = await import("./pdf/productionPdfs");
-      const { printPdfBytes } = await import("../pdfExporter");
-      const bytes = await m.buildPreframeOrderPdf(project.preframes, docCtx(project.preframes.supplier), { withPrices: false });
-      const res = await printPdfBytes(bytes.slice().buffer, productionFilename("preframe_order", customer, quoteDisplayNumber(quote), "pdf"));
+      const res = await printProductionPdf(await build(await import("./pdf/productionPdfs")), productionFilename(docKind, customer, quoteDisplayNumber(quote), "pdf"));
       if (!res.success) showToast(`שגיאה בהדפסה: ${res.error}`, "error");
     } catch (e) {
       fail(e);
     }
+  }
+  const printProfiles = (supplier: string) =>
+    print("profile_order", (m) =>
+      m.buildProfileOrderPdf(
+        profileOrderRows(costing, project, settings.kgPriceBySeries).filter((r) => r.supplier === supplier),
+        { ...docCtx(supplier), notes: project.profileNotes, color: project.profileColor },
+        { withPrices: false }
+      )
+    );
+  const printHardware = () => print("hardware_order", (m) => m.buildHardwareOrderPdf(costing.hardware, docCtx(project.hardwareSupplier), { withPrices: false }));
+  const printMotors = () =>
+    print("motor_order", (m) =>
+      m.buildMotorOrderPdf(jobMotorRows(quote.items, jobMotors, project), { ...docCtx(jobMotors.supplier), notes: project.motorNotes }, {
+        withPrices: false,
+        kgPerM2: jobMotors.kgPerM2,
+        supplierPhone: jobMotors.supplierPhone,
+        supplierEmail: jobMotors.supplierEmail,
+      })
+    );
+  const printPreframes = () => print("preframe_order", (m) => m.buildPreframeOrderPdf(project.preframes, docCtx(project.preframes.supplier), { withPrices: false }));
+  const printCutting = () => print("cutting_list", (m) => m.buildCuttingPdf(costing, docCtx(), settings.cutting));
+  const printBoxShutter = (which: "boxes" | "shutters") => print(which === "boxes" ? "box_order" : "shutter_order", () => buildBoxShutterPdf(which, false));
+  async function exportBoxShutterCsv(which: "boxes" | "shutters") {
+    const m = await import("./pdf/productionPdfs");
+    const rows = which === "boxes" ? jobBoxRows(project, state.shutterMotors.boxes) : jobShutterRows(project, state.shutterMotors.rollerShutters);
+    if (await saveCsv(m.boxShutterCsv(which, rows, true), productionFilename(which === "boxes" ? "box_order" : "shutter_order", customer, quoteDisplayNumber(quote), "csv"))) showToast("קובץ Excel (CSV) נשמר", "success");
+  }
+  async function exportCuttingCsv() {
+    const m = await import("./pdf/productionPdfs");
+    if (await saveCsv(m.cuttingCsv(costing.groups), productionFilename("cutting_list", customer, quoteDisplayNumber(quote), "csv"))) showToast("קובץ Excel (CSV) נשמר", "success");
   }
   const companyName = state.rfqSettings?.companyDefaults?.name || DEFAULT_COMPANY_NAME;
 
@@ -475,7 +503,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
 
   async function sendMotorsWhatsapp() {
     const motors = jobMotors;
-    const rows = motorOrderRows(quote.items, motors, project.motorEdits);
+    const rows = jobMotorRows(quote.items, motors, project);
     await sendToSupplier({
       orderLabel: "הזמנת מנועים",
       supplierName: motors.supplier,
@@ -525,18 +553,13 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
   }
 
 
+  const openSettings = embedded ? () => onSettingsOpen(true) : undefined;
+  const unit = state.dimensionUnit ?? "cm";
+
   return (
     <div className="grid gap-4 w-full min-w-0">
-      {embedded ? (
-        TEXT[kind].settings && (
-          <div className="flex justify-end -mb-2">
-            <button type="button" className="btn btn-ghost text-sm" onClick={() => onSettingsOpen(true)} title={TEXT[kind].settings}>
-              <Settings2 className="w-4 h-4" aria-hidden />
-              {TEXT[kind].settings}
-            </button>
-          </div>
-        )
-      ) : (
+      {/* Inside a job its own header is above, and the settings are in the action bar */}
+      {!embedded && (
       <div ref={toolbarRef} className="quote-toolbar lg:sticky lg:top-0 z-30 px-3 sm:px-4 py-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-sm flex flex-wrap items-center gap-x-3 gap-y-2">
         <button type="button" className="btn btn-ghost px-2" onClick={onBack} aria-label="חזרה לרשימת העבודות">
           <ArrowRight className="w-4 h-4" />
@@ -560,7 +583,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
       {missing.dialog}
 
       {kind === "profiles" ? (
-        <ProfileOrderTab costing={costing} project={project} settings={settings} updateProject={updateProject} onExportPdf={exportProfileOrder} onExportCsv={exportProfileCsv} onSendWhatsapp={sendProfilesWhatsapp} phoneFor={(name) => findSupplier(state.production.orderSuppliers, "profiles", name)?.phone} />
+        <ProfileOrderTab costing={costing} project={project} settings={settings} updateProject={updateProject} onExportPdf={exportProfileOrder} onExportCsv={exportProfileCsv} onPrintPdf={printProfiles} onSendWhatsapp={sendProfilesWhatsapp} onOpenSettings={openSettings} phoneFor={(name) => findSupplier(state.production.orderSuppliers, "profiles", name)?.phone} />
       ) : kind === "motors" ? (
         <MotorOrderTab
           quote={quote}
@@ -570,53 +593,55 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
           updateProject={updateProject}
           onExportPdf={exportMotorPdf}
           onExportCsv={exportMotorCsv}
+          onPrintPdf={printMotors}
           onSendWhatsapp={sendMotorsWhatsapp}
-          onOpenSettings={() => onSettingsOpen(true)}
+          unit={unit}
+          onOpenSettings={openSettings}
         />
       ) : kind === "boxes" || kind === "shutters" ? (
-        <>
-          {!project.preframes.blindRows.length && (
-            <div className="card p-3 text-sm text-slate-600">
-              המידות נלקחות ממשקופי העיוור של העבודה. מזינים אותם (או מעתיקים מפריטי העבודה) בחלק ״פריקסטים ומשקופי עיוור״.
-            </div>
-          )}
-          <BoxShutterOrders
-            only={kind}
-            blindRows={project.preframes.blindRows}
-            boxes={state.shutterMotors.boxes}
-            shutters={state.shutterMotors.rollerShutters}
-            onExportPdf={exportBoxShutterPdf}
-            onSendWhatsapp={sendBoxShutterWhatsapp}
-            phone={boxShutterPhone(state.shutterMotors, kind)}
-            onOpenBlindFrames={() => onOpenOrders("preframes", quote.id)}
-          />
-        </>
+        <BoxShutterOrders
+          only={kind}
+          project={project}
+          unit={unit}
+          updateProject={updateProject}
+          onExportCsv={exportBoxShutterCsv}
+          onPrintPdf={printBoxShutter}
+          onOpenSettings={openSettings}
+          boxes={state.shutterMotors.boxes}
+          shutters={state.shutterMotors.rollerShutters}
+          onExportPdf={exportBoxShutterPdf}
+          onSendWhatsapp={sendBoxShutterWhatsapp}
+          phone={boxShutterPhone(state.shutterMotors, kind)}
+          onOpenBlindFrames={() => onOpenOrders("preframes", quote.id)}
+        />
       ) : kind === "preframes" ? (
         <PreframeOrderTab
           items={quote.items}
           project={project}
-          unit={state.dimensionUnit ?? "cm"}
+          unit={unit}
           updateProject={updateProject}
           onExportPdf={exportPreframePdf}
-          onPrintPdf={printPreframePdf}
+          onPrintPdf={printPreframes}
           onExportCsv={exportPreframeCsv}
           onSendWhatsapp={sendPreframeWhatsapp}
           suppliers={suppliersOf(state.production.orderSuppliers, "preframes")}
-          onOpenSettings={() => onSettingsOpen(true)}
+          onOpenSettings={openSettings}
         />
       ) : kind === "cutting" ? (
-        <CuttingView costing={costing} settings={settings} onExport={exportCuttingPdf} onOpenSettings={() => onSettingsOpen(true)} />
+        <CuttingView costing={costing} project={project} settings={settings} updateProject={updateProject} onExport={exportCuttingPdf} onExportCsv={exportCuttingCsv} onPrintPdf={printCutting} onOpenSettings={openSettings} />
       ) : (
         <HardwareOrderTab
           costing={costing}
           project={project}
+          settings={settings}
+          onPrintPdf={printHardware}
           updateProject={updateProject}
           onExportPdf={exportHardwarePdf}
           onExportCsv={exportHardwareCsv}
           onSendWhatsapp={sendHardwareWhatsapp}
           supplierNames={suppliersOf(state.production.orderSuppliers, "hardware").map((x) => x.name).filter((n) => n.trim())}
           supplierPhone={findSupplier(state.production.orderSuppliers, "hardware", project.hardwareSupplier)?.phone}
-          onOpenSettings={() => onSettingsOpen(true)}
+          onOpenSettings={openSettings}
         />
       )}
     </div>

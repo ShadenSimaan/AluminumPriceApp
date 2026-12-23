@@ -50,6 +50,7 @@ import WindowImportNote from "./quote/WindowImportNote";
 import WindowImportPreview from "./quote/WindowImportPreview";
 import type { WindowImportResult } from "./quote/windowImport";
 import { importWindowsFromFile, quoteLineFromWindow } from "./quote/windowImport";
+import { useHeightVar } from "./production/OrderActionBar";
 import RfqItemEditor from "./rfq/RfqItemEditor";
 import { sizedMotor, withAutoMotor } from "./quote/shutterMotors";
 import RfqImportDialog from "./rfq/RfqImportDialog";
@@ -1127,8 +1128,11 @@ const QuotePage: React.FC<QuotePageProps> = ({
       </button>
     );
 
+  const toolbarRef = React.useRef<HTMLDivElement>(null);
+  useHeightVar(toolbarRef, "--quote-toolbar-h");
+
   return (
-    <section className="grid gap-4 min-w-0 w-full">
+    <section className="flex flex-col gap-4 min-w-0 w-full">
       {/* Floating drag preview — follows cursor when reordering */}
       {dragState && (
         <div
@@ -1142,9 +1146,9 @@ const QuotePage: React.FC<QuotePageProps> = ({
           {dragState.label} — גרור לסידור
         </div>
       )}
-      {/* Workspace header — the document, its customer and the main actions stay on screen */}
-      <div className="quote-toolbar lg:sticky lg:top-0 z-30 px-3 sm:px-4 py-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-sm flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="min-w-0 flex-1 basis-full sm:basis-0">
+      {/* Workspace header — the document, its customer and the main actions stay on screen at every width. Labels shorten by the width of the bar itself, so it never takes more than two rows */}
+      <div ref={toolbarRef} data-testid="quote-toolbar" className="quote-toolbar quote-toolbar-pinned @container z-30 px-3 sm:px-4 py-2 sm:py-2.5 bg-white border border-slate-200 rounded-xl shadow-md flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-1 basis-[9rem]">
           <div className="text-xs text-slate-500">
             {DOCUMENT_TYPE_LABELS[state.current.documentType ?? "quote"]}
             {state.current.documentType !== "payment_request" && state.current.quoteNumber
@@ -1152,6 +1156,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
               : state.current.documentType === "payment_request" && state.current.documentNumber
               ? ` · מס׳ ${String(state.current.documentNumber).padStart(4, "0")}`
               : ""}
+            <SavedNote isSaved={isSaved} hasUnsavedChanges={hasUnsavedChanges} className="ms-2 @[860px]:hidden" />
           </div>
           {customerDisplayName ? (
             <div className="text-lg font-semibold truncate">{customerDisplayName}</div>
@@ -1164,33 +1169,39 @@ const QuotePage: React.FC<QuotePageProps> = ({
         {savedQuote && onSetQuoteStatus && (
           <QuoteStatusSelect quote={savedQuote} onChange={(status) => onSetQuoteStatus(savedQuote.id, status)} />
         )}
+        <div className="basis-full @[860px]:basis-auto flex flex-wrap items-center gap-1.5 @[860px]:gap-2.5">
         <SaveQuoteControl onSave={onSaveQuote} isSaved={isSaved} hasUnsavedChanges={hasUnsavedChanges} />
         {onOpenProduction && savedQuote?.status === "approved" && state.current.documentType !== "payment_request" && (
           <button
             type="button"
             className="btn btn-secondary"
             onClick={onOpenProduction}
-            title="ההצעה אושרה — ייצור, הזמנות ובקשות לספק בעבודות ביצוע"
+            title="לעבודת הביצוע: ההצעה אושרה — ייצור, הזמנות ובקשות לספק"
+            aria-label="לעבודת הביצוע"
           >
             <Calculator className="w-4 h-4 shrink-0" aria-hidden />
-            לעבודת הביצוע
+            <span className="hidden @[860px]:inline">לעבודת הביצוע</span>
+            <span className="hidden @[500px]:inline @[860px]:hidden">לעבודה</span>
           </button>
         )}
         {onPrintPdf && (
-          <button type="button" className="btn btn-secondary" onClick={onPrintPdf} title="פתיחת ה-PDF בצופה להדפסה ובחירת מדפסת">
+          <button type="button" className="btn btn-secondary" onClick={onPrintPdf} title="פתיחת ה-PDF בצופה להדפסה ובחירת מדפסת" aria-label="הדפסה">
             <Printer className="w-4 h-4 shrink-0" aria-hidden />
-            הדפסה
+            <span className="hidden @[560px]:inline">הדפסה</span>
           </button>
         )}
-        <button type="button" className="btn btn-primary" onClick={onExportPdf}>
+        <button type="button" className="btn btn-primary" onClick={onExportPdf} aria-label="ייצוא PDF">
           <FileDown className="w-4 h-4 shrink-0" aria-hidden />
-          ייצוא PDF
+          <span>
+            <span className="hidden @[620px]:inline">ייצוא </span>PDF
+          </span>
         </button>
         {onSendWhatsapp && (
           <button
             type="button"
             className="btn text-white bg-[#25D366] hover:bg-[#1ebe5b] border border-[#1ebe5b]"
             onClick={onSendWhatsapp}
+            aria-label="שליחה בוואטסאפ"
             title={
               whatsappPhone
                 ? `שליחת ה-PDF ללקוח בוואטסאפ (${whatsappPhoneRaw || state.current.customerPhone})`
@@ -1198,7 +1209,8 @@ const QuotePage: React.FC<QuotePageProps> = ({
             }
           >
             <WhatsappIcon className="w-4 h-4 shrink-0" />
-            שליחה בוואטסאפ
+            <span className="hidden @[860px]:inline">שליחה בוואטסאפ</span>
+            <span className="hidden @[400px]:inline @[860px]:hidden">וואטסאפ</span>
           </button>
         )}
         {showPdfFolderControl && onOpenPdfFolder && (
@@ -1212,6 +1224,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
             <FolderOpen className="w-4 h-4" aria-hidden />
           </button>
         )}
+        </div>
       </div>
 
       {/* Sections of the document */}
@@ -2021,7 +2034,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
 
         {/* Discount / VAT panel — opens beside the document on demand; the totals live in the bottom bar */}
         {summaryPanelOpen && (
-        <aside className="grid gap-3 lg:sticky lg:top-20 min-w-0">
+        <aside className="grid gap-3 lg:sticky lg:top-[calc(var(--quote-toolbar-h,68px)+12px)] min-w-0">
           <section className="card p-4 w-full">
             <div className="flex items-center justify-between gap-2 mb-3">
               <h2 className="text-lg font-semibold">הנחה ומע״מ</h2>
@@ -3340,13 +3353,15 @@ function SaveQuoteControl({
         <Save className="w-4 h-4 shrink-0" aria-hidden />
         שמירה
       </button>
-      {isSaved ? (
-        <span className="text-xs text-emerald-700">✓ נשמר</span>
-      ) : hasUnsavedChanges ? (
-        <span className="text-xs text-amber-700">יש שינויים שלא נשמרו</span>
-      ) : null}
+      <SavedNote isSaved={isSaved} hasUnsavedChanges={hasUnsavedChanges} className="hidden @[860px]:inline" />
     </div>
   );
+}
+
+function SavedNote({ isSaved, hasUnsavedChanges, className }: { isSaved: boolean; hasUnsavedChanges: boolean; className: string }) {
+  if (isSaved) return <span className={`text-xs text-emerald-700 ${className}`}>✓ נשמר</span>;
+  if (hasUnsavedChanges) return <span className={`text-xs text-amber-700 ${className}`}>יש שינויים שלא נשמרו</span>;
+  return null;
 }
 
 function EditableCellButton({

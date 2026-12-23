@@ -1641,9 +1641,9 @@ export default function App() {
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   }
 
-  /** "Back" from a job page: to the customer's card when the job is theirs, otherwise to the page's own list. */
+  /** "Back" from a job page: to the job's tiles, otherwise to the page's own list. */
   function backFromJob(_quoteId: string | undefined, fallback: () => void) {
-    if (projectQuote) navigateTo("projects");
+    if (projectQuote) openSection("jobHome");
     else fallback();
   }
   function openProfilesSettings() {
@@ -1973,7 +1973,7 @@ export default function App() {
   /** The open customer's folder, shown in the quote pages' breadcrumb. */
   const contextPage: string | null = state.ui.tab === "quote" ? documentTypeLabel(state.current.documentType) : null;
 
-  /** What + does on this page (phones: the raised button; wide screens: the button at the top of the menu). */
+  /** What the raised + of the phone tab bar does on this page. Wide screens have the same button on the page itself. */
   const addAction: AddAction | undefined = (() => {
     const t = state.ui.tab;
     if (t === "customers" || t === "quotes" || t === "dashboard") return { label: "לקוח חדש", run: () => setCustomerForm({ mode: "new" }) };
@@ -1981,15 +1981,7 @@ export default function App() {
     if (t === "quote") return { label: "הוספת מוצר", run: () => window.dispatchEvent(new CustomEvent("aluprice:add-item")) };
     if (t === "catalog") return { label: "פרופיל חדש", run: () => (setProfileDraft((d) => ({ name: "", unitPrice: "", manufacturerId: d.manufacturerId })), setProfileDialogOpen(true)) };
     if (inProject && projectQuote) {
-      if (t === "glassOrders" && !state.ui.glassSettings)
-        return {
-          label: "הזמנת זכוכית נוספת",
-          run: () =>
-            setState((s) => {
-              const { production, order } = createGlassOrder(s, projectQuote.id);
-              return { ...s, production, ui: { ...s.ui, glassOrderId: order.id, glassSettings: false } };
-            }),
-        };
+      // The other sections add from the + of their own bottom bar (JobBottomBar).
       if (t === "rfq") return { label: "בקשה חדשה לספק", run: () => window.dispatchEvent(new CustomEvent("aluprice:new-project-request")) };
     }
     return undefined;
@@ -2021,7 +2013,7 @@ export default function App() {
             quote={projectQuote}
             tab={state.ui.tab}
             onSection={openSection}
-            onBack={() => navigateTo("projects")}
+            onBack={() => (state.ui.tab === "jobHome" ? navigateTo("projects") : openSection("jobHome"))}
             onOpenQuote={openQuote}
             onSetStatus={setQuoteStatus}
             onUpdateProduction={updateProduction}

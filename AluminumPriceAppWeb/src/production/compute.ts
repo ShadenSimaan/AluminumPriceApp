@@ -26,7 +26,7 @@ import {
   suggestTemplate,
 } from "./matching";
 import type { CostingSettings, GlassBuild, GlassType, HardwareRule, OpeningKind, ProjectLine, ProjectRecord, TemplateDef } from "./types";
-import { DEFAULT_SHUTTER_MOTORS, sizedMotor, type ShutterMotorSettings } from "../quote/shutterMotors";
+import { DEFAULT_SHUTTER_MOTORS, pickMotor, sizedMotor, type ShutterMotorSettings } from "../quote/shutterMotors";
 import { buildCode, buildFromGlazing, buildText, buildThicknessMm, defaultBuild, glassFromDeduction, glazingIssue, normalizeBuild, priceOfBuild } from "./glassRules";
 import { accessoryPrice } from "./priceLists";
 import {
@@ -138,6 +138,8 @@ export type HardwareNeed = {
   fromQuote?: boolean;
   /** e.g. the motor size picked for the window. */
   note?: string;
+  /** Added by hand on the job's hardware order (ProjectRecord.extraHardware id). */
+  extraId?: string;
 };
 
 export type LineIssue = { level: "error" | "warn" | "info"; text: string };
@@ -869,6 +871,16 @@ export function computeProject(
       list.push(p);
       byProfile.set(key, list);
     }
+  // Pieces added by hand on the cutting page are cut from the same bars; they belong to no window.
+  for (const x of project.extraCuts ?? []) {
+    if (!(x.lengthMm > 0) || !(x.count > 0)) continue;
+    const key = `${x.makat}|${x.weightGm}`;
+    const label = x.note || "נוסף ידנית";
+    byProfile.set(key, [
+      ...(byProfile.get(key) ?? []),
+      { lengthMm: x.lengthMm, label, partLabel: label, profileId: x.profileId ?? "", makat: x.makat, series: x.series, priceSeries: x.series, profileName: x.name, weightGm: x.weightGm, lineId: `extra:${x.id}`, count: Math.round(x.count) },
+    ]);
+  }
   const groups: ProfileGroup[] = [...byProfile.entries()].map(([key, pieces]) => {
     const first = pieces[0];
     const profile = catalog.profiles.get(first.profileId);
@@ -985,6 +997,10 @@ export function computeProject(
     .filter((g) => !project.glassEdits[g.key]?.removed)
     .map((g) => withBuildText(g, glassTypeById));
   const manualEstimates: CostEstimate[] = [];
+  for (const x of project.extraCuts ?? []) {
+    const amount = settings.kgPriceBySeries[x.series] == null ? (groupRate.get(`${x.makat}|${x.weightGm}`)?.cost ?? 0) * x.lengthMm * Math.round(x.count) : 0;
+    if (amount > 0) manualEstimates.push({ category: "aluminum", amount, what: `מחיר לק״ג עבור ${x.makat} (חלק שנוסף ידנית)`, basis: kgEst.basis, confidence: "medium" });
+  }
   let manualGlassCost = 0;
   for (const g of glassRows.filter((r) => r.manual)) {
     const p = rowPriceOf(g);
@@ -1007,6 +1023,33 @@ export function computeProject(
         hit.uses = [...(hit.uses ?? []), ...(h.uses ?? [])];
       } else hwMap.set(h.key, { ...h, uses: [...(h.uses ?? [])] });
     }
+  // Motors added by hand on the motor order cost and are ordered like the ones chosen on the quotation.
+  for (const x of project.extraMotors ?? []) {
+    const pick = pickMotor(x.widthCm, x.heightCm, motors);
+    if (!pick || !(x.qty > 0)) continue;
+    const key = `addon|motor|${pick.overLimit ? "over" : pick.cap.maxKg}`;
+    const use = { reference: x.reference, location: x.location, qty: x.qty };
+    const hit = hwMap.get(key);
+    if (hit) {
+      hit.qty = round2(hit.qty + x.qty);
+      hit.uses = [...(hit.uses ?? []), use];
+    } else
+      hwMap.set(key, {
+        key,
+        ruleId: "",
+        makat: pick.cap.model || `${pick.cap.maxKg} ק״ג`,
+        name: `מנוע לתריס עד ${pick.cap.maxKg} ק״ג${pick.overLimit ? " (חריגה)" : ""}`,
+        supplier: motors.supplier,
+        series: "",
+        basis: "item",
+        qty: x.qty,
+        unitPrice: pick.overLimit ? 0 : pick.cap.price,
+        verified: !pick.overLimit,
+        section: "מנועים לתריסים",
+        fromQuote: true,
+        uses: [use],
+      });
+  }
   const hardware = [...hwMap.values()]
     .map((h) => {
       const edit = project.hardwareEdits[h.key];
@@ -1015,6 +1058,24 @@ export function computeProject(
     })
     .filter((h) => !h.removed)
     .sort((a, b) => a.series.localeCompare(b.series) || a.makat.localeCompare(b.makat, undefined, { numeric: true }));
+  for (const x of project.extraHardware ?? [])
+    hardware.push({
+      key: `extra|${x.id}`,
+      extraId: x.id,
+      ruleId: "",
+      accessoryId: x.accessoryId,
+      makat: x.makat,
+      name: x.name,
+      supplier: x.supplier,
+      series: x.series,
+      basis: "item",
+      qty: x.qty,
+      unitPrice: x.unitPrice,
+      verified: true,
+      image: x.accessoryId ? catalog.accessoryById.get(x.accessoryId)?.image : undefined,
+      section: x.accessoryId ? catalog.accessoryById.get(x.accessoryId)?.section : undefined,
+      removed: false,
+    });
   for (const h of hardware) {
     if (h.unitPrice) continue;
     if (!h.fromQuote) missing.add(`מחיר פרזול ${h.makat} ${h.name}`);

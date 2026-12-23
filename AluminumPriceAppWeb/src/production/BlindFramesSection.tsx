@@ -7,11 +7,12 @@ import type { LineItem } from "../types";
 import { blindRowsFromItems } from "./boxShutterOrder";
 import { PreframeImportDialog } from "./PreframeImportDialog";
 import { RfqModal } from "../rfq/ui";
-import { ANCHOR_LABELS, effectiveSpec, PROFILE_KEYS, PROFILE_LABELS, profileOverrideText, type ProfileKey, blindFrameMeters, blindSectionScene, blindTotals, isBlindRowComplete, newBlindFrameRow, sillSectionScene, type BlindAnchor, type BlindFrameRow, type BlindFrameSpec } from "./blindFrame";
+import { ANCHOR_LABELS, effectiveSpec, PROFILE_KEYS, PROFILE_LABELS, profileOverrideText, type ProfileKey, blindFrameMeters, blindSectionScene, isBlindRowComplete, newBlindFrameRow, sillSectionScene, type BlindAnchor, type BlindFrameRow, type BlindFrameSpec } from "./blindFrame";
 import type { PreframeOrder } from "./preframeOrder";
 import { BlindFrameDrawing, SceneSvg } from "./BlindFrameDrawing";
-import { ils, num1 } from "./format";
-import { Kpi, NumberField, TextField } from "./ui";
+import { num1 } from "./format";
+import { RowPrice } from "./RowPrice";
+import { NumberField, TextField } from "./ui";
 
 type Unit = "cm" | "mm";
 const toCm = (v: number, unit: Unit) => (unit === "mm" ? v / 10 : v);
@@ -70,13 +71,12 @@ export function BlindFramesSection({
   order: PreframeOrder;
   set: (fn: (o: PreframeOrder) => PreframeOrder) => void;
   unit: Unit;
-  /** The add window is open (its button is in the order's pinned bar). */
+  /** The add window is open (its button is in the bar at the bottom). */
   adding: boolean;
   onAddClose: () => void;
 }) {
   const spec = order.blindSpec;
   const rows = order.blindRows;
-  const totals = blindTotals(rows, order.blindPricePerM, spec);
   const unitLabel = unit === "mm" ? "מ״מ" : "ס״מ";
   const setSpec = (patch: Partial<BlindFrameSpec>) => set((o) => ({ ...o, blindSpec: { ...o.blindSpec, ...patch } }));
   const patchRow = (id: string, patch: Partial<BlindFrameRow>) => set((o) => ({ ...o, blindRows: o.blindRows.map((r) => (r.id === id ? { ...r, ...patch } : r)) }));
@@ -207,7 +207,7 @@ export function BlindFramesSection({
         )}
       </div>
 
-      {/* Adding a frame: a window over the page (the button is in the bar pinned to the top) */}
+      {/* Adding a frame: a window over the page (the button is in the bar at the bottom) */}
       {adding && (
       <RfqModal
         dir="rtl"
@@ -315,17 +315,8 @@ export function BlindFramesSection({
         />
       )}
 
-      {rows.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
-          <Kpi label="משקופים" value={String(totals.pieces)} />
-          <Kpi label="מטר רץ משקוף" value={num1.format(totals.meters)} />
-          <Kpi label="מטר רץ U" value={num1.format(totals.uMeters)} />
-          <Kpi label="עלות (לפני מע״מ)" value={order.blindPricePerM ? ils.format(totals.cost) : "—"} />
-        </div>
-      )}
-
       {rows.length === 0 ? (
-        <div className="text-sm text-slate-500 text-center py-6">עדיין אין משקופי עיוור. בוחרים את האפשרויות, מזינים מידות חלון (ועם ארגז — גם את מידות הארגז) בלחיצה על ״הוספת משקוף עיוור״ למעלה.</div>
+        <div className="text-sm text-slate-500 text-center py-6">עדיין אין משקופי עיוור. בוחרים את האפשרויות, מזינים מידות חלון (ועם ארגז — גם את מידות הארגז) בכפתור ״הוספת משקוף עיוור״ למטה.</div>
       ) : (
         <>
         {rows.length > 1 && (
@@ -372,7 +363,7 @@ export function BlindFramesSection({
               <div className="flex items-center gap-2">
                 <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-100 text-sm font-semibold tabular-nums shrink-0">{i + 1}</span>
                 <TextField value={r.reference} onCommit={(v) => patchRow(r.id, { reference: v })} placeholder="שם / מספר פריט" className="flex-1 min-w-0 rounded-md border border-transparent hover:border-slate-200 focus:border-slate-300 px-2 py-1 font-medium" ariaLabel="שם המשקוף" />
-                <span className="text-xs text-slate-500 tabular-nums whitespace-nowrap">{num1.format(blindFrameMeters(r, spec))} מ׳ רץ</span>
+                <RowPrice meters={blindFrameMeters(r, spec)} pricePerM={order.blindPricePerM} />
                 <button type="button" className="p-2 rounded-lg text-rose-600 hover:bg-rose-50" onClick={() => removeRow(r.id)} aria-label={`מחק משקוף ${i + 1}`} title="מחק">
                   <Trash2 className="w-4 h-4" aria-hidden />
                 </button>

@@ -1,12 +1,15 @@
 // הזמנת ארגזים (Open Art) and הזמנת תריסים (אור תריס) — two order sections of the job, sized from its blind frames
-// (משקופי עיוור), so nothing is typed twice. Every row shows the window number of its blind frame.
-import { Plus } from "lucide-react";
+// (משקופי עיוור), so nothing is typed twice; one can also be added by its size. Every row shows the window number of its blind frame.
+import { useState } from "react";
+import { Trash2 } from "lucide-react";
 import type { RollerShutterSettings, ShutterBoxSettings } from "../quote/shutterMotors";
-import type { BlindFrameRow } from "./blindFrame";
-import { boxOrderRows, orderTotal, shutterOrderRows } from "./boxShutterOrder";
+import { boxOrderRows, jobBoxRows, jobShutterRows, orderTotal, shutterOrderRows, type BoxOrderRow, type ShutterOrderRow } from "./boxShutterOrder";
 import { ils, num1 } from "./format";
+import { AddSizeDialog } from "./JobAddDialogs";
+import { JobBottomBar } from "./JobBottomBar";
 import { OrderActionBar } from "./OrderActionBar";
-import { Kpi, Section } from "./ui";
+import type { ExtraSizeRow, ProjectRecord } from "./types";
+import { NumberField, Section } from "./ui";
 
 const fmt2 = (n: number) => (Math.round(n * 100) / 100).toLocaleString("he-IL");
 
@@ -20,143 +23,159 @@ export function shutterRuleText(s: RollerShutterSettings): string {
 
 export function BoxShutterOrders({
   only,
-  blindRows,
+  project,
   boxes,
   shutters,
+  unit,
+  updateProject,
   onExportPdf,
+  onExportCsv,
+  onPrintPdf,
   onSendWhatsapp,
   phone,
   onOpenBlindFrames,
+  onOpenSettings,
 }: {
   /** Each order has its own page: הזמנת ארגזים or הזמנת תריסים. */
   only: "boxes" | "shutters";
-  blindRows: BlindFrameRow[];
+  project: ProjectRecord;
   boxes: ShutterBoxSettings;
   shutters: RollerShutterSettings;
+  unit: "cm" | "mm";
+  updateProject: (fn: (p: ProjectRecord) => ProjectRecord) => void;
   onExportPdf: (kind: "boxes" | "shutters", withPrices: boolean) => void;
+  onExportCsv: (kind: "boxes" | "shutters") => void;
+  onPrintPdf: (kind: "boxes" | "shutters") => void;
   /** Sends the supplier PDF on WhatsApp. */
   onSendWhatsapp: (kind: "boxes" | "shutters") => void;
   /** The supplier's phone (empty = not set). */
   phone?: string;
   /** Opens the blind frames (where the sizes are typed). */
   onOpenBlindFrames?: () => void;
+  /** The page's settings (prices, suppliers), when the page has no title bar of its own. */
+  onOpenSettings?: () => void;
 }) {
-  const boxRows = boxOrderRows(blindRows, boxes);
-  const shutterRows = shutterOrderRows(blindRows, shutters);
+  const [adding, setAdding] = useState(false);
+  const isBoxes = only === "boxes";
+  const field = isBoxes ? "extraBoxes" : "extraShutters";
+  const blindRows = project.preframes.blindRows;
   const withoutBox = blindRows.filter((r) => !r.box).length;
-  const empty = (
-    <div className="rounded-lg border border-dashed border-slate-300 p-3 text-sm text-slate-600">
-      {blindRows.length
-        ? "אין משקופי עיוור עם ארגז. מסמנים ״ארגז״ במשקוף העיוור של חלון עם תריס."
-        : "עדיין אין משקופי עיוור. המידות נלקחות ממשקופי העיוור — אפשר להעתיק אותם מפריטי העבודה."}
-      {onOpenBlindFrames && (
-        <button type="button" className="ms-2 text-sky-700 underline" onClick={onOpenBlindFrames}>
-          למשקופי העיוור
-        </button>
-      )}
-    </div>
-  );
-
-  const none = only === "boxes" ? !boxRows.length : !shutterRows.length;
+  const rows: (BoxOrderRow | ShutterOrderRow)[] = isBoxes ? jobBoxRows(project, boxes) : jobShutterRows(project, shutters);
+  const measureOf = (r: BoxOrderRow | ShutterOrderRow) => ("meters" in r ? r.meters : r.areaM2);
+  const measureUnit = isBoxes ? "מ׳" : "מ״ר";
+  const none = !rows.length;
+  const patchExtra = (id: string, patch: Partial<ExtraSizeRow>) => updateProject((p) => ({ ...p, [field]: p[field]?.map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
+  const one = isBoxes ? "ארגז" : "תריס";
   return (
     <div className="flex flex-col gap-3 min-w-0">
       <OrderActionBar
-        title={only === "boxes" ? "הזמנת ארגזים" : "הזמנת תריסים"}
-        extra={onOpenBlindFrames && { label: "הוספה במשקופי העיוור", shortLabel: "הוספה", icon: <Plus className="w-4 h-4 shrink-0" aria-hidden />, title: "המידות נלקחות ממשקופי העיוור — שם מוסיפים ועורכים", onClick: onOpenBlindFrames }}
+        title={isBoxes ? "הזמנת ארגזים" : "הזמנת תריסים"}
+        settings={onOpenSettings && { onClick: onOpenSettings, title: isBoxes ? "מחירי ארגזים" : "מחירי תריסים" }}
+        excel={{ onClick: () => onExportCsv(only), disabled: none }}
         pricedPdf={{ onClick: () => onExportPdf(only, true), disabled: none }}
+        print={{ onClick: () => onPrintPdf(only), disabled: none }}
         pdf={{ onClick: () => onExportPdf(only, false), disabled: none }}
-        whatsapp={{ onClick: () => onSendWhatsapp(only), phone, setupHint: only === "boxes" ? "מחירי ארגזים" : "מחירי תריסים", disabled: none }}
+        whatsapp={{ onClick: () => onSendWhatsapp(only), phone, setupHint: isBoxes ? "מחירי ארגזים" : "מחירי תריסים", disabled: none }}
       />
-      {only === "boxes" ? (
       <Section
-        title={`הזמנת ארגזים — ${boxes.supplier}`}
-        subtitle={boxRuleText(boxes)}
+        title={`ספק: ${isBoxes ? boxes.supplier : shutters.supplier}`}
+        subtitle={isBoxes ? boxRuleText(boxes) : shutterRuleText(shutters)}
+        actions={
+          onOpenBlindFrames && (
+            <button type="button" className="btn btn-ghost" onClick={onOpenBlindFrames} title="המידות נלקחות ממשקופי העיוור — שם עורכים אותן">
+              למשקופי העיוור
+            </button>
+          )
+        }
       >
-        {boxRows.length ? (
-          <>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              <Kpi label="ארגזים" value={String(boxRows.reduce((s, r) => s + r.qty, 0))} />
-              <Kpi label="מטר לחיוב" value={fmt2(boxRows.reduce((s, r) => s + r.meters * r.qty, 0))} />
-              <Kpi label="סה״כ (לפני מע״מ)" value={ils.format(orderTotal(boxRows))} />
-            </div>
-            <RowsTable
-              rows={boxRows.map((r) => ({ ...r, measure: `${fmt2(r.meters)} מ׳` }))}
-              measureLabel="מ׳ לחיוב"
-            />
-          </>
+        {none ? (
+          <div className="rounded-lg border border-dashed border-slate-300 p-3 text-sm text-slate-600">
+            {blindRows.length ? "אין משקופי עיוור עם ארגז. מסמנים ״ארגז״ במשקוף העיוור של חלון עם תריס" : "המידות נלקחות ממשקופי העיוור של העבודה, ועדיין אין כאלה"}, או מוסיפים {one} לפי מידה בכפתור ״הוספת {one}״ למטה.
+          </div>
         ) : (
-          empty
+          <div className="job-list">
+            <table className="job-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>חלון</th>
+                  <th>משקוף עיוור (ס״מ)</th>
+                  <th>רוחב × גובה (ס״מ)</th>
+                  <th className="num">כמות</th>
+                  <th className="num">{isBoxes ? "מ׳ לחיוב" : "שטח"}</th>
+                  <th className="num">מחיר ליח׳</th>
+                  <th className="num">סה״כ</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id} data-ref={r.reference}>
+                    <td data-label="#" className="font-semibold tabular-nums">{r.no}</td>
+                    <td data-label="חלון">
+                      <div className="font-semibold">
+                        {r.reference || "—"}
+                        {r.extra && <span className="ms-1 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 text-[10px] font-normal leading-4 text-emerald-800 whitespace-nowrap">נוסף ידנית</span>}
+                      </div>
+                      {r.location && <div className="text-xs text-slate-500">{r.location}</div>}
+                    </td>
+                    <td data-label="משקוף עיוור (ס״מ)" className="text-slate-500 tabular-nums">
+                      {r.extra ? "—" : <bdi dir="ltr">{num1.format(r.frameWidthCm)} × {num1.format(r.frameHeightCm)}</bdi>}
+                    </td>
+                    <td data-label="רוחב × גובה (ס״מ)" className="font-semibold tabular-nums">
+                      {r.extra ? (
+                        <span className="flex items-center gap-1" dir="ltr">
+                          <NumberField className="w-16" value={r.widthCm} allowEmpty={false} ariaLabel="רוחב" onCommit={(v) => patchExtra(r.id, { widthCm: Math.max(0, v ?? 0) })} />
+                          ×
+                          <NumberField className="w-16" value={r.heightCm} allowEmpty={false} ariaLabel="גובה" onCommit={(v) => patchExtra(r.id, { heightCm: Math.max(0, v ?? 0) })} />
+                        </span>
+                      ) : (
+                        <bdi dir="ltr">{num1.format(r.widthCm)} × {num1.format(r.heightCm)}</bdi>
+                      )}
+                    </td>
+                    <td data-label="כמות" className="num">
+                      {r.extra ? <NumberField className="w-14" value={r.qty} allowEmpty={false} ariaLabel="כמות" onCommit={(v) => patchExtra(r.id, { qty: Math.max(1, Math.round(v ?? 1)) })} /> : r.qty}
+                    </td>
+                    <td data-label={isBoxes ? "מ׳ לחיוב" : "שטח"} className="num">{fmt2(measureOf(r))} {measureUnit}</td>
+                    <td data-label="מחיר ליח׳" className="num">{ils.format(r.unitPrice)}</td>
+                    <td data-label="סה״כ" className="price">{ils.format(r.total)}</td>
+                    <td>
+                      {r.extra && (
+                        <button type="button" className="btn btn-ghost px-1.5 text-rose-600" aria-label="הסרה" title="מחיקת השורה" onClick={() => updateProject((p) => ({ ...p, [field]: p[field]?.filter((x) => x.id !== r.id) }))}>
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
-        {withoutBox > 0 && boxRows.length > 0 && <p className="text-xs text-slate-500">{withoutBox} משקופי עיוור בלי ארגז אינם בהזמנה.</p>}
+        {withoutBox > 0 && !none && <p className="text-xs text-slate-500">{withoutBox} משקופי עיוור בלי ארגז אינם בהזמנה.</p>}
       </Section>
-  ) : (
-      <Section
-        title={`הזמנת תריסים — ${shutters.supplier}`}
-        subtitle={shutterRuleText(shutters)}
-      >
-        {shutterRows.length ? (
-          <>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              <Kpi label="תריסים" value={String(shutterRows.reduce((s, r) => s + r.qty, 0))} />
-              <Kpi label="מ״ר" value={fmt2(shutterRows.reduce((s, r) => s + r.areaM2 * r.qty, 0))} />
-              <Kpi label="סה״כ (לפני מע״מ)" value={ils.format(orderTotal(shutterRows))} />
-            </div>
-            <RowsTable rows={shutterRows.map((r) => ({ ...r, measure: `${fmt2(r.areaM2)} מ״ר` }))} measureLabel="שטח" />
-          </>
-        ) : (
-          empty
-        )}
-        {withoutBox > 0 && shutterRows.length > 0 && <p className="text-xs text-slate-500">{withoutBox} משקופי עיוור בלי ארגז אינם בהזמנה.</p>}
-      </Section>
+      <JobBottomBar
+        add={{ label: `הוספת ${one}`, onClick: () => setAdding(true) }}
+        facts={[
+          { label: isBoxes ? "ארגזים" : "תריסים", value: String(rows.reduce((s, r) => s + r.qty, 0)) },
+          { label: isBoxes ? "מטר לחיוב" : "מ״ר", value: fmt2(rows.reduce((s, r) => s + measureOf(r) * r.qty, 0)) },
+        ]}
+        total={{ label: "סה״כ לפני מע״מ", value: ils.format(orderTotal(rows)) }}
+      />
+      {adding && (
+        <AddSizeDialog
+          title={`הוספת ${one}`}
+          note={`מידת ה${one} המוגמרת, כמו שהיא נשלחת לספק (בלי הפחתות ממשקוף העיוור).`}
+          unit={unit}
+          namePlaceholder={`${one} ${rows.length + 1}`}
+          preview={(row) => {
+            const r = isBoxes ? boxOrderRows([], boxes, [row])[0] : shutterOrderRows([], shutters, [row])[0];
+            return `${fmt2(measureOf(r))} ${measureUnit} · ${ils.format(r.unitPrice)} ליח׳ · סה״כ ${ils.format(r.total)}`;
+          }}
+          onAdd={(row) => updateProject((p) => ({ ...p, [field]: [...(p[field] ?? []), row] }))}
+          onClose={() => setAdding(false)}
+        />
       )}
-    </div>
-  );
-}
-
-function RowsTable({
-  rows,
-  measureLabel,
-}: {
-  rows: { id: string; no: number; reference: string; location: string; frameWidthCm: number; frameHeightCm: number; widthCm: number; heightCm: number; qty: number; measure: string; total: number }[];
-  measureLabel: string;
-}) {
-  const th = "px-2 py-1.5 text-right font-medium text-slate-600 whitespace-nowrap";
-  const td = "px-2 py-1.5 tabular-nums";
-  return (
-    <div className="overflow-x-auto border rounded-lg">
-      <table className="w-full min-w-[560px] text-sm">
-        <thead className="bg-slate-50">
-          <tr>
-            <th className={th}>#</th>
-            <th className={th}>חלון</th>
-            <th className={th}>משקוף עיוור</th>
-            <th className={th}>רוחב × גובה (ס״מ)</th>
-            <th className={th}>{measureLabel}</th>
-            <th className={th}>כמות</th>
-            <th className={th}>סה״כ</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.id} className="border-t" data-ref={r.reference}>
-              <td className={td}>{r.no}</td>
-              <td className="px-2 py-1.5">
-                <div className="font-semibold">{r.reference || "—"}</div>
-                {r.location && <div className="text-xs text-slate-500">{r.location}</div>}
-              </td>
-              <td className={`${td} text-slate-500`} dir="ltr">
-                {num1.format(r.frameWidthCm)} × {num1.format(r.frameHeightCm)}
-              </td>
-              <td className={`${td} font-semibold`} dir="ltr">
-                {num1.format(r.widthCm)} × {num1.format(r.heightCm)}
-              </td>
-              <td className={td}>{r.measure}</td>
-              <td className={td}>{r.qty}</td>
-              <td className={td}>{ils.format(r.total)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }

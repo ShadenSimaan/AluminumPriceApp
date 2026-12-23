@@ -313,6 +313,12 @@ export type ProjectRecord = {
   profileNotes: string;
   profileEdits: Record<string, { bars?: number; removed?: boolean }>;
   extraProfiles: ExtraProfileRow[];
+  /** Items added by hand on the job's order pages (the + of the bottom bar); unset = none. */
+  extraHardware?: ExtraHardwareRow[];
+  extraMotors?: ExtraSizeRow[];
+  extraBoxes?: ExtraSizeRow[];
+  extraShutters?: ExtraSizeRow[];
+  extraCuts?: ExtraCutRow[];
   /** Motor order: cable side, control, capacity / quantity corrections by row key (line id | add-on id), notes. */
   motorEdits: Record<string, MotorEdit>;
   motorNotes: string;
@@ -332,6 +338,15 @@ export type ProjectRecord = {
 export type ProjectPayment = { id: string; date: number; amount: number; note: string };
 
 /** A bar added by hand to the profile order (spare, a profile not in the templates). */
+/** Hardware item added by hand: from the price list (accessoryId) or typed. */
+export type ExtraHardwareRow = { id: string; accessoryId?: string; makat: string; name: string; series: string; supplier: string; qty: number; unitPrice: number };
+
+/** Motor / shutter box / roller shutter added by hand: the finished size of the opening, box or shutter, in cm. */
+export type ExtraSizeRow = { id: string; reference: string; location: string; widthCm: number; heightCm: number; qty: number };
+
+/** Piece added by hand to the cutting plan. */
+export type ExtraCutRow = { id: string; profileId?: string; makat: string; name: string; series: string; weightGm: number; lengthMm: number; count: number; note: string };
+
 export type ExtraProfileRow = {
   id: string;
   makat: string;

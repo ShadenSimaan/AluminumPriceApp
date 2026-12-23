@@ -1,9 +1,10 @@
-// The actions of a job section (add, Excel, PDF, print, WhatsApp), pinned to the top while the page scrolls. Every
-// section uses this one bar, so the same action is always in the same place: add at the start; then Excel, PDF with
-// prices, print, PDF and WhatsApp at the end. Where the bar is narrow (phones) Excel, prices and print move into "⋯".
+// The actions of a job section (settings, Excel, PDF, print, WhatsApp), pinned to the top while the page scrolls. Every
+// section uses this one bar, so the same action is always in the same place: settings at the start; then Excel, PDF with
+// prices, print, PDF and WhatsApp at the end. Where the bar is narrow (phones) the lesser ones move into "⋯".
+// Adding a piece is not here: it is the + of the bar at the bottom (JobBottomBar).
 // Render it as the first child of a tall flex column: a sticky element only stays within its parent.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { ChevronDown, FileDown, FileSpreadsheet, MessageCircle, MoreHorizontal, Plus, Printer } from "lucide-react";
+import { ChevronDown, FileDown, FileSpreadsheet, MessageCircle, MoreHorizontal, Plus, Printer, Settings2 } from "lucide-react";
 
 /** `choices`: the action asks which one first (e.g. which supplier) in a small menu. */
 export type BarAction = {
@@ -19,6 +20,8 @@ export type BarAction = {
 
 export type OrderActionBarProps = {
   title: string;
+  /** The prices and data this section is calculated from. */
+  settings?: BarAction;
   add?: BarAction;
   /** One more main action next to add (save, refresh…). */
   extra?: BarAction;
@@ -32,8 +35,9 @@ export type OrderActionBarProps = {
 
 const WHATSAPP_CLASS = "bg-emerald-600 text-white hover:bg-emerald-700";
 
-export function OrderActionBar({ title, add, extra, excel, pricedPdf, print, pdf, whatsapp }: OrderActionBarProps) {
+export function OrderActionBar({ title, settings, add, extra, excel, pricedPdf, print, pdf, whatsapp }: OrderActionBarProps) {
   const icon = "w-4 h-4 shrink-0";
+  const gear: BarAction[] = settings ? [{ label: "הגדרות", icon: <Settings2 className={icon} aria-hidden />, ...settings }] : [];
   const secondary: BarAction[] = [
     ...(excel ? [{ label: "Excel", icon: <FileSpreadsheet className={icon} aria-hidden />, ...excel }] : []),
     ...(pricedPdf ? [{ label: "PDF עם מחירים", icon: <FileDown className={icon} aria-hidden />, title: "עותק פנימי עם מחירים", ...pricedPdf }] : []),
@@ -49,8 +53,13 @@ export function OrderActionBar({ title, add, extra, excel, pricedPdf, print, pdf
       <div className="flex items-center gap-1.5">
         {add && <ActionButton action={{ label: "הוספה", icon: <Plus className={icon} aria-hidden />, ...add }} className="btn-primary" />}
         {extra && <ActionButton action={extra} className={add ? "btn-secondary" : "btn-primary"} />}
-        <span className="hidden @[980px]:block min-w-0 truncate px-1 text-sm font-semibold text-slate-600">{title}</span>
+        <span className="min-w-0 truncate px-1 text-sm font-semibold text-slate-600">{title}</span>
         <span className="flex-1" />
+        {gear.map((a) => (
+          <span key={a.label} className="hidden @[760px]:block">
+            <ActionButton action={a} className="btn-ghost" />
+          </span>
+        ))}
         {secondary.map((a) => (
           <span key={a.label} className="hidden @[760px]:block">
             <ActionButton action={a} className="btn-ghost" />
@@ -73,9 +82,9 @@ export function OrderActionBar({ title, add, extra, excel, pricedPdf, print, pdf
             className={WHATSAPP_CLASS}
           />
         )}
-        {secondary.length > 0 && (
+        {gear.length + secondary.length > 0 && (
           <span className="@[760px]:hidden">
-            <MoreMenu actions={secondary} />
+            <MoreMenu actions={[...secondary, ...gear]} />
           </span>
         )}
       </div>

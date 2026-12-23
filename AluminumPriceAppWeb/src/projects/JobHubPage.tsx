@@ -6,9 +6,9 @@ import type { AppTab } from "../shell/AppSidebar";
 import { effectiveCatalog, newProject } from "../production/catalog";
 import { computeProject, quoteLike } from "../production/compute";
 import { profileOrderRows } from "../production/profileOrder";
-import { motorOrderRows } from "../production/motorOrder";
+import { jobMotorRows } from "../production/motorOrder";
 import { preframeOrderSummary } from "../production/preframeOrder";
-import { boxOrderRows, shutterOrderRows } from "../production/boxShutterOrder";
+import { jobBoxRows, jobShutterRows } from "../production/boxShutterOrder";
 import { GLASS_ORDER_STATUS_LABELS, orderNumberText } from "../production/glassOrders";
 import { motorsForSupplier } from "../quote/shutterMotors";
 import { projectRequests } from "./projects";
@@ -28,9 +28,9 @@ export default function JobHubPage({ state, quote, onSection }: { state: AppStat
     const glassArea = costing.glassRows.reduce((s, r) => s + r.areaM2, 0);
     const glassOrders = state.production.glassOrders.filter((o) => o.quoteId === quote.id);
     const profiles = profileOrderRows(costing, project);
-    const motors = motorOrderRows(quote.items, motorsForSupplier(state.shutterMotors, project.motorSupplierId), project.motorEdits).reduce((s, r) => s + r.qty, 0);
-    const boxes = boxOrderRows(project.preframes.blindRows, state.shutterMotors.boxes).reduce((s, r) => s + r.qty, 0);
-    const shutters = shutterOrderRows(project.preframes.blindRows, state.shutterMotors.rollerShutters).reduce((s, r) => s + r.qty, 0);
+    const motors = jobMotorRows(quote.items, motorsForSupplier(state.shutterMotors, project.motorSupplierId), project).reduce((s, r) => s + r.qty, 0);
+    const boxes = jobBoxRows(project, state.shutterMotors.boxes).reduce((s, r) => s + r.qty, 0);
+    const shutters = jobShutterRows(project, state.shutterMotors.rollerShutters).reduce((s, r) => s + r.qty, 0);
     const bars = costing.groups.reduce((s, g) => s + g.plan.bars.length, 0);
     const requests = projectRequests(state, quote).length;
     const d: Partial<Record<AppTab, { text: string; extra?: string; empty?: boolean }>> = {

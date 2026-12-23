@@ -10,6 +10,7 @@ import { isOpenAreaRate, lineQuantity, parseLooseNumber } from "../quote/pricing
 import type { RollerShutterSettings, ShutterBoxSettings } from "../quote/shutterMotors";
 import { newBlindFrameRow, type BlindFrameRow } from "./blindFrame";
 import { lineRef } from "./compute";
+import type { ExtraSizeRow, ProjectRecord } from "./types";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -29,6 +30,8 @@ export type BoxOrderRow = {
   meters: number;
   unitPrice: number;
   total: number;
+  /** Added by hand with its finished size (no blind frame). */
+  extra?: boolean;
 };
 
 export type ShutterOrderRow = Omit<BoxOrderRow, "meters"> & { areaM2: number };
@@ -38,23 +41,31 @@ export function shutterFrames(rows: BlindFrameRow[]): BlindFrameRow[] {
   return rows.filter((r) => r.box && r.widthCm > 0 && r.heightCm > 0 && r.qty > 0);
 }
 
-export function boxOrderRows(rows: BlindFrameRow[], s: ShutterBoxSettings): BoxOrderRow[] {
-  return shutterFrames(rows).map((r, i) => {
-    const widthCm = r1(Math.max(0, r.widthCm - s.widthDeductCm));
-    const heightCm = r1(Math.max(0, r.heightCm - s.heightDeductCm));
-    const meters = r2(Math.max(widthCm / 100, s.minM));
+/** Every row starts from a blind frame (its size minus the deductions) or was added by hand with its finished size. */
+function sources(rows: BlindFrameRow[], extra: ExtraSizeRow[] | undefined, size: (r: BlindFrameRow) => { widthCm: number; heightCm: number }) {
+  return [
+    ...shutterFrames(rows).map((r) => ({ id: r.id, reference: r.reference, location: r.location, qty: r.qty, frameWidthCm: r.widthCm, frameHeightCm: r.heightCm, ...size(r) })),
+    ...(extra ?? []).map((x) => ({ id: x.id, reference: x.reference, location: x.location, qty: x.qty, frameWidthCm: 0, frameHeightCm: 0, widthCm: x.widthCm, heightCm: x.heightCm, extra: true })),
+  ].map((r, i) => ({ ...r, no: i + 1 }));
+}
+
+/** The boxes / shutters of a job: from its blind frames, then the ones added by hand. */
+export const jobBoxRows = (project: Pick<ProjectRecord, "preframes" | "extraBoxes">, s: ShutterBoxSettings) => boxOrderRows(project.preframes.blindRows, s, project.extraBoxes);
+export const jobShutterRows = (project: Pick<ProjectRecord, "preframes" | "extraShutters">, s: RollerShutterSettings) => shutterOrderRows(project.preframes.blindRows, s, project.extraShutters);
+
+export function boxOrderRows(rows: BlindFrameRow[], s: ShutterBoxSettings, extra?: ExtraSizeRow[]): BoxOrderRow[] {
+  return sources(rows, extra, (r) => ({ widthCm: r1(Math.max(0, r.widthCm - s.widthDeductCm)), heightCm: r1(Math.max(0, r.heightCm - s.heightDeductCm)) })).map((r) => {
+    const meters = r2(Math.max(r.widthCm / 100, s.minM));
     const unitPrice = Math.round(meters * s.pricePerM * 100) / 100;
-    return { id: r.id, no: i + 1, reference: r.reference, location: r.location, frameWidthCm: r.widthCm, frameHeightCm: r.heightCm, widthCm, heightCm, qty: r.qty, meters, unitPrice, total: r2(unitPrice * r.qty) };
+    return { ...r, meters, unitPrice, total: r2(unitPrice * r.qty) };
   });
 }
 
-export function shutterOrderRows(rows: BlindFrameRow[], s: RollerShutterSettings): ShutterOrderRow[] {
-  return shutterFrames(rows).map((r, i) => {
-    const widthCm = r1(Math.max(0, r.widthCm - s.widthDeductMm / 10));
-    const heightCm = r1(r.heightCm + s.heightAddCm);
-    const areaM2 = r2((widthCm / 100) * (heightCm / 100));
+export function shutterOrderRows(rows: BlindFrameRow[], s: RollerShutterSettings, extra?: ExtraSizeRow[]): ShutterOrderRow[] {
+  return sources(rows, extra, (r) => ({ widthCm: r1(Math.max(0, r.widthCm - s.widthDeductMm / 10)), heightCm: r1(r.heightCm + s.heightAddCm) })).map((r) => {
+    const areaM2 = r2((r.widthCm / 100) * (r.heightCm / 100));
     const unitPrice = Math.round(areaM2 * s.pricePerM2 * 100) / 100;
-    return { id: r.id, no: i + 1, reference: r.reference, location: r.location, frameWidthCm: r.widthCm, frameHeightCm: r.heightCm, widthCm, heightCm, qty: r.qty, areaM2, unitPrice, total: r2(unitPrice * r.qty) };
+    return { ...r, areaM2, unitPrice, total: r2(unitPrice * r.qty) };
   });
 }
 

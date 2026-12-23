@@ -77,7 +77,7 @@ export default function GlassOrdersPage(props: GlassOrdersPageProps) {
   };
 
   if (settingsOpen) return <GlassSettings state={state} onUpdateProduction={onUpdateProduction} onBack={() => onSettingsOpen(false)} />;
-  if (order) return <OrderEditor {...props} order={order} onBack={() => onSelectOrder(undefined)} />;
+  if (order) return <OrderEditor {...props} order={order} onBack={() => onSelectOrder(undefined)} onCreate={create} />;
   return <OrdersHome state={state} customerId={customerId} onCustomer={setCustomerId} onCreate={create} onOpen={onSelectOrder} onOpenSettings={() => onSettingsOpen(true)} />;
 }
 
@@ -328,7 +328,7 @@ function Suppliers({ suppliers, onChange }: { suppliers: GlassSupplierContact[];
 
 // ---------------------------------------------------------------- Order editor
 
-function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen, onOpenQuote, showToast, embedded, onSelectOrder }: GlassOrdersPageProps & { order: GlassOrder; onBack: () => void }) {
+function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen, onOpenQuote, showToast, embedded, onSelectOrder, onCreate }: GlassOrdersPageProps & { order: GlassOrder; onBack: () => void; onCreate: (quoteId?: string) => void }) {
   const prod = state.production;
   const settings = prod.settings;
   const types = useMemo(() => new Map(settings.glassTypes.map((t) => [t.id, t])), [settings.glassTypes]);
@@ -470,10 +470,16 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
               <span className="text-sm text-slate-500">הזמנה {orderNumberText(order)}</span>
             );
           })()}
-          <button type="button" className="btn btn-ghost text-sm" onClick={() => onSettingsOpen(true)} title="סוגי זכוכית, הרכבים לפי סדרה, מחירון ומפעלים">
-            <Settings2 className="w-4 h-4" aria-hidden />
-            הגדרות זכוכית
-          </button>
+          <div className="flex items-center gap-2">
+            <button type="button" className="btn btn-ghost text-sm" onClick={() => onSettingsOpen(true)} title="סוגי זכוכית, הרכבים לפי סדרה, מחירון ומפעלים">
+              <Settings2 className="w-4 h-4" aria-hidden />
+              הגדרות זכוכית
+            </button>
+              <button type="button" className="btn btn-secondary text-sm" onClick={() => onCreate(order.quoteId)}>
+                <Plus className="w-4 h-4" aria-hidden />
+                הזמנת זכוכית נוספת
+              </button>
+          </div>
         </div>
       ) : (
       <div ref={toolbarRef} className="quote-toolbar lg:sticky lg:top-0 z-30 px-3 sm:px-4 py-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-sm flex flex-wrap items-center gap-x-3 gap-y-2">

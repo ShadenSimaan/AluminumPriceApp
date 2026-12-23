@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { ChevronDown, ChevronLeft, FilePlus2, Phone, PhoneCall, Search, Upload } from "lucide-react";
+import { ChevronDown, ChevronLeft, FilePlus2, Phone, PhoneCall, Plus, Search, Upload } from "lucide-react";
 import type { Customer, Quote } from "../types";
 import { customerName, dashboardStats, FOLLOW_UP_DAYS, quoteDisplayNumber, quoteMatches, quoteStatus, QUOTE_STATUSES, statusLabel, STATUS_STYLES, type QuoteStatus } from "../quote/status";
 import QuoteStatusSelect from "./QuoteStatusSelect";
@@ -120,10 +120,19 @@ export default function QuotesPage(props: QuotesPageProps) {
           <h2 className="text-xl font-semibold">הצעות מחיר</h2>
           <p className="text-sm text-slate-500">לקוחות והצעות המחיר שלהם. בוחרים לקוח כדי לראות ולהכין הצעות.</p>
         </div>
-        <button type="button" className="btn btn-ghost px-2 shrink-0" onClick={() => setImportOpen(true)} title="ייבוא לקוחות מקובץ CSV / Excel / אנשי קשר" aria-label="ייבוא לקוחות">
-          <Upload className="w-4 h-4" aria-hidden />
-          <span className="hidden sm:inline">ייבוא</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button type="button" className="btn btn-ghost px-2 shrink-0" onClick={() => setImportOpen(true)} title="ייבוא לקוחות מקובץ CSV / Excel / אנשי קשר" aria-label="ייבוא לקוחות">
+            <Upload className="w-4 h-4" aria-hidden />
+            <span className="hidden sm:inline">ייבוא</span>
+          </button>
+          {/* On phones the + button of the bottom bar does this. (.btn sets display, so the wrapper hides it.) */}
+          <span className="hidden lg:inline-flex">
+            <button type="button" className="btn btn-primary" onClick={props.onNewCustomer}>
+              <Plus className="w-4 h-4" aria-hidden />
+              לקוח חדש
+            </button>
+          </span>
+        </div>
       </div>
       {importOpen && (
         <React.Suspense fallback={null}>

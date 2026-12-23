@@ -419,6 +419,10 @@ h3 { font-size: 1.1rem; font-weight: 700; }
 .order-action-bar { top: var(--topbar-h, 0px); }
 @media (min-width: 1024px) { .order-action-bar { top: var(--order-toolbar-h, 0px); } }
 
+/* Actions of the open quote (save, print, PDF, WhatsApp): always on screen, under the phone's top bar */
+.quote-toolbar-pinned { position: sticky; top: var(--topbar-h, 0px); }
+@container (max-width: 859.98px) { .quote-toolbar-pinned .btn { padding-inline: 10px; } }
+
 /* Totals bar of the open document: above the phone tab bar */
 .quote-totals-bar { bottom: var(--tabbar-h); }
 @media (min-width: 1024px) { .quote-totals-bar { bottom: 0; } }
@@ -433,3 +437,33 @@ h3 { font-size: 1.1rem; font-weight: 700; }
 /* A grid without explicit columns is one column that may shrink, so a wide table scrolls inside its card
    instead of widening the whole page (phones). Unlayered, so it applies under Tailwind's grid utilities. */
 .grid:not([class*="grid-cols-"]) { grid-template-columns: minmax(0, 1fr); }
+
+/* Tables of the job sections (<div class="job-list"><table class="job-table">): every column, prices included, stays
+   on screen. Where the table does not fit, each row becomes a card with its labels (data-label) — nothing scrolls
+   sideways out of view. */
+.job-list { container-type: inline-size; min-width: 0; }
+.job-table { width: 100%; font-size: 0.875rem; }
+.job-table th { padding: 6px; font-size: 0.75rem; font-weight: 500; text-align: start; color: rgb(100 116 139); border-bottom: 1px solid rgb(226 232 240); }
+.job-table td { padding: 5px 6px; border-bottom: 1px solid rgb(241 245 249); }
+.job-table .num { text-align: end; font-variant-numeric: tabular-nums; }
+.job-table .price { text-align: end; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+@container (max-width: 899.98px) {
+  .job-table, .job-table tbody { display: block; }
+  .job-table thead { display: none; }
+  .job-table tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+    gap: 8px 10px;
+    align-items: start;
+    margin-bottom: 8px;
+    padding: 10px 12px;
+    border: 1px solid rgb(226 232 240);
+    border-radius: 12px;
+  }
+  .job-table td { display: block; min-width: 0; padding: 0; border: 0; text-align: start; overflow-wrap: anywhere; }
+  .job-table td:empty { display: none; }
+  .job-table td[data-label]::before { content: attr(data-label); display: block; font-size: 0.6875rem; font-weight: 400; color: rgb(100 116 139); direction: rtl; }
+  .job-table td.wide { grid-column: 1 / -1; }
+  .job-table td.head { grid-column: 1 / -1; font-weight: 600; }
+  .job-table td input:not([type="checkbox"]), .job-table td select { width: 100%; max-width: 100%; }
+}

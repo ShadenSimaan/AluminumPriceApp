@@ -29,7 +29,7 @@ const MAIN_NAV: NavEntry[] = [
   { key: "projects", label: "עבודות ביצוע", icon: Factory, emoji: "🏗️", hint: "הצעות שאושרו: ייצור, הזמנות וחיתוך", also: PROJECT_TABS },
   { key: "analytics", label: "ניתוח נתונים", icon: BarChart3, emoji: "📊", hint: "הכנסות, עלויות ורווח" },
 ];
-const TOOLS_NAV: NavEntry[] = [{ key: "catalog", label: "קטלוג ומחירון", icon: Boxes, emoji: "📚", hint: "פרופילים ומחיר למ״ר, תוספות וחברות" }];
+const TOOLS_NAV: NavEntry[] = [{ key: "catalog", label: "קטלוג ומחירון", icon: Boxes, emoji: "🏷️", hint: "פרופילים ומחיר למ״ר, תוספות וחברות" }];
 const SETTINGS_NAV: NavEntry = { key: "settings", label: "הגדרות", icon: Settings, emoji: "⚙️" };
 const HOME_NAV: NavEntry = { key: "home", label: "ראשי", icon: Home, emoji: "🏠", hint: "מסך הפתיחה: הצעות, עבודות וניתוח" };
 
@@ -61,13 +61,13 @@ export function tabLabel(tab: AppTab): string {
   return PAGE_TITLES[tab] ?? ALL_NAV.find((e) => e.key === tab)?.label ?? "";
 }
 
-/** What the + button does on the page that is open (a new customer, a quote for this customer, a product…). */
+/** What the + button of the phone tab bar does on the page that is open (a new customer, a quote for this customer, a product…). */
 export type AddAction = { label: string; run: () => void };
 
 /**
  * App navigation. Wide screens: a side menu with the same choices as the home screen (picture, name and figures),
- * ראשי on top, and one + button that does what fits the open page. Phones: a slim top bar with a home button, and a
- * bottom tab bar with the same + in the middle.
+ * ראשי on top. It is navigation only: the button that adds something sits on the page itself, next to its list.
+ * Phones: a slim top bar with a home button, and a bottom tab bar with a + in the middle for the open page.
  */
 export default function AppSidebar({
   tab,
@@ -175,12 +175,6 @@ export default function AppSidebar({
             <span className="text-xs text-slate-500">הצעות מחיר ועבודות ביצוע</span>
           </span>
         </button>
-        {addAction && (
-          <button type="button" className="btn btn-primary justify-center mb-2 shrink-0" onClick={addAction.run}>
-            <Plus className="w-4 h-4" aria-hidden />
-            {addAction.label}
-          </button>
-        )}
         <nav className="app-sidebar-nav grid content-start gap-1 flex-1 min-h-0 overflow-y-auto overscroll-contain -mx-1 px-1">
           {ALL_NAV.map(item)}
         </nav>

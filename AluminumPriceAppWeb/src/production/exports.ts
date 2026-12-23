@@ -1,7 +1,7 @@
 // Saving production documents: PDFs go to the PDF folder under their own sub-folder
 // (הזמנות זכוכית / הזמנות פרזול / רשימות חיתוך / דוחות עלויות), then the year, then the
 // supplier or job; CSV files use "Save as".
-import { savePdfBytes, type PdfExportResult } from "../pdfExporter";
+import { printPdfBytes, savePdfBytes, type PdfExportResult, type PdfPrintResult } from "../pdfExporter";
 import { saveGeneratedFile } from "../rfq/rfqExport";
 import type { ProductionDocumentKind } from "../types";
 
@@ -35,6 +35,11 @@ export async function saveProductionPdf(
 ): Promise<PdfExportResult> {
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
   return savePdfBytes(buffer, { filename, year: new Date().getFullYear(), pdfSaveFolder, documentType: kind, group, replaceExisting: true });
+}
+
+/** Opens a production PDF to print. */
+export function printProductionPdf(bytes: Uint8Array, filename: string): Promise<PdfPrintResult> {
+  return printPdfBytes(bytes.slice().buffer as ArrayBuffer, filename);
 }
 
 export function saveCsv(csv: string, filename: string): Promise<boolean> {

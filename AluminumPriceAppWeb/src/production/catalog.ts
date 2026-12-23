@@ -21,6 +21,9 @@ import type {
   ProfileDef,
   ProfileOverride,
   ProjectRecord,
+  ExtraCutRow,
+  ExtraHardwareRow,
+  ExtraSizeRow,
   TemplateDef,
 } from "./types";
 import { OPENING_KINDS } from "./types";
@@ -452,6 +455,28 @@ function accessoryExtras(raw: any): AccessoryOverride {
   return out;
 }
 
+/** Rows added by hand on the order pages; a list is kept only when it has rows. */
+function extraRows(r: any): Pick<ProjectRecord, "extraHardware" | "extraMotors" | "extraBoxes" | "extraShutters" | "extraCuts"> {
+  const size = (x: any): ExtraSizeRow | null =>
+    x && str(x.id) ? { id: str(x.id), reference: str(x.reference), location: str(x.location), widthCm: num(x.widthCm), heightCm: num(x.heightCm), qty: num(x.qty, 1) } : null;
+  const out = {
+    extraHardware: arr(r.extraHardware, (x): ExtraHardwareRow | null =>
+      x && str(x.id)
+        ? { id: str(x.id), ...(str(x.accessoryId) ? { accessoryId: str(x.accessoryId) } : {}), makat: str(x.makat), name: str(x.name), series: str(x.series), supplier: str(x.supplier), qty: num(x.qty, 1), unitPrice: num(x.unitPrice) }
+        : null
+    ),
+    extraMotors: arr(r.extraMotors, size),
+    extraBoxes: arr(r.extraBoxes, size),
+    extraShutters: arr(r.extraShutters, size),
+    extraCuts: arr(r.extraCuts, (x): ExtraCutRow | null =>
+      x && str(x.id)
+        ? { id: str(x.id), ...(str(x.profileId) ? { profileId: str(x.profileId) } : {}), makat: str(x.makat), name: str(x.name), series: str(x.series), weightGm: num(x.weightGm), lengthMm: num(x.lengthMm), count: num(x.count, 1), note: str(x.note) }
+        : null
+    ),
+  };
+  return Object.fromEntries(Object.entries(out).filter(([, v]) => v.length));
+}
+
 function normalizeProject(quoteId: string, raw: any): ProjectRecord {
   const r = rec(raw);
   const lines: ProjectRecord["lines"] = {};
@@ -487,6 +512,7 @@ function normalizeProject(quoteId: string, raw: any): ProjectRecord {
     profileEdits: rec(r.profileEdits) as ProjectRecord["profileEdits"],
     motorEdits: rec(r.motorEdits) as ProjectRecord["motorEdits"],
     motorNotes: str(r.motorNotes),
+    ...extraRows(r),
     ...(typeof r.motorSupplierId === "string" && r.motorSupplierId ? { motorSupplierId: r.motorSupplierId } : {}),
     preframes: normalizePreframeOrder(r.preframes),
     ...(Array.isArray(r.payments)

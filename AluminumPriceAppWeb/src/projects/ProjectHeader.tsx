@@ -1,4 +1,4 @@
-// The top of every section of an approved job: back to עבודות ביצוע, the customer and quotation, the approved value
+// The top of every section of an approved job: back to the job's tiles (and from the tiles to עבודות ביצוע), the customer and quotation, the approved value
 // and the payments received, and the job's sections as one row of tabs (scrolls sideways on phones).
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Banknote, FileText, Plus, Trash2, X } from "lucide-react";
@@ -76,7 +76,7 @@ export default function ProjectHeader({
   return (
     <section className="card p-3 sm:p-4 grid gap-3 min-w-0">
       <div className="flex items-start gap-2">
-        <button type="button" className="btn btn-ghost px-2 -ms-1 shrink-0" onClick={onBack} aria-label="חזרה לעבודות ביצוע" title="לכל העבודות">
+        <button type="button" className="btn btn-ghost px-2 -ms-1 shrink-0" onClick={onBack} aria-label={tab === "jobHome" ? "חזרה לעבודות ביצוע" : "חזרה לחלקי העבודה"} title={tab === "jobHome" ? "לכל העבודות" : "לחלקי העבודה"}>
           <ArrowRight className="w-5 h-5" aria-hidden />
         </button>
         <div className="min-w-0 flex-1">
@@ -103,7 +103,8 @@ export default function ProjectHeader({
 
       {tab !== "jobHome" && (
       <div ref={rowRef} className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 snap-x" role="tablist" aria-label="חלקי העבודה">
-        {sections.map((s) => {
+        {/* The tiles screen (ראשי) is the back arrow. */}
+        {sections.filter((s) => s.tab !== "jobHome").map((s) => {
           const active = s.tab === tab;
           return (
             <button
