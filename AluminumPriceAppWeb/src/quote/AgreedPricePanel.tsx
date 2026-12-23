@@ -1,8 +1,7 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { Lock } from "lucide-react";
 import type { AppState } from "../types";
-import { effectiveCatalog, newProject } from "../production/catalog";
-import { computeProject } from "../production/compute";
+import { jobCosting } from "../production/jobCosting";
 import { agreedPriceProblem, agreedPricing } from "./agreedPrice";
 import { parseMoneyInput } from "./pricing";
 
@@ -36,14 +35,11 @@ export function AgreedPricePanel({ state, onChange }: { state: AppState; onChang
   const lazy = useDeferredValue(state);
   const cost = useMemo(() => {
     if (!agreed) return null;
-    const { settings, projects } = lazy.production;
-    const project = (lazy.current.quoteId && projects[lazy.current.quoteId]) || newProject(lazy.current.quoteId ?? "", settings);
-    const own = computeProject(lazy.current, project, settings, effectiveCatalog(settings), lazy.profiles, lazy.shutterMotors).costs;
-    // Delivery and labour the customer pays for are expenses, unless the job already lists its own.
-    const expenses = own.extras > 0 ? 0 : agreed.unchanged;
-    return { total: own.total + expenses, expenses };
+    // The same total as on ייצור ועלויות.
+    const own = jobCosting(lazy, lazy.current.quoteId, lazy.current).costs;
+    return { total: own.total, expenses: own.quoteExpenses };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputed when the quotation settles
-  }, [lazy, agreed?.unchanged, Boolean(agreed)]);
+  }, [lazy, Boolean(agreed)]);
   const profit = agreed && cost ? agreed.money.net - cost.total : null;
 
   const commit = () => {

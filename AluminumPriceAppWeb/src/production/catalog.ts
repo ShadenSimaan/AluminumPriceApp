@@ -273,7 +273,7 @@ function normalizeTemplate(t: any): TemplateDef | null {
   };
 }
 
-const extraCost = (c: any): ExtraCost | null => (c && str(c.id) ? { id: str(c.id), name: str(c.name), amount: num(c.amount) } : null);
+const extraCost = (c: any): ExtraCost | null => (c && str(c.id) ? { id: str(c.id), name: str(c.name), amount: num(c.amount), ...(c.countAnyway === true ? { countAnyway: true } : {}) } : null);
 
 /**
  * Saved rules from before the Graziani set: the untouched first defaults (unverified, by id) are replaced

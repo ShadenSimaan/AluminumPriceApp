@@ -37,10 +37,11 @@ describe("rows added by hand", () => {
   it("hardware, motors and cut pieces are in the job's cost", () => {
     const c = cost(project);
     const motor = jobMotorRows([], DEFAULT_SHUTTER_MOTORS, project)[0];
-    expect(c.costs.hardware).toBeCloseTo(3 * 40 + 2 * motor.price!);
+    expect(c.costs.hardware).toBeCloseTo(3 * 40);
+    expect(c.costs.motors).toBeCloseTo(2 * motor.price!);
     expect(c.groups).toHaveLength(1);
     expect(c.groups[0].plan.bars).toHaveLength(1);
     expect(c.costs.aluminum).toBeGreaterThan(0);
-    expect(cost({ ...project, extraHardware: [], extraMotors: [], extraCuts: [] }).costs.total).toBe(0);
+    expect(cost({ ...project, extraHardware: [], extraMotors: [], extraBoxes: [], extraShutters: [], extraCuts: [] }).costs.total).toBe(0);
   });
 });

@@ -2,6 +2,7 @@
 // markup, shown simply as "מחיר הספק", with the supplier's packing, the import costs and the installation.
 // The supplier's real price, the markup and the profit never appear here.
 import type { ProjectCosting } from "./compute";
+import { coveredBy } from "./orderCosts";
 import type { ProjectRecord } from "./types";
 
 export type CustomerCostLine = {
@@ -64,7 +65,7 @@ export function customerCostView(costing: ProjectCosting, project: Pick<ProjectR
       return sum + l.purchaseShippingCost * factor;
     }, 0)
   );
-  const extras = project.extraCosts.filter((e) => e.amount > 0).map((e) => ({ name: e.name, amount: r2(e.amount) }));
+  const extras = [...project.extraCosts.filter((e) => e.amount > 0 && !coveredBy(e, costing.costs)), ...costing.quoteExpenses].map((e) => ({ name: e.name, amount: r2(e.amount) }));
   const windows = r2(lines.reduce((s, l) => s + l.total, 0));
   const installation = r2(costing.costs.labor);
   const total = r2(windows + packing + extras.reduce((s, e) => s + e.amount, 0) + installation);

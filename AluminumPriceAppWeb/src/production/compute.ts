@@ -29,8 +29,10 @@ import {
   hasTiltTurnAddon,
   isTiltTurnAddon,
 } from "./matching";
-import type { CostingSettings, GlassBuild, GlassType, HardwareRule, OpeningKind, ProjectLine, ProjectRecord, TemplateDef } from "./types";
-import { DEFAULT_SHUTTER_MOTORS, pickMotor, sizedMotor, type ShutterMotorSettings } from "../quote/shutterMotors";
+import type { CostingSettings, GlassBuild, GlassType, HardwareRule, OpeningKind, GlassOrder, ProjectLine, ProjectRecord, TemplateDef } from "./types";
+import { DEFAULT_SHUTTER_MOTORS, isMotorAddon, motorsForSupplier, type ShutterMotorSettings } from "../quote/shutterMotors";
+import { jobMotorRows, motorRowKey, type MotorOrderRow } from "./motorOrder";
+import { boxCostRows, coveredBy, frameCostRows, glassOrderCosts, openGlassShare, quoteExpenses, shutterCostRows, type OrderedRow, type QuoteExpense } from "./orderCosts";
 import { buildCode, buildFromGlazing, buildText, buildThicknessMm, defaultBuild, glassFromDeduction, glazingIssue, normalizeBuild, priceOfBuild } from "./glassRules";
 import { accessoryPrice } from "./priceLists";
 import {
@@ -189,6 +191,8 @@ export type LineCosting = {
   glassCost: number;
   hardwareCost: number;
   shutterCost: number;
+  /** Shutter box, pre-frame and blind frame ordered for this window. */
+  frameCost: number;
   screenCost: number;
   laborCost: number;
   /** Ready-made product bought from a supplier (line converted from a supplier request): the supplier's price × units. */
@@ -229,18 +233,33 @@ export type ProfileGroup = {
   supplier: string;
 };
 
+/** Section of the hardware list that holds the shutter motors (they have their own order page and cost row). */
+export const MOTOR_SECTION = "מנועים לתריסים";
+
+/** Something on the job's pages that has no price yet, so it is not in the total. */
+export type UnpricedItem = { category: "hardware" | "motors" | "frames"; count: number };
+
 export type CostBreakdown = {
   aluminum: number;
   glass: number;
+  /** Without the shutter motors, which are in `motors`. */
   hardware: number;
+  motors: number;
   shutters: number;
+  /** Shutter boxes (הזמנת ארגזים). */
+  boxes: number;
+  /** Pre-frames and blind frames (פריקסטים). */
+  frames: number;
   screens: number;
   labor: number;
   /** Ready-made products bought from suppliers (supplier request prices). */
   purchased: number;
   /** The supplier's packaging and inland transport (from its quotation), shared over the bought lines. */
   purchaseShipping: number;
+  /** Expenses typed on the job, without the ones a page already prices. */
   extras: number;
+  /** Delivery and labour charged on the quotation, when the job lists no expenses of its own. */
+  quoteExpenses: number;
   total: number;
   /** How much of the total is estimated, per category. */
   estimatedBy: Partial<Record<CostCategory, number>>;
@@ -262,6 +281,10 @@ export type ProjectCosting = {
   needs: MissingNeed[];
   /** Every estimated value in the costing, with what is uncertain (nothing is counted as ₪0). */
   estimates: CostEstimate[];
+  /** The quotation's delivery and labour counted in costs.quoteExpenses, by name. */
+  quoteExpenses: QuoteExpense[];
+  /** On the job's pages but without a price, so not in the total. */
+  unpriced: UnpricedItem[];
 };
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -361,8 +384,13 @@ export function computeProject(
   /** Price list; a line's profile spec links it to production templates. */
   profiles?: Profile[],
   /** Shutter motor sizes (motor add-ons are sized to the window). */
-  motors: ShutterMotorSettings = DEFAULT_SHUTTER_MOTORS
+  motors: ShutterMotorSettings = DEFAULT_SHUTTER_MOTORS,
+  /** The job's glass orders: glass on a sent order costs what the order says. */
+  glassOrders: GlassOrder[] = []
 ): ProjectCosting {
+  // The motor order is the truth for motors: its supplier, quantities, capacities and removed rows.
+  const jobMotors = motorsForSupplier(motors, project.motorSupplierId);
+  const motorRows = new Map<string, MotorOrderRow>(jobMotorRows(quote.items, jobMotors, project).map((r) => [r.key, r]));
   const priceInput = {
     lines: quote.items,
     freeForm: quote.freeFormAdditions,
@@ -694,6 +722,7 @@ export function computeProject(
         );
       }
     let glassCost = 0;
+    const ordered = glassOrderCosts(glassOrders, settings, new Map(glass.map((r) => [r.key, r.areaM2])));
     const lineGlassArea = areaM2 * units * ESTIMATE_RATES.glassShareOfOpening;
     const knownGlassArea = glass.reduce((s, r) => s + r.areaM2, 0);
     const rowsWithoutSize = glass.filter((r) => !r.areaM2).length;
@@ -704,12 +733,15 @@ export function computeProject(
         missing.add(`מחיר למ״ר עבור ${gt.name}`);
         need({ kind: "glassTypePrice", typeId: gt.id, name: gt.name }, reference);
       }
-      const p = rowPriceOf(row);
+      const agreedPrice = ordered.agreed.get(row.key);
+      const p = agreedPrice ? { price: agreedPrice, known: true, basis: "", parts: ["מחיר מוסכם בהזמנת הזכוכית"] } : rowPriceOf(row);
       row.pricePerM2 = p.price;
       row.priceParts = p.parts;
       const area = row.areaM2 || (rowsWithoutSize ? Math.max(0, lineGlassArea - knownGlassArea) / rowsWithoutSize : 0);
-      const cost = area * p.price;
-      glassCost += cost;
+      const onOrder = ordered.rows.get(row.key);
+      // Glass that is on no sent order yet keeps the calculated price.
+      const cost = area * p.price * openGlassShare(row, onOrder);
+      glassCost += cost + (onOrder?.amount ?? 0);
       if (!row.areaM2) {
         addEstimate(
           "glass",
@@ -793,22 +825,27 @@ export function computeProject(
     for (const a of item.addons ?? []) {
       if (!a.checked || !a.name.trim() || units <= 0 || /התקנה|הובלה|פירוק|שירות|עבודה|הנחה/.test(a.name)) continue;
       if (tiltByRules && isTiltTurnAddon(a.name)) continue;
-      const motor = sizedMotor(a.name, widthMm / 10, heightMm / 10, motors);
-      if (motor?.overLimit) issues.push({ level: "warn", text: `${reference}: תריס ~${motor.weightKg} ק״ג — מעל המנוע הגדול (${motor.cap.maxKg} ק״ג), לתמחור ידני` });
+      const isMotor = isMotorAddon(a.name) && widthMm > 0 && heightMm > 0;
+      const motor = isMotor ? motorRows.get(motorRowKey(item.id, a.id)) : undefined;
+      if (isMotor && !motor) continue; // taken off the motor order
+      if (motor) {
+        if (motor.overLimit) issues.push({ level: "warn", text: `${reference}: תריס ~${motor.weightKg} ק״ג — מעל המנוע הגדול (${motor.maxKg} ק״ג), לתמחור ידני` });
+        hardware.push(motorNeed(motor, jobMotors.supplier, series ?? "", { lineId: item.id, reference, location, qty: motor.qty }));
+        continue;
+      }
       hardware.push({
-        key: motor ? `addon|motor|${motor.overLimit ? "over" : motor.cap.maxKg}` : `addon|${a.name.trim()}`,
+        key: `addon|${a.name.trim()}`,
         ruleId: "",
-        makat: motor ? motor.cap.model || `${motor.cap.maxKg} ק״ג` : "",
-        name: motor ? `מנוע לתריס עד ${motor.cap.maxKg} ק״ג${motor.overLimit ? " (חריגה)" : ""}` : a.name.trim(),
-        supplier: motor ? motors.supplier : "",
+        makat: "",
+        name: a.name.trim(),
+        supplier: "",
         series: series ?? "",
         basis: "item",
         qty: units,
-        unitPrice: motor?.cost ?? 0,
-        verified: !motor?.overLimit,
-        section: motor ? "מנועים לתריסים" : "תוספות שנבחרו בהצעה",
+        unitPrice: 0,
+        verified: true,
+        section: isMotorAddon(a.name) ? MOTOR_SECTION : "תוספות שנבחרו בהצעה",
         fromQuote: true,
-        note: motor ? `תריס ~${motor.weightKg} ק״ג${motor.overLimit ? " · מעל טווח המנועים — לתמחור ידני" : ""}` : undefined,
         uses: [{ lineId: item.id, reference, location, qty: units }],
       });
     }
@@ -894,6 +931,7 @@ export function computeProject(
       glassCost,
       hardwareCost,
       shutterCost,
+      frameCost: 0,
       screenCost,
       laborCost,
       purchaseCost: 0,
@@ -977,11 +1015,17 @@ export function computeProject(
 
   // Profiles are bought as whole bars: each makat's bars (cost, kg, count) are shared among the lines that use
   // it in proportion to the length they cut from it, so every line carries its own part of that makat's waste.
-  const purchasedCost = groups.reduce((s, g) => s + g.cost, 0);
+  // The profile order can change the number of bars or drop a makat (in stock): that is what is paid.
+  const orderShare = new Map<string, number>();
+  for (const g of groups) {
+    const e = project.profileEdits[g.key];
+    orderShare.set(g.key, e?.removed ? 0 : e?.bars != null && g.cost > 0 ? (e.bars * g.barKg * (g.kgPrice ?? 0)) / g.cost : 1);
+  }
+  const purchasedCost = groups.reduce((s, g) => s + g.cost * orderShare.get(g.key)!, 0);
   const groupRate = new Map<string, { cost: number; kg: number; bars: number }>();
   for (const g of groups) {
     const len = g.pieces.reduce((s, p) => s + p.lengthMm * p.count, 0);
-    groupRate.set(g.key, len > 0 ? { cost: g.cost / len, kg: g.purchasedKg / len, bars: (g.plan.bars.length + g.plan.oversize.length) / len } : { cost: 0, kg: 0, bars: 0 });
+    groupRate.set(g.key, len > 0 ? { cost: (g.cost * orderShare.get(g.key)!) / len, kg: g.purchasedKg / len, bars: (g.plan.bars.length + g.plan.oversize.length) / len } : { cost: 0, kg: 0, bars: 0 });
   }
   for (const line of lines) {
     let bought = 0;
@@ -1012,8 +1056,54 @@ export function computeProject(
         confidence: "medium",
       });
     }
-    line.totalCost = line.aluminumCost + line.glassCost + line.hardwareCost + line.shutterCost + line.screenCost + line.laborCost + line.purchaseCost + line.purchaseShippingCost;
   }
+
+  // ----- shutters, boxes and frames as ordered on their pages -----
+  const shutterLines = lines.filter((x) => x.shutter && x.units > 0);
+  const lineById = new Map(lines.map((x) => [x.lineId, x]));
+  const share = (rows: OrderedRow[], over: LineCosting[], put: (x: LineCosting, amount: number) => void) => {
+    // Rows not linked to a window are shared by area over the windows they can be for; with none they stay on the job.
+    const area = over.reduce((s, x) => s + x.areaM2 * x.units, 0);
+    const loose = rows.reduce((s, r) => s + r.amount, 0);
+    if (!(loose > 0) || !(area > 0)) return loose;
+    for (const x of over) put(x, (loose * x.areaM2 * x.units) / area);
+    return 0;
+  };
+  const linkedTo = (r: OrderedRow) => (r.lineId ? lineById.get(r.lineId) : undefined);
+  const shutterRows = shutterCostRows(project, motors);
+  let jobShutterCost = shutterRows.filter((r) => r.extra).reduce((s, r) => s + r.amount, 0);
+  const ownShutters = shutterRows.filter((r) => !r.extra && r.amount > 0);
+  if (ownShutters.length) {
+    const linked = new Map<LineCosting, number>();
+    for (const r of ownShutters) {
+      const x = linkedTo(r);
+      if (x) linked.set(x, (linked.get(x) ?? 0) + r.amount);
+    }
+    const loose = ownShutters.filter((r) => !linkedTo(r));
+    const open = shutterLines.filter((x) => !linked.has(x));
+    const openUnits = open.reduce((s, x) => s + x.units, 0);
+    // The order replaces the calculated price of as many shutters as it lists.
+    const keep = openUnits > 0 ? Math.max(0, 1 - loose.reduce((s, r) => s + r.qty, 0) / openUnits) : 0;
+    const scale = (x: LineCosting, f: number, cost: number) => {
+      x.shutterCost = cost + x.shutterCost * f;
+      if (x.estimated.shutters) x.estimated.shutters *= f;
+      x.estimates = x.estimates.map((e) => (e.category === "shutters" ? { ...e, amount: e.amount * f } : e)).filter((e) => e.amount > 0.005);
+    };
+    for (const [x, amount] of linked) scale(x, 0, amount);
+    if (loose.length) for (const x of open) scale(x, keep, 0);
+    jobShutterCost += share(loose, open, (x, amount) => (x.shutterCost += amount));
+  }
+  const boxRows = boxCostRows(project, motors);
+  const frames = frameCostRows(project);
+  for (const r of [...boxRows, ...frames.rows]) {
+    const x = linkedTo(r);
+    if (x) x.frameCost += r.amount;
+  }
+  share(boxRows.filter((r) => !linkedTo(r)), shutterLines, (x, amount) => (x.frameCost += amount));
+  share(frames.rows.filter((r) => !linkedTo(r)), lines.filter((x) => x.units > 0), (x, amount) => (x.frameCost += amount));
+  for (const line of lines)
+    line.totalCost =
+      line.aluminumCost + line.glassCost + line.hardwareCost + line.shutterCost + line.frameCost + line.screenCost + line.laborCost + line.purchaseCost + line.purchaseShippingCost;
 
   // ----- consolidated glass order (computed + manual rows) -----
   const glassRows = [
@@ -1049,13 +1139,25 @@ export function computeProject(
     const amount = settings.kgPriceBySeries[x.series] == null ? (groupRate.get(`${x.makat}|${x.weightGm}`)?.cost ?? 0) * x.lengthMm * Math.round(x.count) : 0;
     if (amount > 0) manualEstimates.push({ category: "aluminum", amount, what: `מחיר לק״ג עבור ${x.makat} (חלק שנוסף ידנית)`, basis: kgEst.basis, confidence: "medium" });
   }
-  let manualGlassCost = 0;
+  // Bars added by hand to the profile order.
+  let extraBarsCost = 0;
+  for (const x of project.extraProfiles) {
+    const price = settings.kgPriceBySeries[x.series];
+    const amount = ((x.bars * x.stockMm * x.weightGm) / 1e6) * (price ?? kgEst.price);
+    if (!(amount > 0)) continue;
+    extraBarsCost += amount;
+    if (price == null) manualEstimates.push({ category: "aluminum", amount, what: `מחיר לק״ג עבור ${x.makat || x.name} (מוט שנוסף ידנית)`, basis: kgEst.basis, confidence: "medium" });
+  }
+  const orderedGlass = glassOrderCosts(glassOrders, settings, new Map(glassRows.map((r) => [r.key, r.areaM2])));
+  let manualGlassCost = orderedGlass.other;
   for (const g of glassRows.filter((r) => r.manual)) {
-    const p = rowPriceOf(g);
+    const agreedPrice = orderedGlass.agreed.get(g.key);
+    const p = agreedPrice ? { price: agreedPrice, known: true, basis: "", parts: ["מחיר מוסכם בהזמנת הזכוכית"] } : rowPriceOf(g);
     g.pricePerM2 = p.price;
     g.priceParts = p.parts;
-    const cost = g.areaM2 * p.price;
-    manualGlassCost += cost;
+    const onOrder = orderedGlass.rows.get(g.key);
+    const cost = g.areaM2 * p.price * openGlassShare(g, onOrder);
+    manualGlassCost += cost + (onOrder?.amount ?? 0);
     if (!p.known && cost > 0) {
       manualEstimates.push({ category: "glass", reference: g.reference, amount: cost, what: `מחיר למ״ר עבור ${g.glassTypeName}`, basis: p.basis, confidence: "medium" });
     }
@@ -1072,31 +1174,14 @@ export function computeProject(
       } else hwMap.set(h.key, { ...h, uses: [...(h.uses ?? [])] });
     }
   // Motors added by hand on the motor order cost and are ordered like the ones chosen on the quotation.
-  for (const x of project.extraMotors ?? []) {
-    const pick = pickMotor(x.widthCm, x.heightCm, motors);
-    if (!pick || !(x.qty > 0)) continue;
-    const key = `addon|motor|${pick.overLimit ? "over" : pick.cap.maxKg}`;
-    const use = { reference: x.reference, location: x.location, qty: x.qty };
-    const hit = hwMap.get(key);
+  for (const r of motorRows.values()) {
+    if (!r.extraId || !(r.qty > 0)) continue;
+    const h = motorNeed(r, jobMotors.supplier, "", { reference: r.reference, location: r.location, qty: r.qty });
+    const hit = hwMap.get(h.key);
     if (hit) {
-      hit.qty = round2(hit.qty + x.qty);
-      hit.uses = [...(hit.uses ?? []), use];
-    } else
-      hwMap.set(key, {
-        key,
-        ruleId: "",
-        makat: pick.cap.model || `${pick.cap.maxKg} ק״ג`,
-        name: `מנוע לתריס עד ${pick.cap.maxKg} ק״ג${pick.overLimit ? " (חריגה)" : ""}`,
-        supplier: motors.supplier,
-        series: "",
-        basis: "item",
-        qty: x.qty,
-        unitPrice: pick.overLimit ? 0 : pick.cap.price,
-        verified: !pick.overLimit,
-        section: "מנועים לתריסים",
-        fromQuote: true,
-        uses: [use],
-      });
+      hit.qty = round2(hit.qty + h.qty);
+      hit.uses = [...(hit.uses ?? []), ...h.uses!];
+    } else hwMap.set(h.key, h);
   }
   const hardware = [...hwMap.values()]
     .map((h) => {
@@ -1145,17 +1230,30 @@ export function computeProject(
   // Lines with no hardware rules at all were estimated per sash (not part of the consolidated order).
   const hardwareWithoutRules = lines.reduce((s, x) => s + x.estimates.filter((e) => e.category === "hardware").reduce((a, e) => a + e.amount, 0), 0);
 
-  const extras = project.extraCosts.reduce((s, c) => s + (isFinite(c.amount) ? c.amount : 0), 0);
+  const boxCost = boxRows.reduce((s, r) => s + r.amount, 0);
+  const frameCost = frames.rows.reduce((s, r) => s + r.amount, 0);
+  const extras = project.extraCosts.reduce((s, c) => s + (isFinite(c.amount) && !coveredBy(c, { boxes: boxCost, frames: frameCost }) ? c.amount : 0), 0);
+  const fromQuote = quoteExpenses(quote.items, quote.freeFormAdditions, project, lines.some((x) => x.laborCost > 0));
+  const count = (list: HardwareNeed[]) => list.reduce((s, h) => s + h.qty, 0);
+  const unpriced: UnpricedItem[] = [
+    { category: "hardware" as const, count: hardware.filter((h) => !isMotorRow(h) && !h.unitPrice && h.fromQuote).length },
+    { category: "motors" as const, count: count(hardware.filter((h) => isMotorRow(h) && !h.unitPrice)) },
+    { category: "frames" as const, count: frames.unpriced },
+  ].filter((x) => x.count > 0);
   const costs: CostBreakdown = {
-    aluminum: purchasedCost + [...aluminumByArea.values()].reduce((a, b) => a + b, 0),
+    aluminum: purchasedCost + extraBarsCost + [...aluminumByArea.values()].reduce((a, b) => a + b, 0),
     glass: lines.reduce((s, x) => s + x.glassCost, 0) + manualGlassCost,
-    hardware: hardware.reduce((s, h) => s + h.qty * (h.unitPrice || (h.fromQuote ? 0 : hardwareEstimatePrice(h.basis))), 0) + hardwareWithoutRules,
-    shutters: lines.reduce((s, x) => s + x.shutterCost, 0),
+    hardware: hardware.filter((h) => !isMotorRow(h)).reduce((s, h) => s + h.qty * (h.unitPrice || (h.fromQuote ? 0 : hardwareEstimatePrice(h.basis))), 0) + hardwareWithoutRules,
+    motors: hardware.filter(isMotorRow).reduce((s, h) => s + h.qty * h.unitPrice, 0),
+    shutters: lines.reduce((s, x) => s + x.shutterCost, 0) + jobShutterCost,
+    boxes: boxCost,
+    frames: frameCost,
     screens: lines.reduce((s, x) => s + x.screenCost, 0),
     labor: lines.reduce((s, x) => s + x.laborCost, 0),
     purchased: lines.reduce((s, x) => s + x.purchaseCost, 0),
     purchaseShipping: lines.reduce((s, x) => s + x.purchaseShippingCost, 0),
     extras,
+    quoteExpenses: fromQuote.reduce((s, e) => s + e.amount, 0),
     total: 0,
     estimatedBy: {},
     estimatedTotal: 0,
@@ -1163,7 +1261,7 @@ export function computeProject(
   const estimates = [...lines.flatMap((x) => x.estimates), ...manualEstimates, ...hardwareEstimates];
   for (const e of estimates) costs.estimatedBy[e.category] = (costs.estimatedBy[e.category] ?? 0) + e.amount;
   costs.estimatedTotal = estimates.reduce((s, e) => s + e.amount, 0);
-  costs.total = costs.aluminum + costs.glass + costs.hardware + costs.shutters + costs.screens + costs.labor + costs.purchased + costs.purchaseShipping + costs.extras;
+  costs.total = costs.aluminum + costs.glass + costs.hardware + costs.motors + costs.shutters + costs.boxes + costs.frames + costs.screens + costs.labor + costs.purchased + costs.purchaseShipping + costs.extras + costs.quoteExpenses;
   const revenue = money.net;
   const profit = revenue - costs.total;
   return {
@@ -1179,6 +1277,8 @@ export function computeProject(
     missing: [...missing],
     needs: [...needs.values()],
     estimates,
+    quoteExpenses: fromQuote,
+    unpriced,
   };
 }
 
@@ -1248,6 +1348,7 @@ function purchasedLineCosting(
     glassCost: 0,
     hardwareCost: 0,
     shutterCost: 0,
+    frameCost: 0,
     screenCost: 0,
     laborCost,
     purchaseCost: supplier.unitCostIls * units,
@@ -1258,6 +1359,29 @@ function purchasedLineCosting(
     estimates: [],
     revenue,
     issues,
+  };
+}
+
+export const isMotorRow = (h: Pick<HardwareNeed, "section">) => h.section === MOTOR_SECTION;
+
+/** A row of the motor order as an item of the hardware list. */
+function motorNeed(m: MotorOrderRow, supplier: string, series: string, use: NonNullable<HardwareNeed["uses"]>[number]): HardwareNeed {
+  const known = m.price != null && m.maxKg > 0;
+  return {
+    key: `addon|motor|${m.overLimit ? "over" : m.maxKg}`,
+    ruleId: "",
+    makat: m.model || (m.maxKg ? `${m.maxKg} ק״ג` : ""),
+    name: m.maxKg ? `מנוע לתריס עד ${m.maxKg} ק״ג${m.overLimit ? " (חריגה)" : ""}` : "מנוע לתריס",
+    supplier,
+    series,
+    basis: "item",
+    qty: m.qty,
+    unitPrice: known ? m.price! : 0,
+    verified: known,
+    section: MOTOR_SECTION,
+    fromQuote: true,
+    note: `תריס ~${m.weightKg} ק״ג${m.overLimit ? " · מעל טווח המנועים — לתמחור ידני" : ""}`,
+    uses: [use],
   };
 }
 

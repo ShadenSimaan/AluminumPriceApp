@@ -1,6 +1,6 @@
 // פרויקט — ייצור ועלויות: per-quotation costing, profitability, glass order, hardware order and
 // profile cutting optimisation. Internal only; nothing here reaches customer documents.
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -10,13 +10,11 @@ import {
   Hammer,
   Layers,
   PanelsTopLeft,
-  Plus,
   Scissors,
   Send,
   Zap,
   Package,
   Users,
-  Trash2,
   SquareDashed,
   Lock,
 } from "lucide-react";
@@ -24,14 +22,17 @@ import type { AppState, Quote } from "../types";
 import { customerName, quoteDisplayNumber, quoteStatus, statusLabel, STATUS_STYLES, type QuoteStatus } from "../quote/status";
 import QuoteStatusSelect from "../pages/QuoteStatusSelect";
 import { effectiveCatalog, newProject } from "./catalog";
-import { computeProject, OPENING_KIND_LABELS, quoteLike, type ProjectCosting } from "./compute";
+import { OPENING_KIND_LABELS, type ProjectCosting } from "./compute";
+import { quoteCosting } from "./jobCosting";
+import { ExpenseList, ExtraCostsSection } from "./JobExpenses";
+import { coveredBy } from "./orderCosts";
 import { COST_CATEGORY_LABELS, CONFIDENCE_LABELS, type CostCategory } from "./estimates";
 import { templateKind } from "./matching";
 import { applyMissing, clearGlassSizes, hasTypedGlass, needsFor } from "./missingData";
 import { useMissingData } from "./useMissingData";
 import type { ProductionState, ProjectRecord, TemplateDef } from "./types";
 import { GLASS_ORDER_STATUS_LABELS, orderNumberText } from "./glassOrders";
-import { NumberField, Section, TextField } from "./ui";
+import { NumberField, Section } from "./ui";
 import { JobWindow, JobWindowsProvider } from "./JobWindow";
 import { jobItems } from "./jobItems";
 import { JobBottomBar } from "./JobBottomBar";
@@ -56,8 +57,8 @@ import { DEFAULT_EKLIEN_DEFAULTS } from "../quote/eklienPricing";
 // motors) and the cutting list live on their own pages; this page links to them for the job.
 type Tab = "items" | "costs" | "internal";
 const TABS: { key: Tab; label: string; icon: typeof Calculator }[] = [
-  { key: "items", label: "פריטים ותבניות", icon: PanelsTopLeft },
   { key: "costs", label: "עלויות ורווחיות", icon: Calculator },
+  { key: "items", label: "פריטים ותבניות", icon: PanelsTopLeft },
   // Imported jobs only: the supplier's real prices, cost and profit, apart from what the customer may see.
   // Shown as a lock alone, at the far (left) end of the tabs.
   { key: "internal", label: "עלויות ורווחיות פנימי", icon: Lock },
@@ -213,11 +214,12 @@ function ProjectView({
   onBack,
   embedded,
 }: ProductionPageProps & { quote: Quote; offers: Quote[]; onBack: () => void }) {
-  const [tab, setTab] = useState<Tab>(initialTab ?? "items");
+  const [tab, setTab] = useState<Tab>(initialTab ?? "costs");
   const settings = state.production.settings;
   const catalog = useMemo(() => effectiveCatalog(settings), [settings]);
   const project: ProjectRecord = state.production.projects[quote.id] ?? newProject(quote.id, settings);
-  const costing = useMemo(() => computeProject(quoteLike(quote), project, settings, catalog, state.profiles, state.shutterMotors), [quote, project, settings, catalog, state.profiles, state.shutterMotors]);
+  const { production, profiles, shutterMotors } = state;
+  const costing = useMemo(() => quoteCosting({ production, profiles, shutterMotors }, quote, catalog), [quote, production, profiles, shutterMotors, catalog]);
   const needs = useMemo(() => needsFor("production", costing.needs), [costing.needs]);
   const missing = useMissingData({
     scope: `production:${quote.id}`,
@@ -372,6 +374,7 @@ function ProjectView({
           project={project}
           updateProject={updateProject}
           readyMade={readyMade}
+          expenses={<ExpenseList state={state} quote={quote} costing={costing} project={project} readyMade={readyMade} onOpen={onOpenOrders && ((kind) => onOpenOrders(kind, quote.id))} />}
           eklienMatch={readyMade ? eklienMatchRows(quote.items, state.profiles, state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS) : []}
         />
       )}
@@ -695,15 +698,13 @@ export function isReadyMadeJob(costing: ProjectCosting, eklienJob: boolean): boo
   return bought === costing.lines.length || (eklienJob && bought > 0);
 }
 
-/** Import costs offered one tap away on a ready-made job. */
-const IMPORT_COSTS = ["הובלה ימית", "מכס ומסים", "עמיל מכס", "הובלה מהנמל", "אחסנה בנמל", "מנוף"];
-
 function CostsTab({
   costing,
   project,
   updateProject,
   readyMade,
   internal,
+  expenses,
   eklienMatch,
 }: {
   costing: ProjectCosting;
@@ -712,131 +713,32 @@ function CostsTab({
   readyMade: boolean;
   /** Imported job, internal tab: the real supplier prices, cost and profit. */
   internal: boolean;
+  /** The list of everything the job costs (never on the customer's view). */
+  expenses: ReactNode;
   /** EKLIEN windows: the configuration-list price next to the supplier's quote. */
   eklienMatch: EklienMatchRow[];
 }) {
-  const c = costing.costs;
-  const own: [string, number, number][] = [
-    ["אלומיניום (כולל פחת חיתוך)", c.aluminum, c.estimatedBy.aluminum ?? 0],
-    ["זכוכית", c.glass, c.estimatedBy.glass ?? 0],
-    ["פרזול ואביזרים", c.hardware, c.estimatedBy.hardware ?? 0],
-    ["תריסים", c.shutters, c.estimatedBy.shutters ?? 0],
-    ["רשתות", c.screens, c.estimatedBy.screens ?? 0],
-  ];
-  const rows: [string, number, number][] = readyMade
-    ? [
-        ["מחיר הספק — לפני התוספת שלי", c.purchased, 0],
-        ...(c.purchaseShipping > 0 ? [["אריזה והובלה אצל הספק", c.purchaseShipping, 0] as [string, number, number]] : []),
-        ["הובלה, מכס והוצאות יבוא", c.extras, 0],
-        ["התקנה", c.labor, c.estimatedBy.labor ?? 0],
-        // Lines of our own production in the same job still show their materials.
-        ...own.filter(([, v]) => v > 0.5),
-      ]
-    : [
-    ["אלומיניום (כולל פחת חיתוך)", c.aluminum, c.estimatedBy.aluminum ?? 0],
-    ["זכוכית", c.glass, c.estimatedBy.glass ?? 0],
-    ["פרזול ואביזרים", c.hardware, c.estimatedBy.hardware ?? 0],
-    ["תריסים", c.shutters, c.estimatedBy.shutters ?? 0],
-    ["רשתות", c.screens, c.estimatedBy.screens ?? 0],
-    ["ייצור והתקנה", c.labor, c.estimatedBy.labor ?? 0],
-    ...(c.purchased > 0 ? [["רכש מוצרים מוכנים מהספק", c.purchased, 0] as [string, number, number]] : []),
-    ...(c.purchaseShipping > 0 ? [["אריזה והובלה אצל הספק", c.purchaseShipping, 0] as [string, number, number]] : []),
-    ["הובלה והוצאות נוספות", c.extras, 0],
-  ];
-  const max = Math.max(1, ...rows.map(([, v]) => v));
-  const summary = (
-      <Section
-        title="חישוב עלויות ורווחיות"
-        subtitle={
-          readyMade
-            ? "מוצרים מוכנים מיובאים: העלות היא מחיר הספק לפני התוספת שלך, הובלה ויבוא, והתקנה — בלי אלומיניום, זכוכית ופרזול. לפני מע״מ."
-            : "מחירי קנייה לפני מע״מ. ההכנסה היא סכום ההצעה אחרי הנחה ולפני מע״מ."
-        }
-      >
-        <div className="grid gap-1.5">
-          {rows.map(([label, v, est]) => (
-            <div key={label} className="grid grid-cols-[minmax(9rem,14rem)_1fr_7rem_3.5rem] items-center gap-2 text-sm">
-              <span>
-                {label}
-                {est > 0 && (
-                  <span className="block text-[11px] text-amber-700">{est >= v - 0.5 ? "הערכה" : `מתוכם הערכה ~${ils.format(est)}`}</span>
-                )}
-              </span>
-              <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden flex">
-                <div className="h-full bg-sky-500" style={{ width: `${(Math.max(0, v - est) / max) * 100}%` }} />
-                <div className="h-full bg-amber-400" style={{ width: `${(est / max) * 100}%` }} title="הערכה" />
-              </div>
-              <span className={`tabular-nums text-end ${est > 0 ? "text-amber-800" : ""}`} dir="ltr">
-                {est > 0 ? "~" : ""}
-                {ils.format(v)}
-              </span>
-              <span className="tabular-nums text-end text-xs text-slate-500">{c.total ? `${num1.format((v / c.total) * 100)}%` : "—"}</span>
-            </div>
-          ))}
-          <div className="grid grid-cols-[minmax(9rem,14rem)_1fr_7rem_3.5rem] items-center gap-2 text-sm font-semibold border-t pt-1.5 mt-1">
-            <span>
-              סה״כ עלויות
-              {c.estimatedTotal > 0 && <span className="block text-[11px] font-normal text-amber-700">כולל הערכה ~{ils.format(c.estimatedTotal)}</span>}
-            </span>
-            <span />
-            <span className="tabular-nums text-end" dir="ltr">{ils.format(c.total)}</span>
-            <span />
-          </div>
-        </div>
-      </Section>
-  );
-  const extrasSection = (
-      <Section
-        title={readyMade ? "הובלה, מכס והוצאות יבוא" : "הובלה והוצאות נוספות"}
-        subtitle={readyMade ? "הוצאות היבוא של המשלוח (ב-₪): הובלה ימית, מכס, עמיל, הובלה מהנמל…" : "הוצאות ברמת הפרויקט (הובלה, מנוף, חומרי עזר, קבלן משנה…)"}
-      >
-        <div className="grid gap-1.5">
-          {readyMade && (
-            <div className="flex flex-wrap gap-1.5">
-              {IMPORT_COSTS.filter((n) => !project.extraCosts.some((e) => e.name === n)).map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  className="rounded-full border border-dashed border-sky-300 px-3 py-1 text-xs text-sky-800 hover:bg-sky-50 inline-flex items-center gap-1"
-                  onClick={() => updateProject((p) => ({ ...p, extraCosts: [...p.extraCosts, { id: crypto.randomUUID(), name, amount: 0 }] }))}
-                >
-                  <Plus className="w-3.5 h-3.5" aria-hidden />
-                  {name}
-                </button>
-              ))}
-            </div>
-          )}
-          {project.extraCosts.map((x) => (
-            <div key={x.id} data-extra-cost className="flex items-center gap-2">
-              <TextField
-                className="flex-1"
-                value={x.name}
-                ariaLabel="שם ההוצאה"
-                onCommit={(name) => updateProject((p) => ({ ...p, extraCosts: p.extraCosts.map((e) => (e.id === x.id ? { ...e, name } : e)) }))}
-              />
-              <NumberField
-                className="w-28"
-                value={x.amount}
-                allowEmpty={false}
-                ariaLabel="סכום"
-                onCommit={(amount) => updateProject((p) => ({ ...p, extraCosts: p.extraCosts.map((e) => (e.id === x.id ? { ...e, amount: amount ?? 0 } : e)) }))}
-              />
-              <span className="text-sm text-slate-500">₪</span>
-              <button
-                type="button"
-                className="btn btn-ghost px-2 text-rose-600"
-                aria-label="מחיקה"
-                onClick={() => updateProject((p) => ({ ...p, extraCosts: p.extraCosts.filter((e) => e.id !== x.id) }))}
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-          ))}
-        </div>
-      </Section>
+  const extrasSection = <ExtraCostsSection costing={costing} project={project} updateProject={updateProject} readyMade={readyMade} />;
+  const frames = costing.lines.some((l) => l.frameCost > 0.5);
+  const cost = costing.lines.reduce((s, l) => s + l.totalCost, 0);
+  const revenue = costing.lines.reduce((s, l) => s + l.revenue, 0);
+  const jobCost = costing.costs.total - cost;
+  const jobRevenue = costing.revenue - revenue;
+  const foot = (label: string, costSum: number, revenueSum: number, bold = false) => (
+    <tr className={bold ? "font-semibold bg-slate-50" : "text-slate-700"}>
+      <td className="wide py-1.5 px-1.5" colSpan={frames ? 10 : 9}>{label}</td>
+      <Money label="עלות" v={costSum} bold />
+      <Money label="הכנסה" v={revenueSum} />
+      <td data-label="רווח" className={`py-1.5 px-1.5 text-end tabular-nums font-semibold ${revenueSum - costSum < 0 ? "text-rose-700" : "text-emerald-700"}`} dir="ltr">{ils.format(revenueSum - costSum)}</td>
+    </tr>
   );
   if (readyMade && internal)
-    return <InternalLedger costing={costing} project={project} updateProject={updateProject} eklienMatch={eklienMatch} />;
+    return (
+      <div className="grid gap-4">
+        {expenses}
+        <InternalLedger costing={costing} project={project} updateProject={updateProject} eklienMatch={eklienMatch} />
+      </div>
+    );
   if (readyMade)
     return (
       <div className="grid gap-4">
@@ -846,7 +748,7 @@ function CostsTab({
     );
   return (
     <div className="grid gap-4">
-      {summary}
+      {expenses}
       {extrasSection}
 
       {!readyMade && (
@@ -860,8 +762,9 @@ function CostsTab({
                 <th className="num py-1.5 px-1.5">כמות</th>
                 <th className="num py-1.5 px-1.5">אלומיניום</th>
                 <th className="num py-1.5 px-1.5">זכוכית</th>
-                <th className="num py-1.5 px-1.5">פרזול</th>
+                <th className="num py-1.5 px-1.5">פרזול ומנוע</th>
                 <th className="num py-1.5 px-1.5">תריס</th>
+                {frames && <th className="num py-1.5 px-1.5">ארגז ומשקוף</th>}
                 <th className="num py-1.5 px-1.5">רשת</th>
                 <th className="num py-1.5 px-1.5">ייצור+התקנה</th>
                 <th className="num py-1.5 px-1.5">עלות</th>
@@ -889,8 +792,9 @@ function CostsTab({
                     <td data-label="כמות" className="py-1.5 px-1.5 text-end tabular-nums">{l.units}</td>
                     <Money label="אלומיניום" v={l.aluminumCost} est={l.estimated.aluminum} />
                     <Money label="זכוכית" v={l.glassCost} est={l.estimated.glass} />
-                    <Money label="פרזול" v={l.hardwareCost} est={l.estimated.hardware} />
+                    <Money label="פרזול ומנוע" v={l.hardwareCost} est={l.estimated.hardware} />
                     <Money label="תריס" v={l.shutterCost} est={l.estimated.shutters} />
+                    {frames && <Money label="ארגז ומשקוף" v={l.frameCost} />}
                     <Money label="רשת" v={l.screenCost} est={l.estimated.screens} />
                     <td data-label="ייצור+התקנה" className="text-end">
                       <NumberField
@@ -910,6 +814,8 @@ function CostsTab({
                   </tr>
                 );
               })}
+              {(Math.abs(jobCost) > 0.5 || Math.abs(jobRevenue) > 0.5) && foot("הובלה, הוצאות והזמנות שלא שייכות לחלון אחד", jobCost, jobRevenue)}
+              {foot("סה״כ העבודה", costing.costs.total, costing.revenue, true)}
             </tbody>
           </table>
         </div>
@@ -945,7 +851,15 @@ function InternalLedger({
   const th = "py-2 px-1.5 font-medium whitespace-nowrap";
   const td = "py-1.5 px-1.5 align-top";
   const packing = lines.some((l) => l.purchaseShippingCost > 0.5);
-  const lead = 6 + (packing ? 1 : 0); // columns before "עלות כוללת"
+  const frames = lines.some((l) => l.frameCost > 0.5);
+  const counted = project.extraCosts.filter((x) => x.amount && !coveredBy(x, c));
+  const other = c.total - sum((l) => l.totalCost) - counted.reduce((s, x) => s + x.amount, 0) - c.quoteExpenses;
+  const jobRows = [
+    ...counted.map((x) => ({ name: x.name, amount: x.amount, note: "הוצאת יבוא של העבודה" })),
+    ...costing.quoteExpenses.map((x) => ({ ...x, note: "מההצעה" })),
+    ...(Math.abs(other) > 0.5 ? [{ name: "הזמנות שלא שייכות לחלון אחד", amount: other, note: "" }] : []),
+  ];
+  const lead = 6 + (packing ? 1 : 0) + (frames ? 1 : 0); // columns before "עלות כוללת"
   const profitCell = (profit: number, base: number, bold = false) => (
     <>
       <td data-label="רווח" className={`${td} text-end tabular-nums ${bold ? "font-semibold" : ""} ${profit < 0 ? "text-rose-700" : "text-emerald-700"}`} dir="ltr">{ils.format(profit)}</td>
@@ -984,6 +898,7 @@ function InternalLedger({
               <th className={`${th} num`}>מחיר ספק ליח׳</th>
               <th className={`${th} num`}>עלות ₪</th>
               {packing && <th className={`${th} num`}>אריזה</th>}
+              {frames && <th className={`${th} num`}>ארגז ומשקוף</th>}
               <th className={`${th} num`}>התקנה</th>
               <th className={`${th} num`}>עלות כוללת</th>
               <th className={`${th} num`}>הלקוח משלם</th>
@@ -1029,6 +944,7 @@ function InternalLedger({
                   </td>
                   <Money label="עלות ₪" v={purchase(l)} />
                   {packing && <Money label="אריזה" v={l.purchaseShippingCost} />}
+                  {frames && <Money label="ארגז ומשקוף" v={l.frameCost} />}
                   <td data-label="התקנה" className="text-end">
                     <NumberField
                       className="w-20"
@@ -1050,22 +966,21 @@ function InternalLedger({
               <td className={td} />
               <Money label="עלות ₪" v={sum(purchase)} />
               {packing && <Money label="אריזה" v={sum((l) => l.purchaseShippingCost)} />}
+              {frames && <Money label="ארגז ומשקוף" v={sum((l) => l.frameCost)} />}
               <Money label="התקנה" v={sum((l) => l.laborCost)} />
               <Money label="עלות כוללת" v={sum((l) => l.totalCost)} bold />
               <Money label="הלקוח משלם" v={sum((l) => l.revenue)} />
               {profitCell(sum((l) => l.revenue - l.totalCost), sum((l) => l.totalCost))}
             </tr>
-            {project.extraCosts
-              .filter((x) => x.amount)
-              .map((x) => (
-                <tr key={x.id} className="text-slate-700">
-                  <td className={`${td} wide`} colSpan={lead}>
-                    {x.name} <span className="text-xs text-slate-500">· הוצאת יבוא של העבודה</span>
-                  </td>
-                  <td data-label="עלות" className={`${td} text-end tabular-nums`} dir="ltr">{ils.format(x.amount)}</td>
-                  <td className={td} colSpan={3} />
-                </tr>
-              ))}
+            {jobRows.map((x, i) => (
+              <tr key={i} className="text-slate-700">
+                <td className={`${td} wide`} colSpan={lead}>
+                  {x.name} {x.note && <span className="text-xs text-slate-500">· {x.note}</span>}
+                </td>
+                <td data-label="עלות" className={`${td} text-end tabular-nums`} dir="ltr">{ils.format(x.amount)}</td>
+                <td className={td} colSpan={3} />
+              </tr>
+            ))}
             {foot("סה״כ העבודה — עלות, הלקוח משלם (אחרי הנחה) ורווח", { cost: c.total, revenue: costing.revenue, profit: costing.profit }, {
               bold: true,
               note: [c.estimatedTotal > 0 ? `כולל הערכה ~${ils.format(c.estimatedTotal)}` : "", costing.margin == null ? "" : `${num1.format(costing.margin * 100)}% מהמחיר`].filter(Boolean).join(" · ") || undefined,

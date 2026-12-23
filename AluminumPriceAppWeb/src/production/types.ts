@@ -264,7 +264,13 @@ export type CostingSettings = {
 
 // ---------- Per-quotation project ----------
 
-export type ExtraCost = { id: string; name: string; amount: number };
+export type ExtraCost = {
+  id: string;
+  name: string;
+  amount: number;
+  /** Counted although one of the job's pages prices the same thing (see orderCosts.ts coveredBy). */
+  countAnyway?: boolean;
+};
 
 export type ProjectLine = {
   /** Window template; unset = suggested automatically. "" = no template (costed by hand). */

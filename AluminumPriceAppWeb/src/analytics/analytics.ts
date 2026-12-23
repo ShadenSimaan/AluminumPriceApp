@@ -2,8 +2,8 @@
 // counted. Approved value (what the customer agreed to pay) and payments actually received are kept apart.
 import type { AppState, Quote } from "../types";
 import { approvedAt, isProjectQuote, paidTotal, projectPayments } from "../projects/projects";
-import { effectiveCatalog, newProject } from "../production/catalog";
-import { computeProject, quoteLike } from "../production/compute";
+import { effectiveCatalog } from "../production/catalog";
+import { quoteCosting } from "../production/jobCosting";
 import { customerName } from "../quote/status";
 
 export type ProjectFigures = {
@@ -27,10 +27,9 @@ export function projectFigures(state: AppState): ProjectFigures[] {
   const settings = state.production.settings;
   const catalog = effectiveCatalog(settings);
   return state.quotes.filter(isProjectQuote).map((q) => {
-    const project = state.production.projects[q.id] ?? newProject(q.id, settings);
     let cost = 0;
     try {
-      cost = computeProject(quoteLike(q), project, settings, catalog, state.profiles, state.shutterMotors).costs.total;
+      cost = quoteCosting(state, q, catalog).costs.total;
     } catch {
       cost = 0; // a job the costing cannot read yet counts no cost rather than breaking the page
     }

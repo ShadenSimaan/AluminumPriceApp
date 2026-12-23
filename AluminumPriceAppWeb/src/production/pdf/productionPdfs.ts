@@ -515,16 +515,20 @@ export async function buildCostReportPdf(costing: ProjectCosting, ctx: ProjectDo
         ["אלומיניום (כולל פחת חיתוך)", c.aluminum, c.estimatedBy.aluminum ?? 0],
         ["זכוכית", c.glass, c.estimatedBy.glass ?? 0],
         ["פרזול ואביזרים", c.hardware, c.estimatedBy.hardware ?? 0],
+        ["מנועים", c.motors, 0],
         ["תריסים", c.shutters, c.estimatedBy.shutters ?? 0],
+        ["ארגזי תריס", c.boxes, 0],
+        ["פריקסטים ומשקופי עיוור", c.frames, 0],
         ["רשתות", c.screens, c.estimatedBy.screens ?? 0],
         [readyMade ? "התקנה" : "ייצור והתקנה", c.labor, c.estimatedBy.labor ?? 0],
         [readyMade ? "מחיר הספק — לפני התוספת" : "רכש מוצרים מוכנים מהספק", c.purchased ?? 0, 0],
         ["אריזה והובלה אצל הספק", c.purchaseShipping ?? 0, 0],
         [readyMade ? "הובלה, מכס והוצאות יבוא" : "הובלה והוצאות נוספות", c.extras, 0],
+        ["הובלה ועבודה מההצעה", c.quoteExpenses, 0],
       ] as [string, number, number][]
     )
       // Ready-made (imported) jobs: only the costs that apply to them.
-      .filter(([label, v]) => v > 0.5 || (readyMade ? label === "התקנה" || label.startsWith("הובלה, מכס") : !label.startsWith("רכש") && !label.startsWith("אריזה")))
+      .filter(([label, v]) => v > 0.5 || (readyMade ? label === "התקנה" || label.startsWith("הובלה, מכס") : !["רכש", "אריזה", "מנועים", "ארגזי", "פריקסטים", "הובלה ועבודה"].some((x) => label.startsWith(x))))
       .map(([label, v, est]): TableRow => ({ cells: [label, fmtMoney(v), pct(v), est > 0 ? fmtMoney(est) : "—"], color: est > 0 ? WARN : undefined }))
       .concat([{ cells: ["סה״כ עלויות", fmtMoney(c.total), "100%", c.estimatedTotal > 0 ? fmtMoney(c.estimatedTotal) : "—"], bold: true } as TableRow])
   );
@@ -536,7 +540,7 @@ export async function buildCostReportPdf(costing: ProjectCosting, ctx: ProjectDo
       { header: "אלומיניום", width: 1.2, align: "center", ltr: true },
       { header: "זכוכית", width: 1.1, align: "center", ltr: true },
       { header: "פרזול", width: 1, align: "center", ltr: true },
-      { header: "תריס/רשת", width: 1.1, align: "center", ltr: true },
+      { header: "תריס, ארגז, רשת", width: 1.1, align: "center", ltr: true },
       { header: "עבודה", width: 1, align: "center", ltr: true },
       { header: "עלות", width: 1.2, align: "center", ltr: true },
       { header: "הכנסה", width: 1.2, align: "center", ltr: true },
@@ -549,7 +553,7 @@ export async function buildCostReportPdf(costing: ProjectCosting, ctx: ProjectDo
         fmtMoney(l.aluminumCost),
         fmtMoney(l.glassCost),
         fmtMoney(l.hardwareCost),
-        fmtMoney(l.shutterCost + l.screenCost),
+        fmtMoney(l.shutterCost + l.frameCost + l.screenCost),
         fmtMoney(l.laborCost),
         fmtMoney(l.totalCost),
         fmtMoney(l.revenue),
