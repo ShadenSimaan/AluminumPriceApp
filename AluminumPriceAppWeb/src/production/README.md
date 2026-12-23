@@ -304,8 +304,13 @@ glass split), the line is built from the drawing instead of only from the templa
   words and numbers whole and shrink only when the columns cannot fit). `__tests__/portraitPdfs.test.ts` builds them all;
   run it with `PDF_SAMPLES=<folder>` to write samples to look at.
 
-## Actions at the top of every job section
+## Actions of every job section
 
-- `OrderActionBar.tsx` is the pinned bar of every order section (add, export, PDF, WhatsApp), always in the same order. Give a
+- `OrderActionBar.tsx` is the pinned bar of every order section (settings, Excel, PDF with prices, print, PDF, WhatsApp), always in the same order. Give a
   new section its actions through it instead of placing buttons in the page. On narrow screens the lesser actions go to "⋯".
-- The bar must sit directly in a `flex flex-col` parent that holds the whole section, otherwise it scrolls away with its parent.
+- `JobBottomBar.tsx` is the bar pinned to the bottom: the + that adds a piece, the list's numbers and its price. It is the
+  last child of the section. Do not repeat its totals or add buttons in the page. Rows added by hand are kept on the job
+  (`extraProfiles`, `extraHardware`, `extraMotors`, `extraBoxes`, `extraShutters`, `extraCuts`).
+- Lists use `job-list` / `job-table` (index.css) with `data-label` on each cell: rows become cards where the table does not fit.
+- An imported (ready-made) job may be shown to the customer: profit and real costs only on the lock tab, in the bottom bar too.
+- The bars must sit directly in a `flex flex-col` parent that holds the whole section, otherwise it scrolls away with its parent.

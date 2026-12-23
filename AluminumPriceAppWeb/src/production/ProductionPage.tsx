@@ -28,18 +28,19 @@ import { computeProject, OPENING_KIND_LABELS, quoteLike, type ProjectCosting } f
 import { COST_CATEGORY_LABELS, CONFIDENCE_LABELS, type CostCategory } from "./estimates";
 import { templateKind } from "./matching";
 import { applyMissing, clearGlassSizes, hasTypedGlass, needsFor } from "./missingData";
-import type { MissingNeed } from "./missingNeeds";
 import { useMissingData } from "./useMissingData";
 import type { ProductionState, ProjectRecord, TemplateDef } from "./types";
 import { GLASS_ORDER_STATUS_LABELS, orderNumberText } from "./glassOrders";
-import { Kpi, NumberField, Section, TextField } from "./ui";
+import { NumberField, Section, TextField } from "./ui";
+import { JobBottomBar } from "./JobBottomBar";
 import { OrderActionBar, scrollToLast, useHeightVar } from "./OrderActionBar";
 import { ils, num1, num2 } from "./format";
-import { jobFolderName, productionFilename, saveProductionPdf } from "./exports";
+import { jobFolderName, printProductionPdf, productionFilename, saveProductionPdf } from "./exports";
 import { itemShapes } from "./itemShapes";
 import type { ProjectDocContext } from "./pdf/productionPdfs";
 import { profileOrderRows } from "./profileOrder";
-import { motorOrderRows } from "./motorOrder";
+import { jobMotorRows } from "./motorOrder";
+import { jobBoxRows, jobShutterRows } from "./boxShutterOrder";
 import { preframeOrderSummary } from "./preframeOrder";
 import { CustomerTable } from "./CustomerPicker";
 import { useCustomerJobs, type CustomerJobs } from "./customerJobs";
@@ -237,10 +238,21 @@ function ProjectView({
 
   const docCtx = (supplierName?: string): ProjectDocContext => ({ customerName: customer, quoteLabel, dateMs: Date.now(), supplierName, shapes: itemShapes(quote?.items ?? []) });
 
+  async function buildPdf(kind: "cost_report" | "customer_costs") {
+    const m = await import("./pdf/productionPdfs");
+    return kind === "customer_costs" ? m.buildCustomerCostsPdf(customerCostView(costing, project), docCtx()) : m.buildCostReportPdf(costing, docCtx());
+  }
+  async function printPdf(kind: "cost_report" | "customer_costs") {
+    try {
+      const res = await printProductionPdf(await buildPdf(kind), productionFilename(kind, customer, quoteDisplayNumber(quote), "pdf"));
+      if (!res.success) showToast(`שגיאה בהדפסה: ${res.error}`, "error");
+    } catch (e) {
+      showToast(`שגיאה בהדפסה: ${e instanceof Error ? e.message : String(e)}`, "error");
+    }
+  }
   async function exportPdf(kind: "cost_report" | "customer_costs") {
     try {
-      const m = await import("./pdf/productionPdfs");
-      const bytes = kind === "customer_costs" ? await m.buildCustomerCostsPdf(customerCostView(costing, project), docCtx()) : await m.buildCostReportPdf(costing, docCtx());
+      const bytes = await buildPdf(kind);
       const res = await saveProductionPdf(bytes, kind, productionFilename(kind, customer, quoteDisplayNumber(quote), "pdf"), state.pdfSaveFolder, jobFolderName(quoteDisplayNumber(quote), customer));
       if (res.success) showToast(`נשמר: ${res.savedPath}`, "success");
       else showToast(`שגיאה בשמירה: ${res.error}`, "error");
@@ -250,7 +262,9 @@ function ProjectView({
     }
   }
 
+  /** Expenses are listed on the costs tab, so adding one opens it. */
   const addExtraCost = () => {
+    setTab("costs");
     updateProject((p) => ({ ...p, extraCosts: [...p.extraCosts, { id: crypto.randomUUID(), name: "הוצאה נוספת", amount: 0 }] }));
     scrollToLast("[data-extra-cost]");
   };
@@ -261,8 +275,12 @@ function ProjectView({
   // Imported ready-made job: the page may be shown to the customer, so profit and real costs stay in the hidden part.
   const readyMade = isReadyMadeJob(costing, isEklienJob(quote, state.quotes, state.profiles, state.manufacturers));
 
+  // Everywhere but the lock tab, an imported job shows only what the customer may see.
+  const customerView = readyMade && tab !== "internal";
+  const pdfKind = customerView ? "customer_costs" : "cost_report";
+
   return (
-    <div className="grid gap-4 w-full min-w-0">
+    <div className="flex flex-col gap-4 w-full min-w-0">
       {/* Header (inside a job, the job's own header is above) */}
       {!embedded && (
       <div ref={toolbarRef} className="quote-toolbar lg:sticky lg:top-0 z-30 px-3 sm:px-4 py-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-sm flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -308,21 +326,13 @@ function ProjectView({
         </div>
       )}
 
-      {/* KPIs */}
-      {!readyMade && (
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Kpi label="הכנסה (לפני מע״מ)" value={ils.format(costing.revenue)} />
-        <Kpi
-          label="סה״כ עלויות"
-          value={ils.format(costing.costs.total)}
-          note={costing.costs.estimatedTotal > 0 ? `מתוכם הערכה: ${ils.format(costing.costs.estimatedTotal)}` : undefined}
-        />
-        <Kpi label="רווח צפוי" value={ils.format(costing.profit)} tone={costing.profit < 0 ? "bad" : "good"} />
-        <Kpi label="שיעור רווח" value={costing.margin == null ? "—" : `${num1.format(costing.margin * 100)}%`} tone={costing.margin != null && costing.margin < 0.15 ? "warn" : "good"} />
-      </div>
-      )}
+      <OrderActionBar
+        title={tab === "internal" ? "עלויות ורווחיות פנימי" : "ייצור ועלויות"}
+        print={{ onClick: () => printPdf(pdfKind) }}
+        pdf={{ label: customerView ? "PDF ללקוח" : readyMade ? "דוח פנימי PDF" : "דוח עלויות PDF", shortLabel: "PDF", onClick: () => exportPdf(pdfKind) }}
+      />
 
-      {costing.estimates.length > 0 && <EstimatesPanel costing={costing} onComplete={needs.length ? missing.open : undefined} />}
+      {costing.estimates.length > 0 && <EstimatesPanel costing={costing}  />}
       {missing.bar}
       {missing.dialog}
 
@@ -350,18 +360,8 @@ function ProjectView({
         })}
       </nav>
 
-      {tab === "items" && <ItemsTab costing={costing} project={project} catalog={catalog.templates} settings={settings} updateProject={updateProject} needs={needs} onComplete={missing.open} />}
+      {tab === "items" && <ItemsTab costing={costing} project={project} catalog={catalog.templates} settings={settings} updateProject={updateProject} />}
       {(tab === "costs" || (tab === "internal" && readyMade)) && (
-        <div className="flex flex-col gap-4 min-w-0">
-        <OrderActionBar
-          title={tab === "internal" ? "עלויות ורווחיות פנימי" : "עלויות ורווחיות"}
-          add={tab === "internal" ? undefined : { label: "הוספת הוצאה", shortLabel: "הוספה", onClick: addExtraCost }}
-          pdf={
-            readyMade && tab === "costs"
-              ? { label: "הדפסה ללקוח PDF", shortLabel: "PDF ללקוח", onClick: () => exportPdf("customer_costs") }
-              : { label: readyMade ? "דוח פנימי PDF" : "דוח עלויות PDF", shortLabel: "PDF", onClick: () => exportPdf("cost_report") }
-          }
-        />
         <CostsTab
           key={tab}
           internal={tab === "internal"}
@@ -371,15 +371,31 @@ function ProjectView({
           readyMade={readyMade}
           eklienMatch={readyMade ? eklienMatchRows(quote.items, state.profiles, state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS) : []}
         />
-        </div>
       )}
+      <JobBottomBar
+        add={{ label: "הוספת הוצאה", title: "הובלה, מנוף, קבלן משנה…", onClick: addExtraCost }}
+        facts={
+          customerView
+            ? []
+            : [
+                { label: "הכנסה", value: ils.format(costing.revenue) },
+                { label: "רווח", value: ils.format(costing.profit), tone: costing.profit < 0 ? "bad" : "good" },
+                ...(costing.margin == null ? [] : [{ label: "שיעור רווח", value: `${num1.format(costing.margin * 100)}%`, tone: costing.margin < 0.15 ? ("warn" as const) : ("good" as const) }]),
+              ]
+        }
+        total={
+          customerView
+            ? { label: "סה״כ לפני מע״מ", value: ils.format(customerCostView(costing, project).total) }
+            : { label: "סה״כ עלויות", value: ils.format(costing.costs.total), note: costing.costs.estimatedTotal > 0 ? `מתוכם הערכה ~${ils.format(costing.costs.estimatedTotal)}` : undefined }
+        }
+      />
     </div>
   );
 }
 
 
 /** Every estimated value, so the total is never missing a cost and it is clear what is uncertain. */
-function EstimatesPanel({ costing, onComplete }: { costing: ProjectCosting; onComplete?: () => void }) {
+function EstimatesPanel({ costing }: { costing: ProjectCosting }) {
   const [open, setOpen] = useState(false);
   const c = costing.costs;
   const share = c.total > 0 ? c.estimatedTotal / c.total : 0;
@@ -400,27 +416,27 @@ function EstimatesPanel({ costing, onComplete }: { costing: ProjectCosting; onCo
       </button>
       {open && (
         <div className="mt-2 grid gap-2">
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs min-w-[640px]">
+          <div className="job-list">
+            <table className="job-table">
               <thead>
                 <tr className="text-amber-800 border-b border-amber-200">
-                  <th className="text-start py-1 px-1">פריט</th>
-                  <th className="text-start py-1 px-1">תחום</th>
-                  <th className="text-start py-1 px-1">מה לא ודאי</th>
-                  <th className="text-start py-1 px-1">על מה מבוססת ההערכה</th>
-                  <th className="text-start py-1 px-1">ודאות</th>
-                  <th className="text-end py-1 px-1">סכום משוער</th>
+                  <th className="py-1 px-1">פריט</th>
+                  <th className="py-1 px-1">תחום</th>
+                  <th className="py-1 px-1">מה לא ודאי</th>
+                  <th className="py-1 px-1">על מה מבוססת ההערכה</th>
+                  <th className="py-1 px-1">ודאות</th>
+                  <th className="num py-1 px-1">סכום משוער</th>
                 </tr>
               </thead>
               <tbody>
                 {costing.estimates.map((e, i) => (
                   <tr key={i} className="border-b border-amber-100 align-top">
-                    <td className="py-1 px-1 whitespace-nowrap">{e.reference ?? "כל הפרויקט"}</td>
-                    <td className="py-1 px-1 whitespace-nowrap">{COST_CATEGORY_LABELS[e.category]}</td>
-                    <td className="py-1 px-1">{e.what}</td>
-                    <td className="py-1 px-1 text-amber-900/80">{e.basis}</td>
-                    <td className={`py-1 px-1 whitespace-nowrap ${e.confidence === "low" ? "text-rose-700" : "text-amber-800"}`}>{CONFIDENCE_LABELS[e.confidence]}</td>
-                    <td className="py-1 px-1 text-end tabular-nums whitespace-nowrap" dir="ltr">~{ils.format(e.amount)}</td>
+                    <td data-label="פריט" className="py-1 px-1 whitespace-nowrap">{e.reference ?? "כל הפרויקט"}</td>
+                    <td data-label="תחום" className="py-1 px-1 whitespace-nowrap">{COST_CATEGORY_LABELS[e.category]}</td>
+                    <td data-label="מה לא ודאי" className="py-1 px-1">{e.what}</td>
+                    <td data-label="על מה מבוסס" className="py-1 px-1 text-amber-900/80">{e.basis}</td>
+                    <td data-label="ודאות" className={`py-1 px-1 whitespace-nowrap ${e.confidence === "low" ? "text-rose-700" : "text-amber-800"}`}>{CONFIDENCE_LABELS[e.confidence]}</td>
+                    <td data-label="סכום משוער" className="py-1 px-1 text-end tabular-nums whitespace-nowrap" dir="ltr">~{ils.format(e.amount)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -428,11 +444,6 @@ function EstimatesPanel({ costing, onComplete }: { costing: ProjectCosting; onCo
           </div>
           <div className="text-xs">
             כשמזינים את הנתון האמיתי החישוב מתעדכן מיד והשורה יורדת מהרשימה.
-            {onComplete && (
-              <button type="button" className="btn btn-secondary py-1 ms-2" onClick={onComplete}>
-                השלמת נתונים
-              </button>
-            )}
           </div>
         </div>
       )}
@@ -471,17 +482,12 @@ function ItemsTab({
   catalog,
   settings,
   updateProject,
-  needs,
-  onComplete,
 }: {
   costing: ProjectCosting;
   project: ProjectRecord;
   catalog: TemplateDef[];
   settings: AppState["production"]["settings"];
   updateProject: (fn: (p: ProjectRecord) => ProjectRecord) => void;
-  /** What is missing for the job, and the pop-up that asks for it. */
-  needs: MissingNeed[];
-  onComplete: () => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const setLine = (lineId: string, patch: Partial<ProjectRecord["lines"][string]>) =>
@@ -607,13 +613,6 @@ function ItemsTab({
                   {!isOpen && l.issues.length > 3 && <li className="text-slate-500">ועוד {l.issues.length - 3}…</li>}
                 </ul>
               )}
-              {needs.some((n) => "lineId" in n && n.lineId === l.lineId) && (
-                <div className="px-3 pb-2">
-                  <button type="button" className="btn btn-secondary py-1 text-xs" onClick={onComplete}>
-                    השלמת נתונים
-                  </button>
-                </div>
-              )}
               {hasTypedGlass(project, l.lineId) && (
                 <div className="px-3 pb-2 text-xs text-slate-600 flex flex-wrap items-center gap-2">
                   <span>
@@ -629,11 +628,11 @@ function ItemsTab({
                 </div>
               )}
               {isOpen && !l.supplier && (
-                <div className="border-t border-slate-100 p-3 overflow-x-auto">
+                <div className="border-t border-slate-100 job-list p-3">
                   {l.pieces.length === 0 ? (
                     <div className="text-sm text-slate-500">אין חלקי פרופיל לחישוב.</div>
                   ) : (
-                    <table className="w-full text-sm min-w-[520px]">
+                    <table className="job-table">
                       <thead>
                         <tr className="text-xs text-slate-500 border-b">
                           <th className="text-start py-1 px-1.5">מק״ט</th>
@@ -649,24 +648,24 @@ function ItemsTab({
                       <tbody>
                         {l.pieces.map((p, k) => (
                           <tr key={k} className="border-b border-slate-50">
-                            <td className="py-1 px-1.5 tabular-nums">{p.makat}</td>
-                            <td className="py-1 px-1.5">{p.partLabel}</td>
-                            <td className="py-1 px-1.5 text-end tabular-nums">{num1.format(p.lengthMm)}</td>
-                            <td className="py-1 px-1.5 text-end tabular-nums">{p.count}</td>
-                            <td className="py-1 px-1.5 text-end tabular-nums">{num2.format((p.lengthMm / 1000) * (p.weightGm / 1000) * p.count)}</td>
-                            <td className="py-1 px-1.5 text-end tabular-nums">{p.barShare != null ? num2.format(p.barShare) : "—"}</td>
-                            <td className="py-1 px-1.5 text-end tabular-nums">{p.boughtKg != null ? num2.format(p.boughtKg) : "—"}</td>
-                            <td className="py-1 px-1.5 text-end tabular-nums" dir="ltr">{p.boughtCost != null ? ils.format(p.boughtCost) : "—"}</td>
+                            <td data-label="מק״ט" className="py-1 px-1.5 tabular-nums">{p.makat}</td>
+                            <td data-label="תיאור" className="py-1 px-1.5">{p.partLabel}</td>
+                            <td data-label="אורך (מ״מ)" className="py-1 px-1.5 text-end tabular-nums">{num1.format(p.lengthMm)}</td>
+                            <td data-label="כמות" className="py-1 px-1.5 text-end tabular-nums">{p.count}</td>
+                            <td data-label="ק״ג נטו" className="py-1 px-1.5 text-end tabular-nums">{num2.format((p.lengthMm / 1000) * (p.weightGm / 1000) * p.count)}</td>
+                            <td data-label="חלק ממוטות" className="py-1 px-1.5 text-end tabular-nums">{p.barShare != null ? num2.format(p.barShare) : "—"}</td>
+                            <td data-label="ק״ג לרכישה" className="py-1 px-1.5 text-end tabular-nums">{p.boughtKg != null ? num2.format(p.boughtKg) : "—"}</td>
+                            <td data-label="עלות" className="py-1 px-1.5 text-end tabular-nums" dir="ltr">{p.boughtCost != null ? ils.format(p.boughtCost) : "—"}</td>
                           </tr>
                         ))}
                         <tr className="font-semibold">
-                          <td colSpan={4} className="py-1 px-1.5">
+                          <td colSpan={4} className="wide">
                             סה״כ לפריט — אלומיניום נקנה במוטות שלמים של {num1.format(settings.cutting.stockLengthMm / 1000)} מ׳; הפחת של כל מק״ט מתחלק בין הפריטים לפי האורך שנחתך
                           </td>
-                          <td className="py-1 px-1.5 text-end tabular-nums">{num2.format(l.aluminumNetKg)}</td>
-                          <td className="py-1 px-1.5 text-end tabular-nums">{num2.format(l.aluminumBars)}</td>
-                          <td className="py-1 px-1.5 text-end tabular-nums">{num2.format(l.aluminumBoughtKg)}</td>
-                          <td className="py-1 px-1.5 text-end tabular-nums" dir="ltr">{ils.format(l.aluminumCost)}</td>
+                          <td data-label="ק״ג נטו" className="py-1 px-1.5 text-end tabular-nums">{num2.format(l.aluminumNetKg)}</td>
+                          <td data-label="מוטות" className="py-1 px-1.5 text-end tabular-nums">{num2.format(l.aluminumBars)}</td>
+                          <td data-label="ק״ג לרכישה" className="py-1 px-1.5 text-end tabular-nums">{num2.format(l.aluminumBoughtKg)}</td>
+                          <td data-label="עלות" className="py-1 px-1.5 text-end tabular-nums" dir="ltr">{ils.format(l.aluminumCost)}</td>
                         </tr>
                       </tbody>
                     </table>
@@ -782,18 +781,6 @@ function CostsTab({
             <span className="tabular-nums text-end" dir="ltr">{ils.format(c.total)}</span>
             <span />
           </div>
-          <div className="grid grid-cols-[minmax(9rem,14rem)_1fr_7rem_3.5rem] items-center gap-2 text-sm">
-            <span>הכנסה (לפני מע״מ)</span>
-            <span />
-            <span className="tabular-nums text-end" dir="ltr">{ils.format(costing.revenue)}</span>
-            <span />
-          </div>
-          <div className={`grid grid-cols-[minmax(9rem,14rem)_1fr_7rem_3.5rem] items-center gap-2 text-sm font-semibold ${costing.profit < 0 ? "text-rose-700" : "text-emerald-700"}`}>
-            <span>רווח צפוי</span>
-            <span />
-            <span className="tabular-nums text-end" dir="ltr">{ils.format(costing.profit)}</span>
-            <span className="tabular-nums text-end text-xs">{costing.margin == null ? "—" : `${num1.format(costing.margin * 100)}%`}</span>
-          </div>
         </div>
       </Section>
   );
@@ -863,22 +850,22 @@ function CostsTab({
 
       {!readyMade && (
       <Section title="עלות ורווח לפי פריט" subtitle="עלות עבודה ניתנת לעריכה ידנית לכל פריט (ריק = לפי המחירון)">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm min-w-[900px]">
+        <div className="job-list">
+          <table className="job-table">
             <thead>
               <tr className="text-xs text-slate-500 border-b">
-                <th className="text-start py-1.5 px-1.5">פריט</th>
-                <th className="text-start py-1.5 px-1.5">תבנית</th>
-                <th className="text-end py-1.5 px-1.5">כמות</th>
-                <th className="text-end py-1.5 px-1.5">אלומיניום</th>
-                <th className="text-end py-1.5 px-1.5">זכוכית</th>
-                <th className="text-end py-1.5 px-1.5">פרזול</th>
-                <th className="text-end py-1.5 px-1.5">תריס</th>
-                <th className="text-end py-1.5 px-1.5">רשת</th>
-                <th className="text-end py-1.5 px-1.5">ייצור+התקנה</th>
-                <th className="text-end py-1.5 px-1.5">עלות</th>
-                <th className="text-end py-1.5 px-1.5">הכנסה</th>
-                <th className="text-end py-1.5 px-1.5">רווח</th>
+                <th className="py-1.5 px-1.5">פריט</th>
+                <th className="py-1.5 px-1.5">תבנית</th>
+                <th className="num py-1.5 px-1.5">כמות</th>
+                <th className="num py-1.5 px-1.5">אלומיניום</th>
+                <th className="num py-1.5 px-1.5">זכוכית</th>
+                <th className="num py-1.5 px-1.5">פרזול</th>
+                <th className="num py-1.5 px-1.5">תריס</th>
+                <th className="num py-1.5 px-1.5">רשת</th>
+                <th className="num py-1.5 px-1.5">ייצור+התקנה</th>
+                <th className="num py-1.5 px-1.5">עלות</th>
+                <th className="num py-1.5 px-1.5">הכנסה</th>
+                <th className="num py-1.5 px-1.5">רווח</th>
               </tr>
             </thead>
             <tbody>
@@ -890,7 +877,7 @@ function CostsTab({
                       <div className="font-medium">{l.reference}</div>
                       <div className="text-xs text-slate-500">{l.location}</div>
                     </td>
-                    <td className="py-1.5 px-1.5 text-xs max-w-[14rem]">
+                    <td data-label="תבנית" className="py-1.5 px-1.5 text-xs max-w-[14rem]">
                       {l.supplier ? (
                         <span title={`מחיר מקורי: ${l.supplier.unitPriceOriginal} ${l.supplier.currency}${l.supplier.screenPriceOriginal ? ` + רשת ${l.supplier.screenPriceOriginal}` : ""} ליח׳`}>
                           רכש מ-{l.supplier.supplierName || "הספק"}: <bdi className="font-semibold tabular-nums">{ils.format(l.purchaseCost)}</bdi>
@@ -899,15 +886,15 @@ function CostsTab({
                         l.template?.name ?? <span className="text-amber-700">ללא תבנית</span>
                       )}
                     </td>
-                    <td className="py-1.5 px-1.5 text-end tabular-nums">{l.units}</td>
-                    <Money v={l.aluminumCost} est={l.estimated.aluminum} />
-                    <Money v={l.glassCost} est={l.estimated.glass} />
-                    <Money v={l.hardwareCost} est={l.estimated.hardware} />
-                    <Money v={l.shutterCost} est={l.estimated.shutters} />
-                    <Money v={l.screenCost} est={l.estimated.screens} />
-                    <td className="py-1.5 px-1.5 text-end">
+                    <td data-label="כמות" className="py-1.5 px-1.5 text-end tabular-nums">{l.units}</td>
+                    <Money label="אלומיניום" v={l.aluminumCost} est={l.estimated.aluminum} />
+                    <Money label="זכוכית" v={l.glassCost} est={l.estimated.glass} />
+                    <Money label="פרזול" v={l.hardwareCost} est={l.estimated.hardware} />
+                    <Money label="תריס" v={l.shutterCost} est={l.estimated.shutters} />
+                    <Money label="רשת" v={l.screenCost} est={l.estimated.screens} />
+                    <td data-label="ייצור+התקנה" className="text-end">
                       <NumberField
-                        className="w-24"
+                        className="w-20"
                         value={project.lines[l.lineId]?.laborOverride ?? null}
                         placeholder={`${l.estimated.labor ? "~" : ""}${Math.round(l.laborCost)}`}
                         onCommit={(v) =>
@@ -915,9 +902,9 @@ function CostsTab({
                         }
                       />
                     </td>
-                    <Money v={l.totalCost} bold est={Object.values(l.estimated).reduce((a, b) => a + (b ?? 0), 0)} />
-                    <Money v={l.revenue} />
-                    <td className={`py-1.5 px-1.5 text-end tabular-nums font-semibold ${profit < 0 ? "text-rose-700" : "text-emerald-700"}`} dir="ltr">
+                    <Money label="עלות" v={l.totalCost} bold est={Object.values(l.estimated).reduce((a, b) => a + (b ?? 0), 0)} />
+                    <Money label="הכנסה" v={l.revenue} />
+                    <td data-label="רווח" className={`py-1.5 px-1.5 text-end tabular-nums font-semibold ${profit < 0 ? "text-rose-700" : "text-emerald-700"}`} dir="ltr">
                       {ils.format(profit)}
                     </td>
                   </tr>
@@ -961,18 +948,18 @@ function InternalLedger({
   const lead = 6 + (packing ? 1 : 0); // columns before "עלות כוללת"
   const profitCell = (profit: number, base: number, bold = false) => (
     <>
-      <td className={`${td} text-end tabular-nums ${bold ? "font-semibold" : ""} ${profit < 0 ? "text-rose-700" : "text-emerald-700"}`} dir="ltr">{ils.format(profit)}</td>
-      <td className={`${td} text-end tabular-nums text-xs ${profit < 0 ? "text-rose-700" : "text-emerald-700"}`}>{pct(profit, base)}</td>
+      <td data-label="רווח" className={`${td} text-end tabular-nums ${bold ? "font-semibold" : ""} ${profit < 0 ? "text-rose-700" : "text-emerald-700"}`} dir="ltr">{ils.format(profit)}</td>
+      <td data-label="תוספת" className={`${td} text-end tabular-nums text-xs ${profit < 0 ? "text-rose-700" : "text-emerald-700"}`}>{pct(profit, base)}</td>
     </>
   );
   const foot = (label: string, v: { cost?: number; revenue?: number; profit?: number }, o: { bold?: boolean; note?: string } = {}) => (
     <tr className={o.bold ? "font-semibold" : ""}>
-      <td className={td} colSpan={lead}>
+      <td className={`${td} wide`} colSpan={lead}>
         {label}
         {o.note && <span className="text-xs font-normal text-slate-500 ms-2">{o.note}</span>}
       </td>
-      <td className={`${td} text-end tabular-nums`} dir="ltr">{v.cost != null ? ils.format(v.cost) : ""}</td>
-      <td className={`${td} text-end tabular-nums`} dir="ltr">{v.revenue != null ? ils.format(v.revenue) : ""}</td>
+      <td data-label="עלות כוללת" className={`${td} text-end tabular-nums`} dir="ltr">{v.cost != null ? ils.format(v.cost) : ""}</td>
+      <td data-label="הלקוח משלם" className={`${td} text-end tabular-nums`} dir="ltr">{v.revenue != null ? ils.format(v.revenue) : ""}</td>
       {v.profit != null ? profitCell(v.profit, c.total, true) : <td className={td} colSpan={2} />}
     </tr>
   );
@@ -987,27 +974,21 @@ function InternalLedger({
         .filter(Boolean)
         .join(" · ")}
     >
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-        <Kpi label="מחיר הספק (₪)" value={ils.format(c.purchased)} />
-        <Kpi label="סה״כ עלויות" value={ils.format(c.total)} />
-        <Kpi label="הלקוח משלם (לפני מע״מ)" value={ils.format(costing.revenue)} />
-        <Kpi label="רווח (תוספת על העלות)" value={`${ils.format(costing.profit)} · ${pct(costing.profit, c.total)}`} tone={costing.profit < 0 ? "bad" : "good"} />
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm min-w-[860px]" data-testid="internal-ledger">
+      <div className="job-list">
+        <table className="job-table" data-testid="internal-ledger">
           <thead>
             <tr className="text-xs text-slate-500 border-b bg-slate-50">
-              <th className={`${th} text-start`}>חלון</th>
-              <th className={`${th} text-start`}>מה הוזמן</th>
-              <th className={`${th} text-end`}>כמות</th>
-              <th className={`${th} text-end`}>מחיר ספק ליח׳</th>
-              <th className={`${th} text-end`}>עלות ₪</th>
-              {packing && <th className={`${th} text-end`}>אריזה</th>}
-              <th className={`${th} text-end`}>התקנה</th>
-              <th className={`${th} text-end`}>עלות כוללת</th>
-              <th className={`${th} text-end`}>הלקוח משלם</th>
-              <th className={`${th} text-end`}>רווח</th>
-              <th className={`${th} text-end`} title="רווח מתוך העלות">תוספת</th>
+              <th className={`${th} `}>חלון</th>
+              <th className={`${th} `}>מה הוזמן</th>
+              <th className={`${th} num`}>כמות</th>
+              <th className={`${th} num`}>מחיר ספק ליח׳</th>
+              <th className={`${th} num`}>עלות ₪</th>
+              {packing && <th className={`${th} num`}>אריזה</th>}
+              <th className={`${th} num`}>התקנה</th>
+              <th className={`${th} num`}>עלות כוללת</th>
+              <th className={`${th} num`}>הלקוח משלם</th>
+              <th className={`${th} num`}>רווח</th>
+              <th className={`${th} num`} title="רווח מתוך העלות">תוספת</th>
             </tr>
           </thead>
           <tbody>
@@ -1034,8 +1015,8 @@ function InternalLedger({
                       <div key={x} className="text-amber-700">⚠ {x}</div>
                     ))}
                   </td>
-                  <td className={`${td} text-end tabular-nums`}>{l.units}</td>
-                  <td className={`${td} text-end tabular-nums whitespace-nowrap`}>
+                  <td data-label="כמות" className={`${td} text-end tabular-nums`}>{l.units}</td>
+                  <td data-label="מחיר ספק ליח׳" className={`${td} text-end tabular-nums whitespace-nowrap`}>
                     {s ? (
                       <>
                         <bdi>{money(s.unitPriceOriginal, s.currency)}</bdi>
@@ -1046,9 +1027,9 @@ function InternalLedger({
                       <span className="text-slate-300">—</span>
                     )}
                   </td>
-                  <Money v={purchase(l)} />
-                  {packing && <Money v={l.purchaseShippingCost} />}
-                  <td className="py-1.5 px-1.5 text-end">
+                  <Money label="עלות ₪" v={purchase(l)} />
+                  {packing && <Money label="אריזה" v={l.purchaseShippingCost} />}
+                  <td data-label="התקנה" className="text-end">
                     <NumberField
                       className="w-20"
                       value={project.lines[l.lineId]?.laborOverride ?? null}
@@ -1057,31 +1038,31 @@ function InternalLedger({
                       onCommit={(v) => updateProject((p) => ({ ...p, lines: { ...p.lines, [l.lineId]: { ...p.lines[l.lineId], laborOverride: v ?? undefined } } }))}
                     />
                   </td>
-                  <Money v={l.totalCost} bold />
-                  <Money v={l.revenue} />
+                  <Money label="עלות כוללת" v={l.totalCost} bold />
+                  <Money label="הלקוח משלם" v={l.revenue} />
                   {profitCell(profit, l.totalCost, true)}
                 </tr>
               );
             })}
             <tr className="font-semibold bg-slate-50 border-b">
-              <td className={td} colSpan={2}>סה״כ חלונות</td>
-              <td className={`${td} text-end tabular-nums`}>{sum((l) => l.units)}</td>
+              <td className={`${td} wide`} colSpan={2}>סה״כ חלונות</td>
+              <td data-label="כמות" className={`${td} text-end tabular-nums`}>{sum((l) => l.units)}</td>
               <td className={td} />
-              <Money v={sum(purchase)} />
-              {packing && <Money v={sum((l) => l.purchaseShippingCost)} />}
-              <Money v={sum((l) => l.laborCost)} />
-              <Money v={sum((l) => l.totalCost)} bold />
-              <Money v={sum((l) => l.revenue)} />
+              <Money label="עלות ₪" v={sum(purchase)} />
+              {packing && <Money label="אריזה" v={sum((l) => l.purchaseShippingCost)} />}
+              <Money label="התקנה" v={sum((l) => l.laborCost)} />
+              <Money label="עלות כוללת" v={sum((l) => l.totalCost)} bold />
+              <Money label="הלקוח משלם" v={sum((l) => l.revenue)} />
               {profitCell(sum((l) => l.revenue - l.totalCost), sum((l) => l.totalCost))}
             </tr>
             {project.extraCosts
               .filter((x) => x.amount)
               .map((x) => (
                 <tr key={x.id} className="text-slate-700">
-                  <td className={td} colSpan={lead}>
+                  <td className={`${td} wide`} colSpan={lead}>
                     {x.name} <span className="text-xs text-slate-500">· הוצאת יבוא של העבודה</span>
                   </td>
-                  <td className={`${td} text-end tabular-nums`} dir="ltr">{ils.format(x.amount)}</td>
+                  <td data-label="עלות" className={`${td} text-end tabular-nums`} dir="ltr">{ils.format(x.amount)}</td>
                   <td className={td} colSpan={3} />
                 </tr>
               ))}
@@ -1165,16 +1146,16 @@ function CustomerCostsSection({ costing, project }: { costing: ProjectCosting; p
           <span className="tabular-nums text-end" dir="ltr">{ils.format(view.total)}</span>
         </div>
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm min-w-[600px]">
+      <div className="job-list">
+        <table className="job-table">
           <thead>
             <tr className="text-xs text-slate-500 border-b">
-              <th className={`${th} text-start`}>פריט</th>
-              <th className={`${th} text-start`}>סדרה</th>
-              <th className={`${th} text-end`}>מידה (ס״מ)</th>
-              <th className={`${th} text-end`}>כמות</th>
-              <th className={`${th} text-end`}>מחיר הספק ליח׳</th>
-              <th className={`${th} text-end`}>סה״כ</th>
+              <th className={`${th} `}>פריט</th>
+              <th className={`${th} `}>סדרה</th>
+              <th className={`${th} num`}>מידה (ס״מ)</th>
+              <th className={`${th} num`}>כמות</th>
+              <th className={`${th} num`}>מחיר הספק ליח׳</th>
+              <th className={`${th} num`}>סה״כ</th>
             </tr>
           </thead>
           <tbody>
@@ -1184,11 +1165,11 @@ function CustomerCostsSection({ costing, project }: { costing: ProjectCosting; p
                   <div className="font-medium">{l.reference}</div>
                   {l.location && <div className="text-xs text-slate-500">{l.location}</div>}
                 </td>
-                <td className="py-1.5 px-1.5 text-xs">{l.series || "—"}</td>
-                <td className={`${td} text-end`} dir="ltr">{l.size || "—"}</td>
-                <td className={`${td} text-end`}>{l.units}</td>
-                <td className={`${td} text-end`} dir="ltr">{ils.format(l.unitPrice)}</td>
-                <td className={`${td} text-end font-semibold`} dir="ltr">{ils.format(l.total)}</td>
+                <td data-label="סדרה" className="py-1.5 px-1.5 text-xs">{l.series || "—"}</td>
+                <td data-label="מידה (ס״מ)" className={`${td} text-end`} dir="ltr">{l.size || "—"}</td>
+                <td data-label="כמות" className={`${td} text-end`}>{l.units}</td>
+                <td data-label="מחיר הספק ליח׳" className={`${td} text-end`} dir="ltr">{ils.format(l.unitPrice)}</td>
+                <td data-label="סה״כ" className={`${td} text-end font-semibold`} dir="ltr">{ils.format(l.total)}</td>
               </tr>
             ))}
           </tbody>
@@ -1210,10 +1191,11 @@ function SupplierPriceBox({ units, revenue }: { units: number; revenue: number }
 }
 
 /** A cost cell; "~" in amber when part of the amount is an estimate. */
-function Money({ v, bold, est }: { v: number; bold?: boolean; est?: number }) {
+function Money({ v, bold, est, label }: { v: number; bold?: boolean; est?: number; label?: string }) {
   const estimated = (est ?? 0) > 0;
   return (
     <td
+      data-label={label}
       className={`py-1.5 px-1.5 text-end tabular-nums ${bold ? "font-semibold" : ""} ${estimated ? "text-amber-800" : ""}`}
       dir="ltr"
       title={estimated ? `כולל הערכה ~${ils.format(est ?? 0)} — פירוט ברשימת ההערכות` : undefined}
@@ -1244,7 +1226,7 @@ function OrdersStrip({
   const glassOrders = state.production.glassOrders.filter((o) => o.quoteId === quote.id);
   const profiles = profileOrderRows(costing, project);
   const bars = profiles.reduce((s, r) => s + r.bars, 0);
-  const motors = motorOrderRows(quote.items, state.shutterMotors, project.motorEdits).reduce((s, r) => s + r.qty, 0);
+  const motors = jobMotorRows(quote.items, state.shutterMotors, project).reduce((s, r) => s + r.qty, 0);
   type Card = { kind: OrderKind; label: string; icon: typeof Layers; detail: string; extra?: string };
   const cards: Card[] = ([
     {
@@ -1257,8 +1239,8 @@ function OrdersStrip({
     { kind: "profiles", label: "הזמנת חומר", icon: Package, detail: `${profiles.length} מק״טים · ${bars} מוטות` },
     { kind: "hardware", label: "הזמנת פרזול ואביזרים", icon: Hammer, detail: `${costing.hardware.length} פריטים` },
     { kind: "motors", label: "הזמנת מנועים", icon: Zap, detail: `${motors} מנועים` },
-    { kind: "boxes", label: "הזמנת ארגזים", icon: SquareDashed, detail: `${project.preframes.blindRows.filter((r) => r.box).length} משקופים עם ארגז` },
-    { kind: "shutters", label: "הזמנת תריסים", icon: SquareDashed, detail: `${project.preframes.blindRows.filter((r) => r.box).length} משקופים עם ארגז` },
+    { kind: "boxes", label: "הזמנת ארגזים", icon: SquareDashed, detail: `${jobBoxRows(project, state.shutterMotors.boxes).reduce((s, r) => s + r.qty, 0)} ארגזים` },
+    { kind: "shutters", label: "הזמנת תריסים", icon: SquareDashed, detail: `${jobShutterRows(project, state.shutterMotors.rollerShutters).reduce((s, r) => s + r.qty, 0)} תריסים` },
     { kind: "preframes", label: "פריקסטים ומשקופי עיוור", icon: SquareDashed, detail: preframeOrderSummary(project.preframes).text || "אין עדיין" },
     { kind: "cutting", label: "מידות חיתוך", icon: Scissors, detail: `${costing.groups.reduce((s, g) => s + g.plan.bars.length, 0)} מוטות לחיתוך` },
   ] as Card[]).filter((c) => !isEklienJob(quote, state.quotes, state.profiles, state.manufacturers) || !(EKLIEN_HIDDEN_ORDER_PAGES as readonly string[]).includes(c.kind));

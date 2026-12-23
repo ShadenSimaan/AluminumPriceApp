@@ -27,7 +27,8 @@ import {
   orderNumberText,
   orderTotals,
 } from "./glassOrders";
-import { productionFilename, saveCsv, saveProductionPdf } from "./exports";
+import { printProductionPdf, productionFilename, saveCsv, saveProductionPdf } from "./exports";
+import { JobBottomBar } from "./JobBottomBar";
 import { OrderActionBar, scrollToLast, useHeightVar } from "./OrderActionBar";
 import { ils, num2 } from "./format";
 import type { CostingSettings, GlassOrder, GlassOrderLine, GlassOrderStatus, GlassSupplierContact, ProductionState } from "./types";
@@ -397,6 +398,15 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
     }
   }
 
+  async function printPdf() {
+    try {
+      const res = await printProductionPdf(await buildPdf(false), filename("pdf"));
+      if (!res.success) showToast(`שגיאה בהדפסה: ${res.error}`, "error");
+    } catch (e) {
+      showToast(`שגיאה בהדפסה: ${e instanceof Error ? e.message : String(e)}`, "error");
+    }
+  }
+
   async function exportCsv() {
     const m = await import("./pdf/productionPdfs");
     if (await saveCsv(m.glassFactoryOrderCsv(order, settings), filename("csv"))) showToast("קובץ Excel (CSV) נשמר", "success");
@@ -471,10 +481,6 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
             );
           })()}
           <div className="flex items-center gap-2">
-            <button type="button" className="btn btn-ghost text-sm" onClick={() => onSettingsOpen(true)} title="סוגי זכוכית, הרכבים לפי סדרה, מחירון ומפעלים">
-              <Settings2 className="w-4 h-4" aria-hidden />
-              הגדרות זכוכית
-            </button>
               <button type="button" className="btn btn-secondary text-sm" onClick={() => onCreate(order.quoteId)}>
                 <Plus className="w-4 h-4" aria-hidden />
                 הזמנת זכוכית נוספת
@@ -505,47 +511,36 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
       <div className="flex flex-col gap-4 min-w-0">
       <OrderActionBar
         title={`הזמנת זכוכית ${orderNumberText(order)}`}
-        add={{ label: "הוספת שורת זכוכית", shortLabel: "הוספה", onClick: addLine }}
+        settings={embedded ? { onClick: () => onSettingsOpen(true), title: "הגדרות זכוכית — סוגים, הרכבים לפי סדרה, מחירון ומפעלים" } : undefined}
         excel={{ onClick: exportCsv }}
         pricedPdf={{ onClick: () => exportPdf(true), title: "עותק פנימי עם מחיר למ״ר לבדיקת הצעת המפעל" }}
+        print={{ onClick: printPdf }}
         pdf={{ onClick: () => exportPdf(false) }}
         whatsapp={{ onClick: sendWhatsapp, phone: supplier?.phone, setupHint: "הגדרות זכוכית ← מפעלי זכוכית" }}
       />
-      <Section
-        title={`הזמנה ${orderNumberText(order)}`}
-        subtitle="מידות הזכוכית לכל פריט לפי כללי הסדרה. שורות, כמויות ומחירים ניתנים לעריכה."
-        actions={
-          <>
-            <select
-              className={`text-sm border rounded-full px-2 py-1 ${GLASS_ORDER_STATUS_STYLES[order.status]}`}
-              value={order.status}
-              onChange={(e) => setStatus(e.target.value as GlassOrderStatus)}
-              aria-label="סטטוס ההזמנה"
-            >
-              {(Object.keys(GLASS_ORDER_STATUS_LABELS) as GlassOrderStatus[]).map((s) => (
-                <option key={s} value={s}>
-                  {GLASS_ORDER_STATUS_LABELS[s]}
-                </option>
-              ))}
-            </select>
-          </>
-        }
-      >
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <Kpi label="יחידות זכוכית" value={String(totals.units)} />
-          <Kpi label="שטח" value={`${num2.format(totals.area)} מ״ר`} />
-          <Kpi label="עלות משוערת (לפני מע״מ)" value={ils.format(totals.cost)} note="לפי מחירון הזכוכית / מחיר הספק לסדרה" />
-          <Kpi label="שורות לאימות" value={String(totals.review)} tone={totals.review ? "warn" : undefined} />
-        </div>
-      </Section>
-
       {locked && (
         <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
           ההזמנה כבר {GLASS_ORDER_STATUS_LABELS[order.status]}. שינויים בשורות לא נשלחים למפעל אוטומטית — שלחו PDF מעודכן אם משנים.
         </div>
       )}
 
-      <Section title="פרטי ההזמנה">
+      <Section
+        title="פרטי ההזמנה"
+        actions={
+          <select
+            className={`text-sm border rounded-full px-2 py-1 ${GLASS_ORDER_STATUS_STYLES[order.status]}`}
+            value={order.status}
+            onChange={(e) => setStatus(e.target.value as GlassOrderStatus)}
+            aria-label="סטטוס ההזמנה"
+          >
+            {(Object.keys(GLASS_ORDER_STATUS_LABELS) as GlassOrderStatus[]).map((s) => (
+              <option key={s} value={s}>
+                {GLASS_ORDER_STATUS_LABELS[s]}
+              </option>
+            ))}
+          </select>
+        }
+      >
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
           <label className="grid gap-1">
             מפעל זכוכית
@@ -644,22 +639,22 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
             </div>
           </div>
         )}
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm min-w-[1100px]">
+        <div className="job-list">
+          <table className="job-table">
             <thead>
-              <tr className="text-xs text-slate-500 border-b">
-                <th className="text-start py-1.5 px-1">פריט</th>
-                <th className="text-start py-1.5 px-1">מיקום</th>
-                <th className="text-start py-1.5 px-1">סדרה</th>
-                <th className="text-end py-1.5 px-1">רוחב</th>
-                <th className="text-end py-1.5 px-1">גובה</th>
-                <th className="text-end py-1.5 px-1">כמות</th>
-                <th className="text-start py-1.5 px-1">הרכב</th>
-                <th className="text-end py-1.5 px-1">מ״ר</th>
-                <th className="text-end py-1.5 px-1">₪/מ״ר</th>
-                <th className="text-end py-1.5 px-1">סה״כ</th>
-                <th className="text-start py-1.5 px-1">הערות</th>
-                <th className="py-1.5 px-1" />
+              <tr>
+                <th>פריט</th>
+                <th>מיקום</th>
+                <th>סדרה</th>
+                <th className="num">רוחב</th>
+                <th className="num">גובה</th>
+                <th className="num">כמות</th>
+                <th>הרכב</th>
+                <th>הערות</th>
+                <th className="num">מ״ר</th>
+                <th className="num">₪/מ״ר</th>
+                <th className="num">סה״כ</th>
+                <th />
               </tr>
             </thead>
             <tbody>
@@ -669,29 +664,29 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
                 const issue = glazingIssue(l.series || undefined, l.build);
                 const review = l.needsReview || !area;
                 return [
-                  <tr key={l.id} data-glass-line className={`border-b border-slate-100 ${review ? "bg-amber-50/60" : ""}`}>
-                    <td className="py-1 px-1">
+                  <tr key={l.id} data-glass-line className={`${review ? "bg-amber-50/60" : ""}`}>
+                    <td data-label="פריט">
                       <TextField className="w-16" value={l.reference} onCommit={(reference) => setLine(l.id, { reference })} />
                     </td>
-                    <td className="py-1 px-1">
-                      <TextField className="w-24" value={l.location} onCommit={(location) => setLine(l.id, { location })} />
+                    <td data-label="מיקום">
+                      <TextField className="w-20" value={l.location} onCommit={(location) => setLine(l.id, { location })} />
                     </td>
-                    <td className="py-1 px-1">
-                      <TextField className="w-16" value={l.series} onCommit={(series) => setLine(l.id, { series })} />
+                    <td data-label="סדרה">
+                      <TextField className="w-14" value={l.series} onCommit={(series) => setLine(l.id, { series })} />
                     </td>
-                    <td className="py-1 px-1 text-end">
-                      <NumberField className="w-20" value={l.widthMm || null} onCommit={(v) => setLine(l.id, { widthMm: v ?? 0, needsReview: false })} ariaLabel="רוחב" />
+                    <td data-label="רוחב" className="num">
+                      <NumberField className="w-16" value={l.widthMm || null} onCommit={(v) => setLine(l.id, { widthMm: v ?? 0, needsReview: false })} ariaLabel="רוחב" />
                     </td>
-                    <td className="py-1 px-1 text-end">
-                      <NumberField className="w-20" value={l.heightMm || null} onCommit={(v) => setLine(l.id, { heightMm: v ?? 0, needsReview: false })} ariaLabel="גובה" />
+                    <td data-label="גובה" className="num">
+                      <NumberField className="w-16" value={l.heightMm || null} onCommit={(v) => setLine(l.id, { heightMm: v ?? 0, needsReview: false })} ariaLabel="גובה" />
                     </td>
-                    <td className="py-1 px-1 text-end">
-                      <NumberField className="w-14" value={l.qty} allowEmpty={false} onCommit={(v) => setLine(l.id, { qty: v ?? 1 })} ariaLabel="כמות" />
+                    <td data-label="כמות" className="num">
+                      <NumberField className="w-12" value={l.qty} allowEmpty={false} onCommit={(v) => setLine(l.id, { qty: v ?? 1 })} ariaLabel="כמות" />
                     </td>
-                    <td className="py-1 px-1">
+                    <td data-label="הרכב">
                       <button
                         type="button"
-                        className={`rounded border px-1.5 py-0.5 text-xs text-start max-w-[11rem] ${issue ? "border-rose-300 bg-rose-50" : "border-slate-300 bg-white hover:bg-slate-50"}`}
+                        className={`rounded border px-1.5 py-0.5 text-xs text-start max-w-[9rem] ${issue ? "border-rose-300 bg-rose-50" : "border-slate-300 bg-white hover:bg-slate-50"}`}
                         dir="ltr"
                         title={issue ?? buildText(l.build, types)}
                         aria-expanded={openBuild === l.id}
@@ -706,38 +701,32 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
                         </span>
                       </button>
                     </td>
-                    <td className="py-1 px-1 text-end tabular-nums">{area ? num2.format(area) : "—"}</td>
-                    <td className="py-1 px-1 text-end">
+                    <td data-label="הערות">
+                      <TextField className="w-full min-w-[5rem]" value={l.notes} onCommit={(notes) => setLine(l.id, { notes })} />
+                    </td>
+                    <td data-label="מ״ר" className="num">{area ? num2.format(area) : "—"}</td>
+                    <td data-label="₪/מ״ר" className="num">
                       <NumberField
-                        className={`w-20 ${p.agreed ? "" : "text-slate-500"}`}
+                        className={`w-16 ${p.agreed ? "" : "text-slate-500"}`}
                         value={l.pricePerM2 ?? null}
                         placeholder={String(p.price)}
                         onCommit={(v) => setLine(l.id, { pricePerM2: v && v > 0 ? v : undefined })}
                         ariaLabel="מחיר למ״ר"
                       />
                     </td>
-                    <td className="py-1 px-1 text-end tabular-nums" title={p.parts.join(" + ")}>
+                    <td data-label="סה״כ" className="price" title={p.parts.join(" + ")}>
                       {area ? ils.format(area * p.price) : "—"}
                     </td>
-                    <td className="py-1 px-1">
-                      <TextField className="w-full min-w-[10rem]" value={l.notes} onCommit={(notes) => setLine(l.id, { notes })} />
-                    </td>
-                    <td className="py-1 px-1 whitespace-nowrap">
-                      {!area ? (
-                        <button type="button" className="btn btn-secondary py-0.5 px-2 text-xs" onClick={missing.open}>
-                          השלמה
-                        </button>
-                      ) : (
-                        review && <VerifyBadge />
-                      )}
+                    <td className="whitespace-nowrap">
+                      {!area ? <VerifyBadge>חסרה מידה</VerifyBadge> : review && <VerifyBadge />}
                       <button type="button" className="btn btn-ghost px-1.5 text-rose-600" aria-label="הסרת שורה" onClick={() => patch((o) => ({ ...o, lines: o.lines.filter((x) => x.id !== l.id) }))}>
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </td>
                   </tr>,
                   openBuild === l.id ? (
-                    <tr key={`${l.id}-b`} className="border-b border-sky-100 bg-sky-50/40">
-                      <td colSpan={12} className="px-2 py-2">
+                    <tr key={`${l.id}-b`} className="bg-sky-50/40">
+                      <td colSpan={12} className="wide">
                         <GlassBuildEditor value={l.build} types={settings.glassTypes} onChange={(build) => setLine(l.id, { build })} />
                         <div className="text-xs text-slate-600 mt-1">{buildText(l.build, types)}</div>
                         {issue && <div className="text-xs text-rose-700 mt-0.5">{issue}</div>}
@@ -753,26 +742,32 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
       </Section>
 
       <Section title="סיכום לפי הרכב" subtitle="כך המפעל רואה כל סוג זכוכית פעם אחת">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-xs text-slate-500 border-b">
-              <th className="text-start py-1 px-1">הרכב</th>
-              <th className="text-end py-1 px-1">עובי</th>
-              <th className="text-end py-1 px-1">יחידות</th>
-              <th className="text-end py-1 px-1">מ״ר</th>
-            </tr>
-          </thead>
-          <tbody>
-            {byBuild.map((b) => (
-              <tr key={b.text} className="border-b border-slate-100">
-                <td className="py-1 px-1">{b.text}</td>
-                <td className="py-1 px-1 text-end tabular-nums">{b.thickness}</td>
-                <td className="py-1 px-1 text-end tabular-nums">{b.units}</td>
-                <td className="py-1 px-1 text-end tabular-nums">{num2.format(b.area)}</td>
+        <div className="job-list">
+          <table className="job-table">
+            <thead>
+              <tr>
+                <th>הרכב</th>
+                <th className="num">עובי</th>
+                <th className="num">יחידות</th>
+                <th className="num">מ״ר</th>
+                <th className="num">סה״כ</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {byBuild.map((b) => (
+                <tr key={b.text}>
+                  <td className="head">{b.text}</td>
+                  <td data-label="עובי" className="num">{b.thickness}</td>
+                  <td data-label="יחידות" className="num">{b.units}</td>
+                  <td data-label="מ״ר" className="num">{num2.format(b.area)}</td>
+                  <td data-label="סה״כ" className="price">
+                    {ils.format(order.lines.filter((l) => buildText(l.build, types) === b.text).reduce((sum, l) => sum + lineAreaM2(l) * linePrice(l, settings).price, 0))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Section>
 
       <Section
@@ -800,17 +795,16 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
           </button>
         </div>
       </Section>
+      <JobBottomBar
+        add={{ label: "הוספת זכוכית", title: "הוספת שורת זכוכית להזמנה", onClick: addLine }}
+        facts={[
+          { label: "יחידות", value: String(totals.units) },
+          { label: "מ״ר", value: num2.format(totals.area) },
+          ...(totals.review ? [{ label: "שורות לאימות", value: String(totals.review), tone: "warn" as const }] : []),
+        ]}
+        total={{ label: "סה״כ לפני מע״מ", value: ils.format(totals.cost) }}
+      />
       </div>
-    </div>
-  );
-}
-
-function Kpi({ label, value, tone, note }: { label: string; value: string; tone?: "warn"; note?: string }) {
-  return (
-    <div className="card p-3">
-      <div className="text-xs text-slate-500">{label}</div>
-      <div className={`text-lg font-semibold tabular-nums ${tone === "warn" ? "text-amber-700" : ""}`}>{value}</div>
-      {note && <div className="text-[11px] text-slate-400">{note}</div>}
     </div>
   );
 }

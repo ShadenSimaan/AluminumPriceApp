@@ -8,7 +8,7 @@ import { RotateCcw, Trash2 } from "lucide-react";
 import type { HardwareNeed, ProjectCosting } from "./compute";
 import type { CostingSettings, ProjectRecord } from "./types";
 import { Section, NumberField, TextField, VerifyBadge } from "./ui";
-import { ils2 } from "./format";
+import { ils, ils2 } from "./format";
 import { makatImageUrl } from "./profileImages";
 
 export function HardwareOrderTab({
@@ -153,7 +153,7 @@ export function HardwareOrderTab({
     <JobBottomBar
       add={{ label: "הוספת פרזול", onClick: () => setAdding(true) }}
       facts={[{ label: "פריטים", value: String(costing.hardware.length) }]}
-      total={{ label: "סה״כ לפני מע״מ", value: ils2.format(total), note: unpriced ? `בלי ${unpriced} פריטים שחסר להם מחיר` : undefined }}
+      total={{ label: "סה״כ לפני מע״מ", value: ils.format(total), note: unpriced ? `בלי ${unpriced} פריטים שחסר להם מחיר` : undefined }}
     />
     {adding && (
       <AddHardwareDialog
