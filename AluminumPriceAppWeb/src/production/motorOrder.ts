@@ -3,7 +3,7 @@
 // workshop adds per row the cable side, the control and notes, or overrides the capacity / quantity.
 import type { LineItem } from "../types";
 import { lineQuantity } from "../quote/pricing";
-import { isMotorAddon, pickMotor, type ShutterMotorSettings } from "../quote/shutterMotors";
+import { isMotorAddon, pickMotor, shutterWeightKg, type ShutterMotorSettings } from "../quote/shutterMotors";
 import { lineDimensionsMm, lineRef } from "./compute";
 
 export type MotorSide = "" | "right" | "left";
@@ -78,7 +78,7 @@ export function motorOrderRows(
         widthCm,
         heightCm,
         qty: e.qty ?? units,
-        weightKg: pick?.weightKg ?? 0,
+        weightKg: pick?.weightKg ?? (widthCm > 0 && heightCm > 0 ? shutterWeightKg(widthCm, heightCm, motors) : 0),
         maxKg: cap?.maxKg ?? 0,
         model: cap?.model ?? "",
         overLimit,

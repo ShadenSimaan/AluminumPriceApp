@@ -54,8 +54,11 @@ export type DivisionRules = {
     makat?: string;
     /** Profiles cut per sash from its width (drip, sill raiser…): length = sash width − minus. */
     extras: { makat: string; name: string; minus: number; qty: number }[];
-    /** Glazing beads inside the sash: 2 × (sash width − w) and 2 × (sash height − h). */
-    bead?: { makat: string; w: number; h: number };
+    /**
+     * Glazing beads inside the sash: 2 × (sash width − w) and 2 × (sash height − h). `makat` is the bead drawn in the
+     * catalog; `byThickness` (the series glazing table) picks another bead for another glass thickness — same lengths.
+     */
+    bead?: { makat: string; w: number; h: number; byThickness?: { minMm: number; maxMm: number; makat: string }[] };
   }>;
   /** Glass deduction at a glazing bar (each side), in a fixed light or a sash. */
   barGlass?: RuleValue<{ perSide: number }>;
@@ -200,7 +203,65 @@ const RULES_4500: DivisionRules = {
   ],
 };
 
-export const BUNDLED_DIVISION_RULES: DivisionRules[] = [RULES_4300, RULES_4500];
+/**
+ * 4400 — frame / sash 04221 ("משקוף/כנף"), mullion 04574 (חציץ 66). The 4400 drawings measure L and H 17.5 mm inside
+ * the frame's outer edge (frame cut L+35):
+ *   sash L-42 / H-42 (ב2)                                   → sash side 21 at the frame
+ *   sash glass L-141 / H-141 (ב2), vitrine H-H1-191 / sash H-H1-92.5 (ב40) → glass = sash − 2×49.5
+ *   sash beads L-131 / H-169 (ב2), vitrine H-H1-219.5 (ב40); 2-sash window L/2-101 / H-169 → beads = sash − 89 / − 127
+ *   drip 04220 L-102, sill raiser 04585 L-44 (ב2)          → sash − 60, sash − 2
+ *   bead by glass thickness: straight beads table, פרק ד עמ׳ 3
+ *   mullion 04574 L-46 (the workshop's template "חלון 4400 עם קבוע תחתון"; also ב40)  → end 23 at the frame
+ * The sash side at a mullion (22, from the same template: h-43-450) and a mullion meeting another mullion are not
+ * dimensioned in the catalog — marked for checking. The catalog gives no glass formula for a fixed light in a 4400
+ * frame, so fixed lights are left to the template.
+ */
+const RULES_4400: DivisionRules = {
+  series: "4400",
+  title: "קליל קלאסי 4400 — חלון ציר",
+  frameMakats: ["04221", "04290"],
+  frame: { makat: "04221", shape: T, verified: true, source: "4400 ב2: L+35, H+35" },
+  mullion: {
+    makat: "04574",
+    name: "חציץ 66",
+    shape: R,
+    end: { frame: 23, mullion: 23 },
+    verified: false,
+    source: "תבנית הסדנה 'חלון 4400 עם קבוע תחתון': L-46; 4400 ב40 (04574); בצומת חציצים — משוער",
+  },
+  sash: {
+    side: { frame: 21, mullion: 22 },
+    glassPerSide: 49.5,
+    shape: T,
+    makat: "04221",
+    extras: [
+      { makat: "04220", name: "אף מים", minus: 60, qty: 1 },
+      { makat: "04585", name: "הגדלת עומד מים", minus: 2, qty: 1 },
+    ],
+    bead: {
+      makat: "02775",
+      w: 89,
+      h: 127,
+      byThickness: [
+        { minMm: 0, maxMm: 6, makat: "02775" },
+        { minMm: 7, maxMm: 10, makat: "02942" },
+        { minMm: 11, maxMm: 16, makat: "02776" },
+        { minMm: 17, maxMm: 20, makat: "03296" },
+        { minMm: 21, maxMm: 24, makat: "04576" },
+        { minMm: 25, maxMm: 30, makat: "03674" },
+        { minMm: 31, maxMm: 33.5, makat: "04876" },
+      ],
+    },
+    verified: false,
+    source: "4400 ב2: כנף L-42, זיגוג L-141, סרגלים L-131/H-169, אף מים L-102, 04585 L-44; ב40: H-H1-92.5/191/219.5; צד החציץ 22 — מתבנית הסדנה",
+  },
+  notes: [
+    "בקבוע בתוך משקוף 4400 אין בקטלוג נוסחת זכוכית — חלון עם קבוע נחתך לפי התבנית.",
+    "תבניות הסדנה עם סרגל גבוה 05212 (זיגוג בידודי) מנכות 80 מהכנף — שונה מטבלת הסרגלים הישרים בקטלוג; ניתן לשנות כאן.",
+  ],
+};
+
+export const BUNDLED_DIVISION_RULES: DivisionRules[] = [RULES_4300, RULES_4500, RULES_4400];
 
 export function divisionRulesFor(series: string | undefined, custom: DivisionRules[] = []): DivisionRules | undefined {
   if (!series) return undefined;

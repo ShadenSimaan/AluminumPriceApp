@@ -55,7 +55,7 @@ export function ProfileOrderTab({
 
   return (
     <Section
-      title="הזמנת פרופילים"
+      title="הזמנת חומר"
       subtitle={`מוטות שלמים לכל מק״ט לפי מיטוב החיתוך (מוט ${num1.format(settings.cutting.stockLengthMm / 1000)} מ׳, אלא אם הוגדר אחרת לפרופיל). העלות בפרויקט מחושבת מאותם מוטות — לא מק״ג נטו.`}
       actions={
         <>

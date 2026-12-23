@@ -40,6 +40,7 @@ export function jobGlassRows(state: Pick<AppState, "production" | "profiles">, q
 export function linesFromRows(rows: GlassRow[], defaultTypeId: string): GlassOrderLine[] {
   return rows.map((r) => ({
     id: newId(),
+    rowKey: r.key,
     reference: r.reference,
     location: r.location,
     series: r.series,

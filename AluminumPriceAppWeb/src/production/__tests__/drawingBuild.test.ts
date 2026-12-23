@@ -245,3 +245,50 @@ describe("build from the drawing — 4500 (catalog ב10–11)", () => {
     expect(r.build.issues.some((i) => i.text.includes("טרם אומתו"))).toBe(true);
   });
 });
+
+// Klil 4400: frame and sash are the same profile (04221); two tilt & turn sashes with a mullion 04574 between them.
+describe("build from the drawing — 4400", () => {
+  const settings = structuredClone(DEFAULT_COSTING_SETTINGS);
+  const catalog = effectiveCatalog(settings);
+  const template = catalog.templateById.get("t96")!; // has the mullion 04574
+  const rules = divisionRulesFor("4400")!;
+  const L = 1500, H = 1400;
+  const two = (a: PanelNode["operation"], b: PanelNode["operation"]): LineItem => ({
+    ...item,
+    id: "w3",
+    configuration: {
+      ...configuration,
+      layout: {
+        kind: "frameSplit",
+        id: "c",
+        direction: "columns",
+        children: [
+          { sizeCm: 75, node: panel("a", a) },
+          { sizeCm: 75, node: panel("b", b) },
+        ],
+      },
+    },
+  });
+  const makatOf = (id: string) => catalog.profiles.get(id)!.makat.replace(/^0+/, "");
+
+  it("keeps the frame, rebuilds the sashes from the same profile, and picks the bead by glass thickness", () => {
+    const r = buildFromDrawing({ item: two("tilt_turn", "tilt_turn"), series: "4400", rules, template, catalog, widthMm: L, heightMm: H, glassMm: 6 });
+    if (!r.ok) throw new Error(r.reason);
+    const lengths = (makat: string) =>
+      r.build.template.parts.filter((p) => makatOf(p.profileId) === makat).flatMap((p) => Array(p.qty).fill(Number(p.eq)) as number[]).sort((a, b) => a - b);
+    const sw = 750 - 21 - 22;
+    expect(lengths("4221")).toEqual([sw, sw, sw, sw, H - 42, H - 42, H - 42, H - 42, L + 35, L + 35, H + 35, H + 35].sort((a, b) => a - b));
+    expect(lengths("4574")).toEqual([H - 46]);
+    expect(lengths("2775")).toEqual([sw - 89, sw - 89, sw - 89, sw - 89, H - 42 - 127, H - 42 - 127, H - 42 - 127, H - 42 - 127].sort((a, b) => a - b));
+    expect(lengths("4220")).toEqual([sw - 60, sw - 60]);
+    expect(r.build.template.glass.map((g) => `${g.eqW}x${g.eqH}`)).toEqual([`${sw - 99}x${H - 42 - 99}`, `${sw - 99}x${H - 42 - 99}`]);
+    expect(r.build.issues.some((i) => i.text.includes("רשת אינה נבנית"))).toBe(true);
+    const thick = buildFromDrawing({ item: two("tilt_turn", "tilt_turn"), series: "4400", rules, template, catalog, widthMm: L, heightMm: H, glassMm: 24 });
+    expect(thick.ok && thick.build.template.parts.some((p) => makatOf(p.profileId) === "4576")).toBe(true);
+  });
+
+  it("leaves a 4400 fixed light to the template (no catalog glass formula)", () => {
+    const r = buildFromDrawing({ item: two("fixed", "tilt_turn"), series: "4400", rules, template, catalog, widthMm: L, heightMm: H, glassMm: 6 });
+    expect(r.ok).toBe(false);
+  });
+});

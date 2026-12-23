@@ -50,7 +50,7 @@ export function CuttingView({ costing, settings, onExport, onOpenSettings }: { c
 
   return (
     <Section
-      title="מיטוב חיתוך פרופילים"
+      title="מידות חיתוך"
       subtitle={`מוטות ${c.stockLengthMm} מ״מ · מסור ${c.kerfMm} מ״מ · חיתוך קצוות ${c.trimMm} מ״מ מכל צד · שארית לשימוש מ-${c.minReusableMm} מ״מ`}
       actions={
         <>
@@ -63,7 +63,7 @@ export function CuttingView({ costing, settings, onExport, onOpenSettings }: { c
           </button>
           <button type="button" className="btn btn-primary" onClick={onExport} disabled={!groups.length}>
             <FileDown className="w-4 h-4" aria-hidden />
-            רשימת חיתוך PDF
+            מידות חיתוך PDF
           </button>
         </>
       }

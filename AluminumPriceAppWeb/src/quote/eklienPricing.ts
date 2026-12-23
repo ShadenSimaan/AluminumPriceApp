@@ -47,6 +47,8 @@ export const EKLIEN_SERIES: EklienSeries[] = [
       { label: "מקום לזכוכית", value: "31 מ״מ" },
       { label: "זכוכית", value: "5+22A+5 מ״מ" },
     ],
+    // The list prices a sliding screen only for the windows ($25, SWR90-2); for the doors it is a reference price.
+    screen: { window: 25, text: "רשת נגררת נגד חרקים" },
     liftSlideAvailable: true,
   },
   {
@@ -63,6 +65,8 @@ export const EKLIEN_SERIES: EklienSeries[] = [
       { label: "מקום לזכוכית", value: "31 מ״מ" },
       { label: "זכוכית", value: "5+22A+5 מ״מ" },
     ],
+    // The list prices a sliding screen only for the windows ($25, SWR90-2); for the doors it is a reference price.
+    screen: { window: 25, text: "רשת נגררת נגד חרקים" },
     liftSlideAvailable: true,
   },
   {
@@ -163,7 +167,7 @@ export const EKLIEN_GLASS_OPTIONS: { id: EklienGlassOptionId; name: string; usdP
 /** Blinds (צילון) fitted in the window, USD per m² of the window. */
 export const EKLIEN_BLINDS = { name: "צילון", usdPerM2: 65 };
 
-export type EklienExtraId = "blindsMotor" | "extBlind" | "extBlindMotor" | "foldingMesh" | "cmechWindow" | "cmechSlidingDoor";
+export type EklienExtraId = "blindsMotor" | "extBlind" | "extBlindMotor" | "foldingMesh" | "cmechWindow" | "cmechSlidingDoor" | "retractM2" | "retractUnit";
 
 /** Other priced additions from the KLEIN configuration list (USD). */
 export const EKLIEN_EXTRAS: { id: EklienExtraId; name: string; unit: string; usd: number }[] = [
@@ -173,7 +177,58 @@ export const EKLIEN_EXTRAS: { id: EklienExtraId; name: string; unit: string; usd
   { id: "foldingMesh", name: "רשת מתקפלת (פליסה)", unit: "מ״ר", usd: 70 },
   { id: "cmechWindow", name: "שדרוג פרזול CMECH לחלון", unit: "כנף", usd: 50 },
   { id: "cmechSlidingDoor", name: "שדרוג פרזול CMECH לדלת הזזה", unit: "דלת", usd: 100 },
+  { id: "retractM2", name: "רשת נגללת (דגם לפי מ״ר)", unit: "מ״ר", usd: 80 },
+  { id: "retractUnit", name: "רשת נגללת (דגם ליחידה)", unit: "יח׳", usd: 30 },
 ];
+
+/**
+ * Prices that are not on the general price list: taken from one project's quotation or a separate agreement, or
+ * whose model / calculation the supplier has not confirmed. Each stays marked for internal review (never on the
+ * customer's documents) until it is confirmed in the EKLIEN settings (EklienPriceOverrides.confirmed).
+ * Keys are the option ids of eklienOptions.ts.
+ */
+export const EKLIEN_PRICE_REVIEW: Record<string, string> = {
+  "extra:cmechWindow": "מחיר מהצעת מחיר לתצורת AWR75 מסוימת — לא מחירון כללי",
+  "extra:cmechSlidingDoor": "מחיר מהצעות מחיר לתצורות מסוימות — לא מחירון כללי",
+  "extra:blindsMotor": "מחיר מהצעת מחיר לתצורה מסוימת — לא מחירון כללי",
+  "screen:sliding-door": "רשת נגררת לדלתות SLM — $25 לרשת לפי מחירון SWR90-2; לאשר עם הספק מחיר לדלת גדולה",
+  "extra:retractM2": "רשת נגללת — לאשר את הדגם עם הספק ($80 למ״ר או $30 ליחידה)",
+  "extra:retractUnit": "רשת נגללת — לאשר את הדגם עם הספק ($80 למ״ר או $30 ליחידה)",
+  "glass:ig-6-20-6": "6+20A+6 — מחיר מהסכם נפרד, לא במחירון",
+  "glass:upgrade": "תוספת זכוכית = הפרש ממחיר הזכוכית הכלולה — החישוב לא אושר על ידי הספק",
+  "mech:tilt-turn-AWR88": "Tilt & Turn ב-AWR88 — התאמה ומחיר לא אושרו",
+};
+
+/** Ids confirmed in the settings (EklienPriceOverrides.confirmed): no longer flagged for review. */
+const CONFIRMED = new Set<string>();
+
+/** The review note of a price, or undefined when it is a price-list price or was confirmed in the settings. */
+export function eklienReviewNote(id: string): string | undefined {
+  return CONFIRMED.has(id) ? undefined : EKLIEN_PRICE_REVIEW[id];
+}
+
+export type EklienPriceUnit = "m2" | "unit" | "sash" | "set" | "door";
+
+/** An addition typed in the EKLIEN settings (handles, special screens, accessories not on the printed list). */
+export type EklienCustomOption = {
+  id: string;
+  category: "mechanism" | "handle" | "screen" | "blinds" | "shading" | "motor" | "extra";
+  nameHe: string;
+  model?: string;
+  descriptionHe: string;
+  benefitHe: string;
+  /** Supplier price, USD; 0 = included. */
+  usd: number;
+  unit: EklienPriceUnit;
+  /** Compatible series ids; empty = all series. */
+  series: string[];
+  status: "included" | "required" | "optional";
+  /** False = price not confirmed as a standard supplier rate (marked for review). */
+  confirmed: boolean;
+};
+
+/** The additions typed in the settings, as currently saved (set by applyEklienSettings). */
+export const EKLIEN_CUSTOM_OPTIONS: EklienCustomOption[] = [];
 
 /** Lift & Slide hardware sets, USD per set. */
 export const EKLIEN_LIFT_SLIDE_SETS: { id: string; name: string; usd: number }[] = [
@@ -210,6 +265,8 @@ export type EklienPriceOverrides = {
   blinds?: number;
   /** EKLIEN_EXTRAS and EKLIEN_LIFT_SLIDE_SETS by id, USD. */
   extras?: Record<string, number>;
+  /** EKLIEN_PRICE_REVIEW ids confirmed as standard supplier rates (no longer marked for review). */
+  confirmed?: string[];
 };
 
 type SeriesBase = Pick<EklienSeries, "usdPerM2" | "minM2PerPanel" | "operableSash" | "screen">;
@@ -253,6 +310,14 @@ export function applyEklienPriceOverrides(o: EklienPriceOverrides | undefined) {
   CASEMENT_MIN_M2.door = okNum(o?.casementMin?.door) ? o!.casementMin!.door : BASE_CASEMENT_MIN.door;
   EKLIEN_BLINDS.usdPerM2 = okNum(o?.blinds) ? o!.blinds : BASE_BLINDS;
   for (const x of [...EKLIEN_EXTRAS, ...EKLIEN_LIFT_SLIDE_SETS]) x.usd = okNum(o?.extras?.[x.id]) ? o!.extras![x.id] : BASE_EXTRAS.get(x.id)!;
+  CONFIRMED.clear();
+  for (const id of o?.confirmed ?? []) CONFIRMED.add(id);
+}
+
+/** Make the whole EKLIEN settings current: prices, confirmations and the additions typed in the settings. */
+export function applyEklienSettings(d: Pick<EklienDefaults, "prices" | "customOptions"> | undefined) {
+  applyEklienPriceOverrides(d?.prices);
+  EKLIEN_CUSTOM_OPTIONS.splice(0, EKLIEN_CUSTOM_OPTIONS.length, ...(d?.customOptions ?? []));
 }
 
 /** USD price of an addition (EKLIEN_EXTRAS or a lift & slide set) as currently set. */
@@ -285,6 +350,8 @@ export function normalizeEklienPriceOverrides(raw: unknown): EklienPriceOverride
   if (okNum(o.blinds)) out.blinds = o.blinds;
   const extras = pick(o.extras, BASE_EXTRAS);
   if (extras) out.extras = extras;
+  const confirmed = Array.isArray(o.confirmed) ? [...new Set(o.confirmed.filter((id) => typeof id === "string" && id in EKLIEN_PRICE_REVIEW))] : [];
+  if (confirmed.length) out.confirmed = confirmed;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -332,6 +399,12 @@ export type EklienLineConfig = {
   extBlindMotor?: boolean;
   /** Folding (plissé) mesh, per m². */
   foldingMesh?: boolean;
+  /** Retractable (roller) screen, by the model the supplier confirms: priced per m² or per unit. */
+  retractableScreen?: "m2" | "unit";
+  /** Handle (an EKLIEN_CUSTOM_OPTIONS id of category "handle"); unset = the series' standard handle. */
+  handleId?: string;
+  /** Additions typed in the settings (EKLIEN_CUSTOM_OPTIONS id → count per unit; 1 for per-m² options). */
+  custom?: Record<string, number>;
   /** USD per unit for lift-and-slide hardware (priced by the supplier on request). */
   liftSlideUsd: number;
   /** Any other supplier cost per unit, USD. */
@@ -350,6 +423,15 @@ export type EklienDefaults = {
   prices?: EklienPriceOverrides;
   /** Settings revision: 1 = rate 3.65 and markup 40% became the defaults. */
   rev?: number;
+  /** Additions typed in the settings (handles, special screens…). */
+  customOptions?: EklienCustomOption[];
+  /**
+   * Pictures uploaded in the settings, by option id (data URLs, at most ~480 px). Kept once here and used by every
+   * quotation (the quotations keep only the option ids).
+   */
+  images?: Record<string, string>;
+  /** Options hidden from the customer catalog's "upgrades" section (by option id). */
+  hiddenUpgrades?: string[];
 };
 
 export const DEFAULT_EKLIEN_DEFAULTS: EklienDefaults = { usdToIls: 3.65, markupPercent: 40, rev: 1 };
@@ -364,7 +446,35 @@ export function normalizeEklienDefaults(raw: unknown): EklienDefaults {
     markupPercent: old ? DEFAULT_EKLIEN_DEFAULTS.markupPercent : num(o.markupPercent, DEFAULT_EKLIEN_DEFAULTS.markupPercent),
     rev: 1,
     ...(normalizeEklienPriceOverrides(o.prices) ? { prices: normalizeEklienPriceOverrides(o.prices) } : {}),
+    ...(normalizeCustomOptions(o.customOptions).length ? { customOptions: normalizeCustomOptions(o.customOptions) } : {}),
+    ...(o.images && typeof o.images === "object"
+      ? { images: Object.fromEntries(Object.entries(o.images).filter(([k, v]) => typeof k === "string" && typeof v === "string" && /^(data:image\/|\/)/.test(v))) }
+      : {}),
+    ...(Array.isArray(o.hiddenUpgrades) ? { hiddenUpgrades: o.hiddenUpgrades.filter((x): x is string => typeof x === "string") } : {}),
   };
+}
+
+const CUSTOM_CATEGORIES = new Set(["mechanism", "handle", "screen", "blinds", "shading", "motor", "extra"]);
+const UNITS = new Set(["m2", "unit", "sash", "set", "door"]);
+
+function normalizeCustomOptions(raw: unknown): EklienCustomOption[] {
+  if (!Array.isArray(raw)) return [];
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  return raw
+    .filter((x) => x && typeof x === "object" && typeof x.id === "string" && str(x.nameHe).trim())
+    .map((x) => ({
+      id: x.id,
+      category: CUSTOM_CATEGORIES.has(x.category) ? x.category : "extra",
+      nameHe: str(x.nameHe),
+      ...(str(x.model) ? { model: str(x.model) } : {}),
+      descriptionHe: str(x.descriptionHe),
+      benefitHe: str(x.benefitHe),
+      usd: typeof x.usd === "number" && isFinite(x.usd) && x.usd >= 0 ? x.usd : 0,
+      unit: UNITS.has(x.unit) ? x.unit : "unit",
+      series: Array.isArray(x.series) ? x.series.filter((s: unknown): s is string => typeof s === "string") : [],
+      status: x.status === "included" || x.status === "required" ? x.status : "optional",
+      confirmed: x.confirmed === true,
+    }));
 }
 
 export function findEklienSeries(id: string | undefined): EklienSeries | undefined {
@@ -435,6 +545,11 @@ export function computeEklienQuote(cfg: EklienLineConfig, widthCm: number, heigh
   const areaM2 = Math.max(0, widthCm) * Math.max(0, heightCm) / 10000;
   const parts: EklienCostPart[] = [];
   const confirm: string[] = [];
+  /** A price taken from one quotation / agreement, or not confirmed: marked for internal review. */
+  const review = (id: string) => {
+    const note = eklienReviewNote(id);
+    if (note && !confirm.includes(note)) confirm.push(note);
+  };
   let chargeableM2: number;
 
   if (series.kind === "casement") {
@@ -448,14 +563,17 @@ export function computeEklienQuote(cfg: EklienLineConfig, widthCm: number, heigh
       const kind = cfg.product === "door" ? "פרזול CMECH" : tt ? "Tilt & Turn, פרזול HOPO" : "פרזול HOPO";
       parts.push({ label: `${sashes} כנפיים נפתחות × $${each} (${kind})`, usd: sashes * each, name: `כנפיים נפתחות (${kind})`, count: sashes, unitUsd: each });
       if (tt) {
-        if (series.tiltTurnUsd == null) confirm.push(`Tilt & Turn ב-${series.name} — לאשר עם הספק`);
-        else if (series.tiltTurnUsd > 0) parts.push({ label: `Tilt & Turn — ${sashes} × $${series.tiltTurnUsd}`, usd: sashes * series.tiltTurnUsd, name: "תוספת Tilt & Turn", count: sashes, unitUsd: series.tiltTurnUsd });
+        if (series.tiltTurnUsd == null) {
+          if (!EKLIEN_PRICE_REVIEW[`mech:tilt-turn-${series.id}`]) confirm.push(`Tilt & Turn ב-${series.name} — לאשר עם הספק`);
+        } else if (series.tiltTurnUsd > 0) parts.push({ label: `Tilt & Turn — ${sashes} × $${series.tiltTurnUsd}`, usd: sashes * series.tiltTurnUsd, name: "תוספת Tilt & Turn", count: sashes, unitUsd: series.tiltTurnUsd });
       }
+      if (tt && series.tiltTurnUsd == null) review(`mech:tilt-turn-${series.id}`);
       if (cfg.cmech && cfg.product === "window") {
         if (!series.cmechWindowUpgrade) confirm.push(`שדרוג CMECH לחלון ${series.name} — לאשר עם הספק`);
         else {
           const up = eklienExtraUsd("cmechWindow");
           parts.push({ label: `שדרוג CMECH — ${sashes} × $${up}`, usd: sashes * up, name: "שדרוג פרזול CMECH", count: sashes, unitUsd: up });
+          review("extra:cmechWindow");
         }
       }
     }
@@ -472,13 +590,18 @@ export function computeEklienQuote(cfg: EklienLineConfig, widthCm: number, heigh
     if (cfg.cmech && series.kind === "sliding_door") {
       const up = eklienExtraUsd("cmechSlidingDoor");
       parts.push({ label: `שדרוג CMECH — $${up}`, usd: up, name: "שדרוג פרזול CMECH", count: 1, unitUsd: up });
+      review("extra:cmechSlidingDoor");
     }
   }
 
   const glass = cfg.glassId === "standard" ? undefined : EKLIEN_GLASS.find((g) => g.id === cfg.glassId);
   if (glass) {
     const diff = Math.max(0, glass.usdPerM2 - standardGlassPrice(series));
-    if (diff > 0) parts.push({ label: `זכוכית ${glass.name} — תוספת $${diff} למ״ר`, usd: diff * chargeableM2, name: `תוספת זכוכית ${glass.name}`, count: r2(chargeableM2), unit: "מ״ר", unitUsd: diff });
+    if (diff > 0) {
+      parts.push({ label: `זכוכית ${glass.name} — תוספת $${diff} למ״ר`, usd: diff * chargeableM2, name: `תוספת זכוכית ${glass.name}`, count: r2(chargeableM2), unit: "מ״ר", unitUsd: diff });
+      review(`glass:${glass.id}`);
+      review("glass:upgrade");
+    }
   }
   for (const id of cfg.glassOptions) {
     const opt = EKLIEN_GLASS_OPTIONS.find((o) => o.id === id);
@@ -488,7 +611,8 @@ export function computeEklienQuote(cfg: EklienLineConfig, widthCm: number, heigh
   const screens = Math.max(0, Math.floor(cfg.screens));
   if (screens && series.screen && !series.screen.included) {
     const each = series.kind === "casement" ? series.screen[cfg.product] ?? 0 : series.screen.window ?? 0;
-    if (each) parts.push({ label: `${screens} רשתות × $${each}`, usd: screens * each, name: "רשתות", count: screens, unitUsd: each });
+    if (each) parts.push({ label: `${screens} רשתות × $${each}`, usd: screens * each, name: series.kind === "casement" ? "רשתות" : "רשתות נגררות", count: screens, unitUsd: each });
+    if (each && series.kind === "sliding_door") review("screen:sliding-door");
   }
   if (cfg.blinds && EKLIEN_BLINDS.usdPerM2 > 0 && areaM2 > 0) {
     const each = EKLIEN_BLINDS.usdPerM2;
@@ -497,6 +621,7 @@ export function computeEklienQuote(cfg: EklienLineConfig, widthCm: number, heigh
     if (motors) {
       const m = eklienExtraUsd("blindsMotor");
       parts.push({ label: `${motors} מנועים לצילון × $${m}`, usd: motors * m, name: "מנוע לצילון", count: motors, unitUsd: m });
+      review("extra:blindsMotor");
     }
   }
   if (cfg.extBlind && areaM2 > 0) {
@@ -510,6 +635,30 @@ export function computeEklienQuote(cfg: EklienLineConfig, widthCm: number, heigh
   if (cfg.foldingMesh && areaM2 > 0) {
     const each = eklienExtraUsd("foldingMesh");
     parts.push({ label: `רשת מתקפלת — ${r2(areaM2)} מ״ר × $${each}`, usd: areaM2 * each, name: "רשת מתקפלת", count: r2(areaM2), unit: "מ״ר", unitUsd: each });
+  }
+  if (cfg.retractableScreen && areaM2 > 0) {
+    const perM2 = cfg.retractableScreen === "m2";
+    const each = eklienExtraUsd(perM2 ? "retractM2" : "retractUnit");
+    const count = perM2 ? r2(areaM2) : 1;
+    parts.push({ label: `רשת נגללת — ${count}${perM2 ? " מ״ר" : ""} × $${each}`, usd: count * each, name: "רשת נגללת", count, ...(perM2 ? { unit: "מ״ר" } : {}), unitUsd: each });
+    review(perM2 ? "extra:retractM2" : "extra:retractUnit");
+  }
+  const sashCount = series.kind === "casement" ? Math.max(0, Math.floor(cfg.operableSashes)) : Math.max(1, Math.floor(cfg.panels) || 1);
+  const customIds = [...(cfg.handleId ? [cfg.handleId] : []), ...Object.keys(cfg.custom ?? {}).filter((id) => id !== cfg.handleId)];
+  for (const id of customIds) {
+    const opt = EKLIEN_CUSTOM_OPTIONS.find((o) => o.id === id);
+    if (!opt || (opt.series.length && !opt.series.includes(series.id))) continue;
+    const typed = Math.max(0, cfg.custom?.[id] ?? 0);
+    if (id !== cfg.handleId && !typed && opt.status !== "required") continue;
+    const count = opt.unit === "m2" ? r2(areaM2) : opt.unit === "sash" ? (typed || sashCount) : Math.max(1, typed);
+    const unitLabel = opt.unit === "m2" ? "מ״ר" : opt.unit === "sash" ? "כנפיים" : undefined;
+    if (opt.usd > 0 && count > 0) {
+      parts.push({ label: `${opt.nameHe} — ${count}${unitLabel ? ` ${unitLabel}` : ""} × $${opt.usd}`, usd: count * opt.usd, name: opt.nameHe, count, ...(unitLabel ? { unit: unitLabel } : {}), unitUsd: opt.usd });
+    }
+    if (!opt.confirmed && opt.usd > 0) {
+      const note = `${opt.nameHe} — מחיר שלא אושר כמחירון ספק`;
+      if (!confirm.includes(note)) confirm.push(note);
+    }
   }
   if (cfg.extraUsd > 0) parts.push({ label: "תוספת ספק נוספת", usd: cfg.extraUsd, name: "תוספת", count: 1, unitUsd: cfg.extraUsd });
 
@@ -575,7 +724,12 @@ export function eklienDetails(cfg: EklienLineConfig): string {
   if (cfg.blinds) parts.push((cfg.blindsMotors ?? 0) > 0 ? "צילון בין הזכוכיות עם מנוע" : "צילון בין הזכוכיות");
   if (cfg.extBlind) parts.push(cfg.extBlindMotor ? "תריס גלילה חיצוני חשמלי" : "תריס גלילה חיצוני");
   if (cfg.foldingMesh) parts.push("רשת מתקפלת");
+  if (cfg.retractableScreen) parts.push("רשת נגללת");
   if (cfg.cmech) parts.push("פרזול CMECH");
+  for (const id of [...(cfg.handleId ? [cfg.handleId] : []), ...Object.keys(cfg.custom ?? {}).filter((k) => k !== cfg.handleId && (cfg.custom?.[k] ?? 0) > 0)]) {
+    const opt = EKLIEN_CUSTOM_OPTIONS.find((o) => o.id === id);
+    if (opt && (!opt.series.length || opt.series.includes(series.id))) parts.push(opt.model ? `${opt.nameHe} (${opt.model})` : opt.nameHe);
+  }
   if (cfg.liftSlide && cfg.liftSlideSet) {
     const set = EKLIEN_LIFT_SLIDE_SETS.find((x) => x.id === cfg.liftSlideSet);
     if (set) parts.push(`הרמה והזזה ${set.name.split(" — ")[0]}`);

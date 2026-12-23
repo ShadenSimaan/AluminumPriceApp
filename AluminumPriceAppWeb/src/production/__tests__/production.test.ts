@@ -121,9 +121,10 @@ describe("project costing", () => {
     expect(result.costs.aluminum).toBeGreaterThan(0);
     expect(result.revenue).toBeCloseTo(1800 * 1.76 * 1.73, 0);
     expect(result.profit).toBeCloseTo(result.revenue - result.costs.total, 6);
-    // Unpriced hardware is estimated (never ₪0) and listed with what is uncertain.
+    // Hardware on the Klil list is costed at its list price; the rest is estimated (never ₪0) and listed.
     expect(result.costs.hardware).toBeGreaterThan(0);
-    expect(result.costs.estimatedBy.hardware).toBeCloseTo(result.costs.hardware, 6);
+    expect(result.costs.estimatedBy.hardware).toBeGreaterThan(0);
+    expect(result.costs.estimatedBy.hardware).toBeLessThan(result.costs.hardware);
     expect(result.estimates.some((e) => e.category === "hardware" && e.what.includes("פרזול"))).toBe(true);
     expect(result.missing.some((m) => m.includes("פרזול"))).toBe(true);
   });

@@ -138,7 +138,7 @@ export function ProfileAnalysisPanel({ profiles, manufacturers, settings, onRepl
                 })}
               </div>
               <div className="text-xs text-slate-500 mt-2">
-                ירוק = יש תבניות חיתוך (Alumin-Packer). כתום = אין עדיין תבניות לסדרה — אפשר להוסיף תבנית במחירון הייצור.
+                ירוק = יש תבניות חיתוך (Alumin-Packer). כתום = אין עדיין תבניות לסדרה — אפשר להוסיף תבנית בהגדרות חיתוך.
               </div>
             </div>
           </div>
@@ -147,7 +147,7 @@ export function ProfileAnalysisPanel({ profiles, manufacturers, settings, onRepl
             <div className="grid gap-2">
               <IssueList title="לתיקון" tone="text-rose-700" issues={errors} name={name} onOpen={onOpenProfile} />
               <IssueList title="לבדיקה" tone="text-amber-700" issues={warns} name={name} onOpen={onOpenProfile} />
-              <IssueList title="נתונים חסרים במחירון הייצור" tone="text-slate-600" issues={infos} name={name} onOpen={onOpenProfile} collapsed />
+              <IssueList title="מחירי ייצור חסרים" tone="text-slate-600" issues={infos} name={name} onOpen={onOpenProfile} collapsed />
             </div>
           )}
 
@@ -313,7 +313,7 @@ export function ProfileSpecEditor({
       {product && (
         <div className="rounded-lg border border-slate-200 bg-white p-2.5 grid gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-slate-800">קישור לחיתוך פרופילים</span>
+            <span className="font-medium text-slate-800">קישור למידות חיתוך</span>
             <select className="spec-input w-auto" value={spec.production.series ?? ""} onChange={(e) => setProduction(e.target.value || undefined)}>
               <option value="">— ללא תבניות —</option>
               {productionSeries.map((s) => (
@@ -334,7 +334,7 @@ export function ProfileSpecEditor({
           {!spec.production.series && (
             <div className="text-xs text-amber-700">
               {spec.series ? `אין תבניות חיתוך לסדרה ${spec.series} בקטלוג (Alumin-Packer). ` : ""}
-              אפשר להוסיף תבנית במחירון הייצור ← תבניות, ואז לבחור אותה כאן.
+              אפשר להוסיף תבנית במידות חיתוך ← הגדרות חיתוך, ואז לבחור אותה כאן.
             </div>
           )}
           {seriesTemplates.length > 0 && (
@@ -357,7 +357,7 @@ export function ProfileSpecEditor({
             <div className="text-xs text-slate-500">
               בדף ״ייצור ועלויות״ תיבחר תבנית מתוך המסומנות לפי מספר הכנפיים בשרטוט.
               {settings.kgPriceBySeries[spec.production.series] == null && (
-                <span className="text-amber-700"> חסר מחיר לק״ג לסדרה {spec.production.series} במחירון הייצור.</span>
+                <span className="text-amber-700"> חסר מחיר לק״ג לסדרה {spec.production.series} (הגדרות פרופילים).</span>
               )}
             </div>
           )}

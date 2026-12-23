@@ -6,6 +6,7 @@ import type { MarketCacheEntry, MarketLineInputs, MarketLineSnapshot, MarketSett
 import type { ProductionState } from "./production/types";
 import type { ProfileSpec } from "./quote/profileSpec";
 import type { EklienDefaults, EklienLineConfig } from "./quote/eklienPricing";
+import type { EklienCatalogSettings } from "./quote/eklienOptions";
 
 /** Document kind for PDF / saved file identity (priced documents only) */
 export type DocumentType = "quote" | "payment_request";
@@ -14,7 +15,7 @@ export type DocumentType = "quote" | "payment_request";
 export type PdfDocumentKind = DocumentType | "supplier_rfq" | ProductionDocumentKind;
 
 /** Internal production documents (never sent to the customer). */
-export type ProductionDocumentKind = "glass_order" | "hardware_order" | "profile_order" | "motor_order" | "preframe_order" | "cutting_list" | "cost_report" | "customer_costs";
+export type ProductionDocumentKind = "glass_order" | "hardware_order" | "profile_order" | "motor_order" | "preframe_order" | "box_order" | "shutter_order" | "cutting_list" | "cost_report" | "customer_costs";
 
 export const PRODUCTION_DOCUMENT_LABELS: Record<ProductionDocumentKind, string> = {
   glass_order: "הזמנות זכוכית",
@@ -22,6 +23,8 @@ export const PRODUCTION_DOCUMENT_LABELS: Record<ProductionDocumentKind, string> 
   profile_order: "הזמנות פרופילים",
   motor_order: "הזמנות מנועים",
   preframe_order: "הזמנות פריקסטים",
+  box_order: "הזמנות ארגזים",
+  shutter_order: "הזמנות תריסים",
   cutting_list: "רשימות חיתוך",
   cost_report: "דוחות עלויות",
   customer_costs: "דוחות הוצאות ללקוח",
@@ -117,6 +120,10 @@ export type Addon = {
   sizedNote?: string;
   /** Line add-on created by the automatic motor (no motor add-on in the settings): priced by size like the others. */
   autoMotor?: boolean;
+  /** Ticked by a configuration rule (quote/productConfig withAutoAddons); unticked again when the rule no longer holds. */
+  autoRule?: "tilt_turn";
+  /** Unticked by hand on this line: the configuration rule does not tick it again. */
+  manualOff?: boolean;
 };
 
 export type FreeFormAddition = {
@@ -213,6 +220,8 @@ export type Quote = {
   seriesAppendix?: SeriesAppendixSettings;
   /** Glass options explanation at the end of the PDF (absent = shown). */
   glassOptionsSection?: boolean;
+  /** EKLIEN "קטלוג המוצרים שלך" / "אפשרויות שדרוג" at the end of the quotation (absent = both shown). */
+  eklienCatalog?: EklienCatalogSettings;
   /** "Original Kalil hardware" note on the main page (absent = shown). */
   originalHardwareNote?: boolean;
   totals: { sub: number; tax: number; grand: number };
@@ -223,7 +232,9 @@ export type Quote = {
 };
 
 export type AppUIState = {
-  tab: "dashboard" | "quote" | "quotes" | "customers" | "customer" | "rfq" | "catalog" | "settings" | "production" | "costCatalog" | "glassOrders" | "profileOrders" | "hardwareOrders" | "motorOrders" | "preframeOrders" | "cuttingJobs";
+  tab: "home" | "jobHome" | "boxOrders" | "shutterOrders" | "dashboard" | "quote" | "quotes" | "customers" | "customer" | "rfq" | "catalog" | "settings" | "production" | "glassOrders" | "profileOrders" | "hardwareOrders" | "motorOrders" | "preframeOrders" | "cuttingJobs" | "projects" | "analytics";
+  /** Approved job open under עבודות ביצוע (its sections are the production / order tabs and בקשות לספק). */
+  projectQuoteId?: string;
   /** Customer whose card (כרטיס לקוח) is open — the customer the user is working on. */
   customerId?: string;
   /** Saved quotation shown on the production / costing page. */
@@ -269,6 +280,8 @@ export type AppCurrentState = {
   seriesAppendix: SeriesAppendixSettings;
   /** Glass options explanation at the end of the customer PDF. */
   glassOptionsSection: boolean;
+  /** EKLIEN customer catalog and upgrades (absent = both shown). */
+  eklienCatalog?: EklienCatalogSettings;
   /** "Original Kalil hardware" note on the main customer page. */
   originalHardwareNote: boolean;
 };

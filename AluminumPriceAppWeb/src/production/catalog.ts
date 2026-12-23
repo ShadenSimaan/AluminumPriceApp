@@ -27,12 +27,17 @@ import { OPENING_KINDS } from "./types";
 import { templateKind } from "./matching";
 import { setUploadedMakatImages } from "./profileImages";
 import { KLIL_WEIGHT_CORRECTIONS, withKlilSystem } from "./klilSystem";
+import { withAlumilSystem } from "./alumilSystem";
+import { withPriceLists } from "./priceLists";
 import type { LinkCatalog } from "../quote/profileSpec";
 import { GRAZIANI_ACCESSORIES, GRAZIANI_RULES, HARDWARE_RULES_VERSION, LEGACY_RULE_ID } from "./graziani";
 import { BUNDLED_GLASS_CONFIGS, DEFAULT_GLASS_PRICES, GLASS_CONFIGS_VERSION, findGlassConfig, glassConfigCode, normalizeBuild } from "./glassRules";
 
-/** Alumin-Packer export with the Klil professional-centre layer (klilSystem.ts). */
-export const KLIL_CATALOG = withKlilSystem(seed as KlilCatalog);
+/**
+ * Alumin-Packer export with the Klil professional-centre layer (klilSystem.ts), the Alumil catalogues (alumilSystem.ts)
+ * and the accessories of the suppliers' price lists (priceLists.ts).
+ */
+export const KLIL_CATALOG = withPriceLists(withAlumilSystem(withKlilSystem(seed as KlilCatalog)));
 
 /**
  * Corrections of errors in the Alumin-Packer data, applied under the user's own overrides. Only values the
@@ -482,7 +487,15 @@ function normalizeProject(quoteId: string, raw: any): ProjectRecord {
     profileEdits: rec(r.profileEdits) as ProjectRecord["profileEdits"],
     motorEdits: rec(r.motorEdits) as ProjectRecord["motorEdits"],
     motorNotes: str(r.motorNotes),
+    ...(typeof r.motorSupplierId === "string" && r.motorSupplierId ? { motorSupplierId: r.motorSupplierId } : {}),
     preframes: normalizePreframeOrder(r.preframes),
+    ...(Array.isArray(r.payments)
+      ? {
+          payments: arr(r.payments, (x) =>
+            x && str(x.id) && isFinite(Number(x.amount)) ? { id: str(x.id), date: num(x.date, Date.now()), amount: Number(x.amount), note: str(x.note) } : null
+          ),
+        }
+      : {}),
     ...(r.customerMarkup && typeof r.customerMarkup === "object"
       ? { customerMarkup: { enabled: Boolean(r.customerMarkup.enabled), percent: Math.max(0, num(r.customerMarkup.percent, 40)) } }
       : {}),
@@ -501,6 +514,7 @@ function normalizeGlassOrderLine(l: any): GlassOrderLine | null {
   const build = normalizeBuild(l.build) ?? { outer: { thickness: "4", typeId: "clear" } };
   return {
     id: str(l.id),
+    ...(str(l.rowKey) ? { rowKey: str(l.rowKey) } : {}),
     reference: str(l.reference),
     location: str(l.location),
     series: str(l.series),

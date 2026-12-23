@@ -15,7 +15,7 @@ import type { PanelOperation } from "../rfq/types";
 import type { ShapeCode } from "./data/klilCutSheets";
 import type { EffectiveCatalog } from "./catalog";
 import { computeFormula } from "./formula";
-import { endCode, normMakat, resolveTemplateCuts } from "./cutShapes";
+import { axisOf, endCode, normMakat, resolveTemplateCuts } from "./cutShapes";
 import type { DivisionRules, EdgeKind } from "./divisionRules";
 import type { ProfileDef, TemplateDef, TemplateGlass, TemplatePart } from "./types";
 
@@ -158,6 +158,7 @@ export function buildFromDrawing(args: {
       rules.bar?.makat,
       rules.sash?.makat,
       rules.sash?.bead?.makat,
+      ...(rules.sash?.bead?.byThickness?.map((b) => b.makat) ?? []),
       ...(rules.sash?.extras.map((x) => x.makat) ?? []),
       ...(rules.fixedBead?.byThickness.flatMap((b) => b.makats) ?? []),
     ]
@@ -171,11 +172,19 @@ export function buildFromDrawing(args: {
     for (const [pi, part] of template.parts.entries()) {
       const profile = catalog.profiles.get(part.profileId);
       const text = `${part.label} ${profile?.name ?? ""}`;
-      if ((rebuiltMakats.has(normMakat(profile?.makat ?? "")) || REBUILT.test(text)) && !/משקוף/.test(text)) {
+      // A profile that is both frame and sash ("משקוף/כנף", 4400): a full-length piece (L or H and more) is the frame.
+      const full = computeFormula(part.eq, vars).value;
+      const isFrame = /משקוף/.test(text) && (!/כנף/.test(text) || (full != null && full >= Math.min(widthMm, heightMm) - 1 && (full >= (axisOf(part.eq) === "H" ? heightMm : widthMm) - 1)));
+      if (/רשת/.test(text) && !rebuiltMakats.has(normMakat(profile?.makat ?? ""))) {
+        // Screen sashes follow the opening sashes; the drawing does not size them yet.
+        issues.push({ level: "warn", text: `${profile?.makat ?? ""} ${part.label || profile?.name || ""}: רשת אינה נבנית מהשרטוט — לא נכללה, יש להוסיף לפי מידות הכנף` });
+        continue;
+      }
+      if ((rebuiltMakats.has(normMakat(profile?.makat ?? "")) || REBUILT.test(text)) && !isFrame) {
         replaced.add(`${profile?.makat ?? "?"} ${part.label || profile?.name || ""}`.trim());
         continue;
       }
-      if (/משקוף/.test(text)) frameMakat ??= profile?.makat;
+      if (isFrame) frameMakat ??= profile?.makat;
       const v = computeFormula(part.eq, vars);
       if (v.value == null) {
         // "+" parts (lock rods…) stay as they are; parts that need sub-sizes of a different layout are left out.
@@ -299,8 +308,11 @@ export function buildFromDrawing(args: {
       for (const x of s.extras) addPart(x.makat, `${x.name} – ${label}`, sw - x.minus, x.qty, "L", "90|90", `${fmt(sw)} − ${x.minus}`, s.source);
       if (s.bead) {
         if (panelBars.length) issues.push({ level: "warn", text: `${label}: סרגלי זיגוג בכנף עם חציץ זיגוג — הסרגלים לפי הכנף כולה, לאמת` });
-        addPart(s.bead.makat, `סרגל זיגוג – ${label} – רוחב`, sw - s.bead.w, 2, "L", "90|90", `${fmt(sw)} − ${s.bead.w}`, s.source);
-        addPart(s.bead.makat, `סרגל זיגוג – ${label} – גובה`, sh - s.bead.h, 2, "H", "90|90", `${fmt(sh)} − ${s.bead.h}`, s.source);
+        const bm = s.bead.byThickness?.find((b) => glassMm >= b.minMm && glassMm <= b.maxMm)?.makat ?? s.bead.makat;
+        if (s.bead.byThickness && !s.bead.byThickness.some((b) => glassMm >= b.minMm && glassMm <= b.maxMm))
+          issues.push({ level: "warn", text: `אין סרגל זיגוג לכנף בעובי ${glassMm} מ״מ בטבלת ${series} — ${bm}, לאמת` });
+        addPart(bm, `סרגל זיגוג – ${label} – רוחב`, sw - s.bead.w, 2, "L", "90|90", `${fmt(sw)} − ${s.bead.w}`, s.source);
+        addPart(bm, `סרגל זיגוג – ${label} – גובה`, sh - s.bead.h, 2, "H", "90|90", `${fmt(sh)} − ${s.bead.h}`, s.source);
       }
       glassArea = { x: rect.x + dl + s.glassPerSide, y: rect.y + dt + s.glassPerSide, w: sw - 2 * s.glassPerSide, h: sh - 2 * s.glassPerSide };
       edgeGlass = () => 0;

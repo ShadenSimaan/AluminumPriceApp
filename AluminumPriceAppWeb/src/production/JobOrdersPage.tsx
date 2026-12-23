@@ -1,6 +1,7 @@
 // הזמנת פרופילים / פרזול ואביזרים / מנועים, and חיתוך פרופילים — job pages apart from the costing page. Choose a
 // customer, open a job, edit and export (PDF / Excel); "הגדרות" holds the prices and data each page uses
-// (aluminium per kg and every makat / hardware rules and accessory prices / the motor price list / cutting settings).
+// (aluminium per kg and every makat / hardware rules, accessory prices and screens / the motor price list and shutters /
+// cutting settings, templates and drawing divisions). What a job is missing is asked for in a pop-up on the spot.
 import { useMemo, useState } from "react";
 import { ArrowRight, ChevronLeft, Hammer, Package, Scissors, Settings2, SquareDashed, Zap } from "lucide-react";
 import type { AppState, Quote } from "../types";
@@ -9,41 +10,53 @@ import { effectiveCatalog, newProject } from "./catalog";
 import { computeProject, quoteLike, type ProjectCosting } from "./compute";
 import { CustomerPicker } from "./CustomerPicker";
 import { jobsFor, useCustomerJobs } from "./customerJobs";
-import { CuttingSettingsFields, HardwareRules, KgPrices } from "./CostCatalogPage";
+import { CuttingSettingsFields, HardwareRules, KgPrices, ScreenPriceFields, ShutterPriceFields, Templates } from "./CostSettingsPanels";
+import { CatalogScanPanel } from "./CatalogScanPanel";
+import { DivisionRulesPanel } from "./DivisionRulesPanel";
+import { applyMissing, needsFor, supplierNeed } from "./missingData";
+import { makeNeed, type MissingNeed } from "./missingNeeds";
+import { useMissingData } from "./useMissingData";
 import { AccessoriesManager } from "./AccessoriesManager";
 import { ProfilesManager } from "./ProfilesManager";
 import { CuttingView } from "./CuttingView";
 import { MotorOrderTab } from "./MotorOrderTab";
 import { motorOrderRows, motorOrderTotal } from "./motorOrder";
-import ShutterMotorPanel from "../quote/ShutterMotorPanel";
-import type { ShutterMotorSettings } from "../quote/shutterMotors";
+import ShutterMotorPanel, { BoxShutterPrices } from "../quote/ShutterMotorPanel";
+import { boxOrderRows, orderTotal, shutterOrderRows } from "./boxShutterOrder";
+import { motorsForSupplier, type ShutterMotorSettings } from "../quote/shutterMotors";
 import { HardwareOrderTab } from "./HardwareOrderTab";
 import { ProfileOrderTab } from "./ProfileOrderTab";
 import { PreframeOrderTab } from "./PreframeOrderTab";
+import { BoxShutterOrders } from "./BoxShutterOrders";
 import { preframeOrderSummary } from "./preframeOrder";
 import { DEFAULT_COMPANY_NAME, normalizeWhatsappPhone, sendPdfOnWhatsapp, whatsappSentMessage } from "../share/whatsapp";
 import { profileOrderRows, rowKg } from "./profileOrder";
 import { jobFolderName, productionFilename, saveCsv, saveProductionPdf } from "./exports";
 import { ils, num1 } from "./format";
 import type { CostingSettings, ProductionState, ProjectRecord, SupplierKind } from "./types";
+import { itemShapes } from "./itemShapes";
 import type { ProjectDocContext } from "./pdf/productionPdfs";
 import type { OrderKind } from "./ProductionPage";
 import { Collapsible, VerifyBadge } from "./ui";
 import { SupplierContactsEditor } from "./SupplierContactsEditor";
 import { findSupplier, missingSupplierNames, newOrderSupplier, supplierOrderMessage, suppliersOf } from "./supplierContacts";
 
-export type JobOrderKind = "profiles" | "hardware" | "motors" | "preframes" | "cutting";
+export type JobOrderKind = "profiles" | "hardware" | "motors" | "boxes" | "shutters" | "preframes" | "cutting";
 
 export type JobOrdersPageProps = {
   kind: JobOrderKind;
   state: AppState;
   quoteId?: string;
   onSelectQuote: (id: string | undefined) => void;
+  /** Shown as a section of an approved job (עבודות ביצוע): the job's header and sections are above the page. */
+  embedded?: boolean;
   settingsOpen: boolean;
   onSettingsOpen: (open: boolean) => void;
   onUpdateProduction: (fn: (p: ProductionState) => ProductionState) => void;
   onUpdateMotors: (m: ShutterMotorSettings) => void;
   onOpenProduction: (quoteId: string) => void;
+  /** Opens the quotation itself (window sizes). */
+  onOpenQuote: (quoteId: string) => void;
   /** Opens the same job on another order page. */
   onOpenOrders: (kind: OrderKind, quoteId: string) => void;
   showToast: (message: string, variant?: "success" | "error" | "info") => void;
@@ -53,7 +66,7 @@ export type JobOrdersPageProps = {
 
 const TEXT: Record<JobOrderKind, { title: string; intro: string; settings: string; icon: typeof Package }> = {
   profiles: {
-    title: "הזמנת פרופילים",
+    title: "הזמנת חומר",
     intro: "בוחרים לקוח ופותחים עבודה: מוטות שלמים לכל מק״ט לפי מיטוב החיתוך, מחולקים לפי ספק (קליל / אלומיל), עם שרטוט כל פרופיל. אפשר לערוך כמויות ולהפיק PDF לכל ספק.",
     settings: "הגדרות פרופילים",
     icon: Package,
@@ -66,19 +79,31 @@ const TEXT: Record<JobOrderKind, { title: string; intro: string; settings: strin
   },
   motors: {
     title: "הזמנת מנועים",
-    intro: "בוחרים לקוח ופותחים עבודה: מנוע לכל תריס חשמלי לפי משקלו (רוחב × גובה × ק״ג למ״ר), עם צד יציאת הכבל ושליטה. מפיקים PDF להזמנה מהמפעל (Open Art).",
-    settings: "מחירון מנועים",
+    intro: "בוחרים לקוח ופותחים עבודה: מנוע לכל תריס חשמלי לפי משקלו (רוחב × גובה × ק״ג למ״ר), עם צד יציאת הכבל ושליטה. מפיקים PDF להזמנה מהספק (אור תריס).",
+    settings: "מחירון מנועים ותריסים",
     icon: Zap,
   },
+  boxes: {
+    title: "הזמנת ארגזים",
+    intro: "בוחרים לקוח ופותחים עבודה: ארגזי התריס במידות שמחושבות ממשקופי העיוור, עם מספר החלון. מפיקים PDF לספק (Open Art).",
+    settings: "מחירי ארגזים",
+    icon: SquareDashed,
+  },
+  shutters: {
+    title: "הזמנת תריסים",
+    intro: "בוחרים לקוח ופותחים עבודה: תריסי הגלילה במידות שמחושבות ממשקופי העיוור, עם מספר החלון. מפיקים PDF לספק (אור תריס).",
+    settings: "מחירי תריסים",
+    icon: SquareDashed,
+  },
   preframes: {
-    title: "הזמנת פריקסטים ומשקופי עיוור",
+    title: "פריקסטים ומשקופי עיוור",
     intro: "בוחרים לקוח ופותחים עבודה: פריקסטים (רוחב, גובה וסף תחתון, או ייבוא מ-Excel) ומשקופי עיוור (חלון וארגז, מחובר, סף, עוגן — עם שרטוט וחתכי פרופיל). מפיקים PDF לספק ושולחים לו בוואטסאפ.",
     settings: "ספקים",
     icon: SquareDashed,
   },
   cutting: {
-    title: "חיתוך פרופילים",
-    intro: "בוחרים לקוח ופותחים עבודה: תכנית חיתוך לכל מק״ט עם שרטוט הפרופיל, מוטות מצוירים בקנה מידה עם אורך ומספר פריט לכל חלק, ושאריות. מפיקים רשימת חיתוך PDF לסדנה.",
+    title: "מידות חיתוך",
+    intro: "בוחרים לקוח ופותחים עבודה: תכנית חיתוך לכל מק״ט עם שרטוט הפרופיל, מוטות מצוירים בקנה מידה עם אורך ומספר פריט לכל חלק, ושאריות. מפיקים PDF מידות חיתוך לסדנה.",
     settings: "הגדרות חיתוך",
     icon: Scissors,
   },
@@ -118,6 +143,11 @@ function jobSummary(kind: JobOrderKind, costing: ProjectCosting, project: Projec
     const qty = rows.reduce((s, r) => s + r.qty, 0);
     const over = rows.filter((r) => r.overLimit).length;
     return { text: `${qty} מנועים · ${ils.format(motorOrderTotal(rows))}${over ? ` · ${over} לתמחור ידני` : ""}`, empty: !rows.length };
+  }
+  if (kind === "boxes" || kind === "shutters") {
+    const rows = kind === "boxes" ? boxOrderRows(project.preframes.blindRows, motors.boxes) : shutterOrderRows(project.preframes.blindRows, motors.rollerShutters);
+    const qty = rows.reduce((s, r) => s + r.qty, 0);
+    return { text: `${qty} ${kind === "boxes" ? "ארגזים" : "תריסים"} · ${ils.format(orderTotal(rows))}`, empty: !rows.length };
   }
   if (kind === "preframes") {
     const t = preframeOrderSummary(project.preframes);
@@ -195,7 +225,7 @@ function JobRow({ kind, q, state, onOpen }: { kind: JobOrderKind; q: Quote; stat
   const settings = state.production.settings;
   const summary = useMemo(() => {
     const project = state.production.projects[q.id] ?? newProject(q.id, settings);
-    return jobSummary(kind, computeProject(quoteLike(q), project, settings, effectiveCatalog(settings), state.profiles, state.shutterMotors), project, q, state.shutterMotors);
+    return jobSummary(kind, computeProject(quoteLike(q), project, settings, effectiveCatalog(settings), state.profiles, state.shutterMotors), project, q, motorsForSupplier(state.shutterMotors, project.motorSupplierId));
   }, [kind, q, state.production.projects, settings, state.profiles, state.shutterMotors]);
   const st = quoteStatus(q);
   return (
@@ -205,7 +235,7 @@ function JobRow({ kind, q, state, onOpen }: { kind: JobOrderKind; q: Quote; stat
         <span className="font-medium">{customerName(state.customers, q.customerId)}</span>
         <span className={`text-xs border rounded-full px-2 whitespace-nowrap ${STATUS_STYLES[st]}`}>{statusLabel(st, q.documentType)}</span>
         <span className={`text-xs ${summary.empty ? "text-slate-400" : "text-slate-500"}`}>
-          {summary.empty ? (kind === "motors" ? "אין מנועים (לא סומנה תוספת מנוע)" : kind === "preframes" ? "עדיין לא הוזנו פריקסטים או משקופי עיוור" : kind === "cutting" ? "אין חלקים לחיתוך (חסרות תבניות או מידות)" : "אין פריטים להזמנה (חסרות תבניות או מידות)") : summary.text}
+          {summary.empty ? (kind === "motors" ? "אין מנועים (לא סומנה תוספת מנוע)" : kind === "preframes" ? "עדיין לא הוזנו פריקסטים או משקופי עיוור" : kind === "boxes" || kind === "shutters" ? "אין משקופי עיוור עם ארגז" : kind === "cutting" ? "אין חלקים לחיתוך (חסרות תבניות או מידות)" : "אין פריטים להזמנה (חסרות תבניות או מידות)") : summary.text}
         </span>
         <span className="flex-1" />
         <span className="text-sm text-sky-700 inline-flex items-center gap-1">
@@ -219,14 +249,43 @@ function JobRow({ kind, q, state, onOpen }: { kind: JobOrderKind; q: Quote; stat
 
 // ---------------------------------------------------------------- One job's order
 
-function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpen, showToast }: JobOrdersPageProps & { quote: Quote; onBack: () => void }) {
+/** Missing details of the supplier(s) this order goes to. */
+function supplierNeeds(kind: JobOrderKind, state: AppState, costing: ProjectCosting, project: ProjectRecord): MissingNeed[] {
+  if (kind === "hardware") return costing.hardware.length ? [supplierNeed(state.production, "hardware", project.hardwareSupplier)].filter((n) => n != null) : [];
+  if (kind === "preframes") return preframeOrderSummary(project.preframes).pieces ? [supplierNeed(state.production, "preframes", project.preframes.supplier)].filter((n) => n != null) : [];
+  if (kind !== "profiles") return [];
+  const names = new Set(profileOrderRows(costing, project).map((r) => r.supplier));
+  return [...names].map((name) => supplierNeed(state.production, "profiles", name)).filter((n) => n != null);
+}
+
+function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpen, onOpenQuote, showToast, embedded }: JobOrdersPageProps & { quote: Quote; onBack: () => void }) {
   const { settings, project, costing, updateProject } = useJob(state, quote, onUpdateProduction);
+  const needs = useMemo(() => {
+    const list = needsFor(kind === "boxes" || kind === "shutters" ? "preframes" : kind, costing.needs).filter((n) => kind !== "motors" || motorOrderRows(quote.items, state.shutterMotors, project.motorEdits).some((r) => "lineId" in n && r.lineId === n.lineId));
+    if (kind === "motors")
+      for (const r of motorOrderRows(quote.items, state.shutterMotors, project.motorEdits))
+        if (r.overLimit) list.push(makeNeed({ kind: "motorCapacity", rowKey: r.key, reference: r.reference, weightKg: r.weightKg }, [r.reference]));
+    return [...list, ...supplierNeeds(kind, state, costing, project)];
+  }, [kind, state, quote.items, costing, project]);
+  const missing = useMissingData({
+    scope: `${kind}:${quote.id}`,
+    needs,
+    settings,
+    motors: state.shutterMotors,
+    onOpenQuote: () => onOpenQuote(quote.id),
+    onSave: (list, answers) => {
+      onUpdateProduction((p) => applyMissing(p, list, answers, { quote, profiles: state.profiles, shutterMotors: state.shutterMotors }));
+      showToast("הנתונים נשמרו", "success");
+    },
+  });
   const customer = customerName(state.customers, quote.customerId);
   const quoteLabel = `הצעה מס׳ ${quoteDisplayNumber(quote)}`;
-  const docCtx = (supplierName?: string): ProjectDocContext => ({ customerName: customer, quoteLabel, dateMs: Date.now(), supplierName });
+  /** The motor price list this job orders with (its chosen supplier, else the main list). */
+  const jobMotors = motorsForSupplier(state.shutterMotors, project.motorSupplierId);
+  const docCtx = (supplierName?: string): ProjectDocContext => ({ customerName: customer, quoteLabel, dateMs: Date.now(), supplierName, shapes: itemShapes(quote.items) });
 
   /** `supplier` names the folder for supplier orders; without one the file goes to the job's folder. */
-  async function savePdf(bytes: Uint8Array, docKind: "profile_order" | "hardware_order" | "motor_order" | "preframe_order" | "cutting_list", name: string, supplier?: string) {
+  async function savePdf(bytes: Uint8Array, docKind: "profile_order" | "hardware_order" | "motor_order" | "preframe_order" | "box_order" | "shutter_order" | "cutting_list", name: string, supplier?: string) {
     const group = supplier?.trim() || jobFolderName(quoteDisplayNumber(quote), customer);
     const res = await saveProductionPdf(bytes, docKind, name, state.pdfSaveFolder, group);
     if (res.success) showToast(`נשמר: ${res.savedPath}`, "success");
@@ -273,7 +332,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
   async function exportMotorPdf(withPrices: boolean) {
     try {
       const m = await import("./pdf/productionPdfs");
-      const motors = state.shutterMotors;
+      const motors = jobMotors;
       const rows = motorOrderRows(quote.items, motors, project.motorEdits);
       const bytes = await m.buildMotorOrderPdf(rows, { ...docCtx(motors.supplier), notes: project.motorNotes }, {
         withPrices,
@@ -289,7 +348,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
   }
   async function exportMotorCsv(withPrices: boolean) {
     const m = await import("./pdf/productionPdfs");
-    const rows = motorOrderRows(quote.items, state.shutterMotors, project.motorEdits);
+    const rows = motorOrderRows(quote.items, jobMotors, project.motorEdits);
     if (await saveCsv(m.motorOrderCsv(rows, withPrices), productionFilename("motor_order", customer, quoteDisplayNumber(quote), "csv"))) showToast("קובץ Excel (CSV) נשמר", "success");
   }
   async function exportPreframePdf(withPrices: boolean) {
@@ -298,6 +357,26 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
       const bytes = await m.buildPreframeOrderPdf(project.preframes, docCtx(project.preframes.supplier), { withPrices });
       const name = productionFilename("preframe_order", customer, quoteDisplayNumber(quote), "pdf");
       await savePdf(bytes, "preframe_order", withPrices ? name.replace(".pdf", " (עם מחירים).pdf") : name, project.preframes.supplier || undefined);
+    } catch (e) {
+      fail(e);
+    }
+  }
+  async function exportBoxShutterPdf(which: "boxes" | "shutters", withPrices: boolean) {
+    try {
+      const m = await import("./pdf/productionPdfs");
+      const { boxRuleText, shutterRuleText } = await import("./BoxShutterOrders");
+      const settingsFor = state.shutterMotors;
+      const boxes = which === "boxes";
+      const rows = boxes ? boxOrderRows(project.preframes.blindRows, settingsFor.boxes) : shutterOrderRows(project.preframes.blindRows, settingsFor.rollerShutters);
+      const supplier = boxes ? settingsFor.boxes.supplier : settingsFor.rollerShutters.supplier;
+      const bytes = await m.buildBoxShutterOrderPdf(which, rows, docCtx(supplier), {
+        withPrices,
+        rule: boxes ? boxRuleText(settingsFor.boxes) : shutterRuleText(settingsFor.rollerShutters),
+        priceLabel: boxes ? `₪${settingsFor.boxes.pricePerM} למטר רץ` : `₪${settingsFor.rollerShutters.pricePerM2} למ״ר`,
+      });
+      const docKind = boxes ? "box_order" : "shutter_order";
+      const name = productionFilename(docKind, customer, quoteDisplayNumber(quote), "pdf");
+      await savePdf(bytes, docKind, withPrices ? name.replace(".pdf", " (עם מחירים).pdf") : name, supplier);
     } catch (e) {
       fail(e);
     }
@@ -346,7 +425,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
     const bars = rows.reduce((s, r) => s + r.bars, 0);
     const kg = rows.reduce((s, r) => s + rowKg(r), 0);
     await sendToSupplier({
-      orderLabel: "הזמנת פרופילים",
+      orderLabel: "הזמנת חומר",
       supplierName: supplier,
       phone: contact?.phone,
       contact: contact?.contact,
@@ -373,7 +452,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
   }
 
   async function sendMotorsWhatsapp() {
-    const motors = state.shutterMotors;
+    const motors = jobMotors;
     const rows = motorOrderRows(quote.items, motors, project.motorEdits);
     await sendToSupplier({
       orderLabel: "הזמנת מנועים",
@@ -426,6 +505,16 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
 
   return (
     <div className="grid gap-4 w-full min-w-0">
+      {embedded ? (
+        TEXT[kind].settings && (
+          <div className="flex justify-end -mb-2">
+            <button type="button" className="btn btn-ghost text-sm" onClick={() => onSettingsOpen(true)} title={TEXT[kind].settings}>
+              <Settings2 className="w-4 h-4" aria-hidden />
+              {TEXT[kind].settings}
+            </button>
+          </div>
+        )
+      ) : (
       <div className="quote-toolbar lg:sticky lg:top-0 z-30 px-3 sm:px-4 py-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-sm flex flex-wrap items-center gap-x-3 gap-y-2">
         <button type="button" className="btn btn-ghost px-2" onClick={onBack} aria-label="חזרה לרשימת העבודות">
           <ArrowRight className="w-4 h-4" />
@@ -443,6 +532,10 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
           </button>
         )}
       </div>
+      )}
+
+      {missing.bar}
+      {missing.dialog}
 
       {kind === "profiles" ? (
         <ProfileOrderTab costing={costing} project={project} settings={settings} updateProject={updateProject} onExportPdf={exportProfileOrder} onExportCsv={exportProfileCsv} onSendWhatsapp={sendProfilesWhatsapp} phoneFor={(name) => findSupplier(state.production.orderSuppliers, "profiles", name)?.phone} />
@@ -450,13 +543,29 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
         <MotorOrderTab
           quote={quote}
           project={project}
-          motors={state.shutterMotors}
+          motors={jobMotors}
+          suppliers={[{ id: "", name: state.shutterMotors.supplier, priced: state.shutterMotors.capacities.length > 0 }, ...state.shutterMotors.suppliers.map((x) => ({ id: x.id, name: x.name, priced: x.capacities.length > 0 }))]}
           updateProject={updateProject}
           onExportPdf={exportMotorPdf}
           onExportCsv={exportMotorCsv}
           onSendWhatsapp={sendMotorsWhatsapp}
           onOpenSettings={() => onSettingsOpen(true)}
         />
+      ) : kind === "boxes" || kind === "shutters" ? (
+        <>
+          {!project.preframes.blindRows.length && (
+            <div className="card p-3 text-sm text-slate-600">
+              המידות נלקחות ממשקופי העיוור של העבודה. מזינים אותם (או מעתיקים מפריטי העבודה) בחלק ״פריקסטים ומשקופי עיוור״.
+            </div>
+          )}
+          <BoxShutterOrders
+            only={kind}
+            blindRows={project.preframes.blindRows}
+            boxes={state.shutterMotors.boxes}
+            shutters={state.shutterMotors.rollerShutters}
+            onExportPdf={exportBoxShutterPdf}
+          />
+        </>
       ) : kind === "preframes" ? (
         <PreframeOrderTab
           items={quote.items}
@@ -555,21 +664,45 @@ function OrderSettings({
         {kind === "profiles"
           ? "מחירי הקנייה של האלומיניום (לק״ג, לפני מע״מ) ונתוני כל מק״ט — משקל למטר, אורך מוט ושרטוט. ההזמנה והעלויות מחושבות מכאן. פנימי בלבד."
           : kind === "motors"
-          ? "מחירון המנועים של הספק לפי כושר הרמה (לפני מע״מ), משקל התריס לכל מ״ר, התוספת למנוע במחיר ללקוח, והוספת מנוע אוטומטית לפריט עם תריס. תוספות המנוע בהצעה, העלויות וההזמנה מחושבות מכאן."
+          ? "מחיר הרכישה של התריסים, מחירון המנועים של הספק לפי כושר הרמה (לפני מע״מ), משקל התריס לכל מ״ר, התוספת למנוע במחיר ללקוח, והוספת מנוע אוטומטית לפריט עם תריס. תוספות המנוע בהצעה, העלויות וההזמנה מחושבות מכאן."
+          : kind === "boxes"
+          ? "ארגזי התריס (Open Art): מחיר למטר רץ, מינימום וההפחתות ממידות משקוף העיוור. פנימי בלבד."
+          : kind === "shutters"
+          ? "תריסי הגלילה (אור תריס): מחיר למ״ר, ההפחתה מהרוחב והתוספת לגובה ממידות משקוף העיוור. פנימי בלבד."
           : kind === "preframes"
           ? "ספקי הפריקסטים: שם, טלפון לוואטסאפ ואיש קשר. בהזמנה בוחרים ספק, וה-PDF נשלח אליו בלחיצה."
           : kind === "cutting"
-          ? "הגדרות מיטוב החיתוך: אורך המוט, עובי המסור, חיתוך הקצוות והשארית הקצרה ביותר שנשמרת לשימוש."
-          : "איזה פרזול ואביזרים נדרשים לכל סדרה וסוג פתיחה ובאיזו כמות, ומחיר הקנייה של כל מק״ט (לפני מע״מ). ההזמנה והעלויות מחושבות מכאן. פנימי בלבד."}
+          ? "מיטוב החיתוך (אורך מוט, מסור, קצוות ושאריות), תבניות הייצור עם נוסחאות החיתוך והזכוכית של כל חלון ודלת, וכללי החלוקה לפי השרטוט."
+          : "איזה פרזול ואביזרים נדרשים לכל סדרה וסוג פתיחה ובאיזו כמות, ומחיר הקנייה של כל מק״ט ושל רשתות היתושים (לפני מע״מ). ההזמנה והעלויות מחושבות מכאן. פנימי בלבד."}
       </p>
       {kind === "motors" ? (
-        <ShutterMotorPanel value={state.shutterMotors} onChange={onUpdateMotors} />
+        <>
+          <Collapsible title="תריסים" subtitle="מחיר רכישה לתריס, בלי המנוע" defaultOpen badge={!s.shutter.price ? <VerifyBadge>חסר מחיר</VerifyBadge> : undefined}>
+            <ShutterPriceFields s={s} set={set} />
+          </Collapsible>
+          <ShutterMotorPanel value={state.shutterMotors} onChange={onUpdateMotors} />
+        </>
+      ) : kind === "boxes" || kind === "shutters" ? (
+        <BoxShutterPrices value={state.shutterMotors} onChange={onUpdateMotors} only={kind} />
       ) : kind === "preframes" ? (
         suppliersSection
       ) : kind === "cutting" ? (
-        <Collapsible title="הגדרות חיתוך" subtitle="אורך מוט, עובי מסור, חיתוך קצוות ושאריות" defaultOpen>
-          <CuttingSettingsFields s={s} set={set} />
-        </Collapsible>
+        <>
+          <Collapsible title="מיטוב חיתוך" subtitle="אורך מוט, עובי מסור, חיתוך קצוות ושאריות" defaultOpen>
+            <CuttingSettingsFields s={s} set={set} />
+          </Collapsible>
+          <Collapsible title="תבניות ייצור (נוסחאות חיתוך וזכוכית)" subtitle={`${catalog.templates.length} תבניות חלונות ודלתות`} defaultOpen>
+            <Templates s={s} set={set} catalog={catalog} />
+          </Collapsible>
+          <Collapsible title="חלוקות בחלון — חציצים, קבועים וחציצי זיגוג" subtitle="איך נחתך ומזוגג חלון שחולק בשרטוט, לפי קטלוג קליל">
+            <DivisionRulesPanel s={s} set={set} />
+          </Collapsible>
+          {state.profiles.length > 0 && (
+            <Collapsible title="בדיקת התאמה — תבניות ייצור ↔ קטלוג" subtitle="משקלים, נוסחאות, חברה וסדרה, וקישור כל פרופיל במחירון לתבניות">
+              <CatalogScanPanel s={s} catalog={catalog} profiles={state.profiles} manufacturers={state.manufacturers} />
+            </Collapsible>
+          )}
+        </>
       ) : kind === "profiles" ? (
         <>
           {suppliersSection}
@@ -593,6 +726,9 @@ function OrderSettings({
           </Collapsible>
           <Collapsible title="מחירון אביזרים" subtitle={`${catalog.accessories.length} פריטים — לפי סדרה וסוג חלון/דלת, עם תמונה, מחיר, יחידה וכללי פרזול`} defaultOpen>
             <AccessoriesManager s={s} set={set} catalog={catalog} />
+          </Collapsible>
+          <Collapsible title="רשתות יתושים" subtitle="מחיר רכישה לרשת ואביזריה, ללא הפרופיל" defaultOpen badge={!s.screen.price ? <VerifyBadge>חסר מחיר</VerifyBadge> : undefined}>
+            <ScreenPriceFields s={s} set={set} />
           </Collapsible>
         </>
       )}

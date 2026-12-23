@@ -7,6 +7,8 @@ import { DEFAULT_SHUTTER_MOTORS, withAutoMotor, type ShutterMotorSettings } from
 import { newProject, type EffectiveCatalog } from "./catalog";
 import { computeProject, type LineIssue } from "./compute";
 import type { CostCategory } from "./estimates";
+import { needsFor } from "./missingData";
+import type { MissingNeed } from "./missingNeeds";
 import type { CostingSettings } from "./types";
 
 /** Side of the sample window, cm (100 × 100 = 1 m²). */
@@ -40,6 +42,8 @@ export type ProfileUnitCost = {
   /** The profile is not a window product (no cutting): only labour / add-ons are counted. */
   noCutting: boolean;
   issues: LineIssue[];
+  /** Prices and data shared by all jobs that are missing for this profile (asked for in the pop-up). */
+  needs: MissingNeed[];
 };
 
 const ORDER: CostCategory[] = ["aluminum", "glass", "hardware", "shutters", "screens", "labor"];
@@ -110,6 +114,7 @@ export function profileUnitCost(
     motor,
     noCutting: Boolean(profile.spec && !isWindowProduct(profile.spec.category)),
     issues: line.issues,
+    needs: needsFor("unitCost", costing.needs),
   };
 }
 

@@ -12,6 +12,8 @@ export type BlindAnchor = "through" | "regular";
 
 export type BlindFrameRow = {
   id: string;
+  /** Quote line the size was copied from (its window number is the reference); unset = typed by hand. */
+  lineId?: string;
   reference: string;
   location: string;
   /** Opening (outside of the frame), in cm. */
@@ -194,6 +196,7 @@ export function normalizeBlindRows(raw: unknown): BlindFrameRow[] {
       ? [
           {
             id: x.id,
+            ...(typeof x.lineId === "string" ? { lineId: x.lineId } : {}),
             reference: s(x.reference),
             location: s(x.location),
             widthCm: n(x.widthCm),

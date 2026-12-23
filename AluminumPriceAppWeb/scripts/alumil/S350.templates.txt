@@ -1,0 +1,40 @@
+# Typologies of the Alumil S350 technical catalogue ("Profile cuttings" tables). Fw = L, Fh = H.
+# @id|pdf page|name|catalog title
+# makat|label|eq (in L, H)|qty|cut (left|right as printed)|catalog formula
+# G|eqW|eqH|qty|catalog formula
+@s350-p46|46|חלון הזזה 2 כנפיים — מסילה S352|Two sash parallel sliding (frame rail S352)
+S352|L|L|2|45t|45t|Fw
+S352|H|H|2|45b|45b|Fh
+S384|L|L/2+9.7|4|45t|45t|Sw=Fw/2+9,7
+S384|H|H-62.2|4|45b|45b|Sh=Fh-62,2
+S362|H|H-132.2|2|90|90|Sh-70
+S463|L|L-30|1|90|90|Fw-30
+G|L/2-134.3|H-206.2|2|Gw=Sw-144, Gh=Sh-144
+@s350-p51|51|חלון הזזה 3 כנפיים — מסילה תלת-נתיבית S374|Three sash parallel sliding (frame rail S374)
+S374|L|L|2|45t|45t|Fw
+S374|H|H|2|45b|45b|Fh
+S384|L|(L+100.8)/3|6|45t|45t|Sw=(Fw+100,8)/3
+S384|H|H-62.2|6|45b|45b|Sh=Fh-62,2
+S362|H|H-132.2|4|90|90|Sh-70
+S463|L|L-30|1|90|90|Fw-30
+G|(L+100.8)/3-144|H-206.2|3|Gw=Sw-144, Gh=Sh-144
+@s350-p54|54|חלון הזזה 4 כנפיים — מסילה S352|Four sash parallel sliding (frame rail S352)
+S352|L|L|2|45t|45t|Fw
+S352|H|H|2|45b|45b|Fh
+S384|L|(L+90.8)/4|8|45t|45t|Sw=(Fw+90,8)/4
+S384|H|H-62.2|8|45b|45b|Sh=Fh-62,2
+S360|H|H-106.2|1|90|90|Sh-44
+S362|H|H-132.2|4|90|90|Sh-70
+S463|L|L-30|1|90|90|Fw-30
+G|(L+90.8)/4-144|H-206.2|4|Gw=Sw-144, Gh=Sh-144
+@s350-p59|59|חלון הזזה 2 כנפיים עם רשת — מסילה S398|Two sash parallel sliding with fly-screen (frame rail S398)
+S398|L|L|2|45t|45t|Fw
+S398|H|H|2|45b|45b|Fh
+S384|L|L/2+9.7|4|45t|45t|Sw=Fw/2+9,7
+S384|H|H-62.2|4|45b|45b|Sh=Fh-62,2
+S490|L|L/2+9.7|2|45t|45t|Sw=Fw/2+9,7
+S490|H|H-62.2|2|45b|45b|Sh=Fh-62,2
+S362|H|H-132.2|2|90|90|Sh-70
+M9010|H|H-62.2|1|90|90|Sh=Fh-62,2
+S463|L|L-30|1|90|90|Fw-30
+G|L/2-134.3|H-206.2|2|Gw=Sw-144, Gh=Sh-144

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Check, Minus, Plus } from "lucide-react";
 import type { LineItem } from "../types";
 import { parseLooseNumber } from "./pricing";
 import {
@@ -6,48 +7,99 @@ import {
   CASEMENT_MIN_M2,
   computeEklienQuote,
   defaultEklienConfig,
-  EKLIEN_GLASS,
-  EKLIEN_BLINDS,
-  EKLIEN_LIFT_SLIDE_SETS,
-  eklienExtraUsd,
-  EKLIEN_GLASS_OPTIONS,
   EKLIEN_SERIES,
   eklienPartSellText,
   eklienSellIls,
   findEklienSeries,
-  standardGlassPrice,
   type EklienDefaults,
   type EklienGlassOptionId,
   type EklienLineConfig,
 } from "./eklienPricing";
+import { EKLIEN_UNIT_LABELS, eklienOptionsForSeries, glassUpgradeUsd, type EklienOption } from "./eklienOptions";
 
 const ils = new Intl.NumberFormat("he-IL", { style: "currency", currency: "ILS", maximumFractionDigits: 0 });
 
-const inputCls = "w-full rounded-md bg-white border border-slate-300 px-2 py-1.5 text-sm";
-
-function NumField({ label, value, onChange, step = 1, suffix }: { label: string; value: number; onChange: (n: number) => void; step?: number; suffix?: string }) {
+/** − n + stepper (whole numbers). */
+function Stepper({ label, value, onChange, min = 0, max = 20 }: { label: string; value: number; onChange: (n: number) => void; min?: number; max?: number }) {
   return (
-    <label className="grid gap-1 text-sm">
+    <div className="flex items-center justify-between gap-2 text-sm">
       <span className="text-slate-700">{label}</span>
-      <div className="flex items-center gap-1">
-        <input
-          className={inputCls}
-          type="number"
-          min={0}
-          step={step}
-          value={Number.isFinite(value) ? value : 0}
-          onChange={(e) => onChange(Math.max(0, parseLooseNumber(e.target.value)))}
-        />
-        {suffix && <span className="text-xs text-slate-500 shrink-0">{suffix}</span>}
+      <div className="flex items-center rounded-lg border border-slate-300 bg-white">
+        <button type="button" className="p-1.5 text-slate-600 disabled:opacity-30" disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))} aria-label="פחות">
+          <Minus className="w-4 h-4" />
+        </button>
+        <span className="w-7 text-center tabular-nums font-semibold">{value}</span>
+        <button type="button" className="p-1.5 text-slate-600 disabled:opacity-30" disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))} aria-label="יותר">
+          <Plus className="w-4 h-4" />
+        </button>
       </div>
-    </label>
+    </div>
+  );
+}
+
+/** A picture tile: image, name, price or "כלול", and the selected state. */
+function OptionTile({
+  option,
+  selected,
+  price,
+  onClick,
+  badge,
+}: {
+  option: Pick<EklienOption, "id" | "nameHe" | "model" | "image" | "descriptionHe" | "review">;
+  selected: boolean;
+  price: string;
+  onClick?: () => void;
+  /** Small note under the price ("נכלל אוטומטית"). */
+  badge?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={!onClick}
+      title={option.descriptionHe}
+      aria-pressed={selected}
+      data-option={option.id}
+      className={`relative shrink-0 w-[8.25rem] sm:w-auto rounded-xl border bg-white p-1.5 text-start transition ${
+        selected ? "border-sky-600 ring-2 ring-sky-600/30" : "border-slate-200 hover:border-slate-400"
+      } ${onClick ? "cursor-pointer" : "cursor-default"}`}
+    >
+      {selected && (
+        <span className="absolute top-1 end-1 rounded-full bg-sky-600 text-white p-0.5">
+          <Check className="w-3 h-3" />
+        </span>
+      )}
+      <div className="h-16 rounded-lg bg-slate-50 flex items-center justify-center overflow-hidden">
+        {option.image ? <img src={option.image} alt="" className="max-h-16 max-w-full object-contain" loading="lazy" /> : <span className="text-[10px] text-slate-400">אין תמונה</span>}
+      </div>
+      <div className="mt-1 text-[12px] font-semibold leading-tight line-clamp-2">{option.nameHe}</div>
+      {option.model && <div className="text-[10px] text-slate-500 leading-tight" dir="ltr">{option.model}</div>}
+      <div className={`mt-0.5 text-[11px] ${price === "כלול" || price === "ללא תוספת" ? "text-emerald-700" : "text-slate-700"}`}>{price}</div>
+      {badge && <div className="text-[10px] text-slate-500">{badge}</div>}
+      {option.review && (
+        <span className="absolute top-1 start-1 h-2 w-2 rounded-full bg-amber-500" title={`לבדיקה פנימית: ${option.review}`} aria-label="מחיר לבדיקה" />
+      )}
+    </button>
+  );
+}
+
+function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-1.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-sm font-semibold text-slate-800">{title}</span>
+        {hint && <span className="text-[11px] text-slate-500">{hint}</span>}
+      </div>
+      <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-4 lg:grid-cols-5 sm:overflow-visible">{children}</div>
+    </div>
   );
 }
 
 /**
- * EKLIEN price-list calculator inside the item dialog. Every price shown here is the customer price (₪, with the
- * markup), so the screen can be shown to a customer. The supplier's USD prices, the rate and the markup live in the
- * EKLIEN settings in the catalog; the line keeps them in line.eklien (internal only).
+ * EKLIEN picker inside the item dialog: series, mechanism, glass, screens, blinds, motors and additions as picture
+ * tiles, only the ones that fit the chosen series. Every price shown is the customer price (₪, with the markup), so the
+ * screen can be shown to a customer; the supplier prices, the rate and the markup live in the EKLIEN settings.
+ * Required hardware (the opening sash fittings) is added automatically and charged once.
  */
 export function EklienPricingPanel({
   line,
@@ -89,17 +141,21 @@ export function EklienPricingPanel({
 
   /** Customer price factor: ₪ per supplier USD, with the markup. */
   const factor = defaults.usdToIls * (1 + defaults.markupPercent / 100);
-  const sell = (usdAmount: number) => eklienSellIls(usdAmount, defaults);
-  const shekel = (usdAmount: number) => `₪${sell(usdAmount).toLocaleString("he-IL")}`;
+  const sell = (usd: number) => eklienSellIls(usd, defaults);
+  const priceText = (usd: number | null, unit: EklienOption["unit"], included = "כלול") =>
+    usd == null ? "מחיר לא אושר" : usd === 0 ? included : `+₪${sell(usd).toLocaleString("he-IL")} ${EKLIEN_UNIT_LABELS[unit]}`;
   /** Unit price as the line gets it (cost in ₪ rounded, then the markup, whole shekels — as applyEklienToLine). */
   const unitSell = (unitUsd: number) => Math.round((Math.round(unitUsd * defaults.usdToIls * 100) / 100) * (1 + defaults.markupPercent / 100));
+
+  const options = useMemo(() => (cfg ? eklienOptionsForSeries(cfg.seriesId, defaults) : []), [cfg, defaults]);
+  const allSeries = useMemo(() => EKLIEN_SERIES.map((s) => eklienOptionsForSeries(s.id, defaults).find((o) => o.id === `series:${s.id}`)!), [defaults]);
 
   if (!cfg) {
     return (
       <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 flex flex-wrap items-center justify-between gap-2">
         <div className="text-sm">
           <span className="font-semibold">מחירון EKLIEN</span>
-          <span className="text-slate-600"> — בחירת סדרה, זכוכית ואביזרים עם חישוב מחיר אוטומטי</span>
+          <span className="text-slate-600"> — בחירת סדרה, מנגנון, זכוכית ותוספות עם חישוב מחיר אוטומטי</span>
         </div>
         <button
           type="button"
@@ -114,20 +170,38 @@ export function EklienPricingPanel({
 
   const series = findEklienSeries(cfg.seriesId)!;
   const casement = series.kind === "casement";
+  const slidingDoor = series.kind === "sliding_door";
   const qty = Math.max(0, parseLooseNumber(line.qty)) || 1;
-  const stdGlass = standardGlassPrice(series);
-  const toggleOption = (id: EklienGlassOptionId, on: boolean) =>
-    update({ glassOptions: on ? [...cfg.glassOptions.filter((x) => x !== id), id] : cfg.glassOptions.filter((x) => x !== id) });
-  // Priced with an older rate / markup (the settings changed since): offer to re-price.
+  const opt = (id: string) => options.find((o) => o.id === id);
+  const byCat = (cat: EklienOption["category"]) => options.filter((o) => o.category === cat);
   const outdated = cfg.usdToIls !== defaults.usdToIls || cfg.markupPercent !== defaults.markupPercent;
   const reprice = () => onChange(applyEklienToLine(line, withSettings(cfg), parseLooseNumber));
+  const toggleGlassOption = (id: EklienGlassOptionId) =>
+    update({ glassOptions: cfg.glassOptions.includes(id) ? cfg.glassOptions.filter((x) => x !== id) : [...cfg.glassOptions, id] });
+  const setCustom = (id: string, n: number) => {
+    const next = { ...(cfg.custom ?? {}) };
+    if (n > 0) next[id] = n;
+    else delete next[id];
+    update({ custom: Object.keys(next).length ? next : undefined });
+  };
+
+  const hopo = opt(`mech:hopo-${series.id}`);
+  const cmechDoor = opt(`mech:cmech-door-${series.id}`);
+  const tiltTurn = opt(`mech:tilt-turn-${series.id}`);
+  const cmechWindow = opt(`mech:cmech-window-${series.id}`);
+  const stdSliding = opt("mech:std-sliding");
+  const cmechSliding = opt("mech:cmech-sliding");
+  const liftSets = byCat("liftSlide");
+  const handles = byCat("handle");
+  const customExtras = options.filter((o) => o.custom && o.category !== "handle");
+  const screenOptions = byCat("screen").filter((o) => (casement ? (cfg.product === "door" ? o.id !== "screen:awr-fixed" : o.id !== "screen:awr-door-roller") : true));
 
   return (
-    <div className="rounded-lg border border-slate-300 bg-white p-3 space-y-3" data-testid="eklien-panel">
+    <div className="rounded-lg border border-slate-300 bg-white p-3 space-y-4" data-testid="eklien-panel">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <img src="/brand/eklien-wordmark.png" alt="EKLIEN" className="h-4 w-auto" />
-          <span className="text-sm font-semibold">תמחור לפי מחירון EKLIEN</span>
+          <span className="text-sm font-semibold">בחירת מוצר ותוספות EKLIEN</span>
         </div>
         <button
           type="button"
@@ -139,163 +213,228 @@ export function EklienPricingPanel({
         </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <label className="grid gap-1 text-sm sm:col-span-2">
-          <span className="text-slate-700">סדרה (סוג פרופיל)</span>
-          <select
-            className={inputCls}
-            value={cfg.seriesId}
-            onChange={(e) => {
-              const next = findEklienSeries(e.target.value)!;
-              update({
-                seriesId: next.id,
-                panels: next.kind === "casement" ? cfg.panels : next.tracks ?? cfg.panels,
-                screens: next.screen && !next.screen.included ? cfg.screens : 0,
-                liftSlide: next.liftSlideAvailable ? cfg.liftSlide : false,
-              });
-            }}
-          >
-            {EKLIEN_SERIES.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} — {s.titleHe} ({shekel(s.usdPerM2)}/מ״ר)
-              </option>
-            ))}
-          </select>
-        </label>
+      <Row title="סדרה" hint="מחיר הבסיס כולל זכוכית ופרזול סטנדרטיים">
+        {allSeries.map((o) => {
+          const s = findEklienSeries(o.series[0])!;
+          return (
+            <OptionTile
+              key={o.id}
+              option={{ ...o, nameHe: s.name, model: s.titleHe }}
+              selected={s.id === series.id}
+              price={`₪${sell(s.usdPerM2).toLocaleString("he-IL")} למ״ר`}
+              badge={s.kind === "casement" ? `מינ׳ ${CASEMENT_MIN_M2.window} מ״ר לחלון` : `מינ׳ ${s.minM2PerPanel} מ״ר לכנף`}
+              onClick={() =>
+                s.id !== series.id &&
+                update({
+                  seriesId: s.id,
+                  panels: s.kind === "casement" ? cfg.panels : s.tracks ?? cfg.panels,
+                  screens: s.screen && !s.screen.included ? cfg.screens : 0,
+                  liftSlide: s.kind === "sliding_door" ? cfg.liftSlide : false,
+                  liftSlideSet: s.kind === "sliding_door" ? cfg.liftSlideSet : undefined,
+                  cmech: false,
+                  tiltTurn: s.kind === "casement" ? cfg.tiltTurn : false,
+                })
+              }
+            />
+          );
+        })}
+      </Row>
+
+      <div className="grid gap-2 sm:grid-cols-2 rounded-lg bg-slate-50 p-2">
         {casement ? (
-          <label className="grid gap-1 text-sm">
-            <span className="text-slate-700">מוצר</span>
-            <select className={inputCls} value={cfg.product} onChange={(e) => update({ product: e.target.value === "door" ? "door" : "window" })}>
-              <option value="window">חלון (מינ׳ {CASEMENT_MIN_M2.window} מ״ר ליח׳)</option>
-              <option value="door">דלת (מינ׳ {CASEMENT_MIN_M2.door} מ״ר ליח׳)</option>
-            </select>
-          </label>
-        ) : (
-          <NumField label={`מספר כנפיים (מינ׳ ${series.minM2PerPanel} מ״ר לכנף)`} value={cfg.panels} onChange={(n) => update({ panels: Math.max(1, Math.round(n)) })} />
-        )}
-      </div>
-
-      <div className="flex flex-wrap gap-1.5 text-[11px] text-slate-600">
-        {series.specs.map((s) => (
-          <span key={s.label} className="rounded-full bg-slate-100 px-2 py-0.5">
-            {s.label}: <bdi>{s.value}</bdi>
-          </span>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {casement && (
-          <NumField
-            label={`כנפיים נפתחות (+${shekel(series.operableSash?.[cfg.product] ?? 0)} לכנף)`}
-            value={cfg.operableSashes}
-            onChange={(n) => update({ operableSashes: Math.round(n) })}
-          />
-        )}
-        <label className="grid gap-1 text-sm">
-          <span className="text-slate-700">זכוכית</span>
-          <select className={inputCls} value={cfg.glassId} onChange={(e) => update({ glassId: e.target.value })}>
-            <option value="standard">סטנדרטית {series.standardGlass} (כלולה)</option>
-            {EKLIEN_GLASS.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.group} {g.name} (+{shekel(Math.max(0, g.usdPerM2 - stdGlass))}/מ״ר)
-              </option>
-            ))}
-          </select>
-        </label>
-        {series.screen?.included ? (
-          <div className="grid gap-1 text-sm">
-            <span className="text-slate-700">רשת נגד חרקים</span>
-            <span className="py-1.5 text-emerald-700">כלולה במחיר הסדרה</span>
-          </div>
-        ) : series.screen ? (
-          <NumField
-            label={`רשתות ליחידה (${shekel((casement ? series.screen[cfg.product] : series.screen.window) ?? 0)} לרשת)`}
-            value={cfg.screens}
-            onChange={(n) => update({ screens: Math.round(n) })}
-          />
-        ) : (
-          <div className="grid gap-1 text-sm">
-            <span className="text-slate-700">רשת נגד חרקים</span>
-            <span className="py-1.5 text-slate-500 text-xs">לא במחירון לסדרה זו — אפשר להוסיף בתוספת</span>
-          </div>
-        )}
-      </div>
-
-      <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-        {EKLIEN_GLASS_OPTIONS.map((o) => (
-          <label key={o.id} className="flex items-center gap-1.5 text-sm cursor-pointer">
-            <input type="checkbox" className="w-4 h-4" checked={cfg.glassOptions.includes(o.id)} onChange={(e) => toggleOption(o.id, e.target.checked)} />
-            {o.name} <span className="text-xs text-slate-500">(+{shekel(o.usdPerM2)}/מ״ר)</span>
-          </label>
-        ))}
-        <label className="flex items-center gap-1.5 text-sm cursor-pointer">
-          <input type="checkbox" className="w-4 h-4" checked={Boolean(cfg.blinds)} onChange={(e) => update({ blinds: e.target.checked })} />
-          צילון בין הזכוכיות <span className="text-xs text-slate-500">(+{shekel(EKLIEN_BLINDS.usdPerM2)}/מ״ר)</span>
-        </label>
-        {casement && cfg.product === "window" && cfg.operableSashes > 0 && (
-          <label className="flex items-center gap-1.5 text-sm cursor-pointer">
-            <input type="checkbox" className="w-4 h-4" checked={Boolean(cfg.tiltTurn)} onChange={(e) => update({ tiltTurn: e.target.checked })} />
-            Tilt &amp; Turn{" "}
-            <span className="text-xs text-slate-500">{series.tiltTurnUsd == null ? "(לאשר עם הספק)" : series.tiltTurnUsd > 0 ? `(+${shekel(series.tiltTurnUsd)} לכנף)` : "(ללא תוספת)"}</span>
-          </label>
-        )}
-        {((casement && cfg.product === "window" && cfg.operableSashes > 0 && series.cmechWindowUpgrade) || series.kind === "sliding_door") && (
-          <label className="flex items-center gap-1.5 text-sm cursor-pointer">
-            <input type="checkbox" className="w-4 h-4" checked={Boolean(cfg.cmech)} onChange={(e) => update({ cmech: e.target.checked })} />
-            שדרוג פרזול CMECH{" "}
-            <span className="text-xs text-slate-500">
-              (+{shekel(eklienExtraUsd(casement ? "cmechWindow" : "cmechSlidingDoor"))} {casement ? "לכנף" : "לדלת"})
-            </span>
-          </label>
-        )}
-        <label className="flex items-center gap-1.5 text-sm cursor-pointer">
-          <input type="checkbox" className="w-4 h-4" checked={Boolean(cfg.extBlind)} onChange={(e) => update({ extBlind: e.target.checked })} />
-          תריס גלילה חיצוני <span className="text-xs text-slate-500">(+{shekel(eklienExtraUsd("extBlind"))}/מ״ר)</span>
-        </label>
-        <label className="flex items-center gap-1.5 text-sm cursor-pointer">
-          <input type="checkbox" className="w-4 h-4" checked={Boolean(cfg.foldingMesh)} onChange={(e) => update({ foldingMesh: e.target.checked })} />
-          רשת מתקפלת <span className="text-xs text-slate-500">(+{shekel(eklienExtraUsd("foldingMesh"))}/מ״ר)</span>
-        </label>
-        {series.liftSlideAvailable && (
-          <label className="flex items-center gap-1.5 text-sm cursor-pointer">
-            <input type="checkbox" className="w-4 h-4" checked={cfg.liftSlide} onChange={(e) => update({ liftSlide: e.target.checked })} />
-            מנגנון הרמה והזזה
-          </label>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {cfg.blinds && (
-          <NumField label={`מנועים לצילון ליח׳ (${shekel(eklienExtraUsd("blindsMotor"))} למנוע)`} value={cfg.blindsMotors ?? 0} onChange={(n) => update({ blindsMotors: Math.max(0, Math.round(n)) })} />
-        )}
-        {cfg.extBlind && (
-          <label className="flex items-center gap-1.5 text-sm cursor-pointer self-end pb-2">
-            <input type="checkbox" className="w-4 h-4" checked={Boolean(cfg.extBlindMotor)} onChange={(e) => update({ extBlindMotor: e.target.checked })} />
-            תריס חשמלי <span className="text-xs text-slate-500">(+{shekel(eklienExtraUsd("extBlindMotor"))})</span>
-          </label>
-        )}
-        {cfg.liftSlide && (
-          <label className="grid gap-1 text-sm">
-            <span className="text-slate-700">ערכת הרמה והזזה</span>
-            <select
-              className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
-              value={cfg.liftSlideSet ?? ""}
-              onChange={(e) => update({ liftSlideSet: e.target.value || undefined })}
-            >
-              <option value="">מחיר שהוקלד ידנית</option>
-              {EKLIEN_LIFT_SLIDE_SETS.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name} ({shekel(x.usd)})
-                </option>
+          <>
+            <div className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white p-0.5 text-sm w-fit">
+              {(["window", "door"] as const).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={cfg.product === p}
+                  className={`px-3 py-1 rounded-md ${cfg.product === p ? "bg-sky-600 text-white" : "text-slate-700"}`}
+                  onClick={() => update({ product: p, tiltTurn: p === "window" ? cfg.tiltTurn : false, cmech: p === "window" ? cfg.cmech : false, screens: 0 })}
+                >
+                  {p === "window" ? `חלון (מינ׳ ${CASEMENT_MIN_M2.window} מ״ר)` : `דלת (מינ׳ ${CASEMENT_MIN_M2.door} מ״ר)`}
+                </button>
               ))}
-            </select>
-          </label>
+            </div>
+            <Stepper label="כנפיים נפתחות" value={cfg.operableSashes} onChange={(n) => update({ operableSashes: n })} />
+          </>
+        ) : (
+          <Stepper label={`כנפיים (מינ׳ ${series.minM2PerPanel} מ״ר לכנף)`} value={cfg.panels} min={1} max={8} onChange={(n) => update({ panels: n })} />
         )}
-        {cfg.liftSlide && !cfg.liftSlideSet && (
-          <NumField label="מחיר הרמה והזזה ליח׳" value={sell(cfg.liftSlideUsd)} onChange={(n) => update({ liftSlideUsd: factor > 0 ? n / factor : 0 })} suffix="₪" />
-        )}
-        <NumField label="תוספת ליח׳" value={sell(cfg.extraUsd)} onChange={(n) => update({ extraUsd: factor > 0 ? n / factor : 0 })} suffix="₪" />
+        <div className="flex flex-wrap gap-1.5 text-[11px] text-slate-600 sm:col-span-2">
+          {series.specs.map((s) => (
+            <span key={s.label} className="rounded-full bg-white border border-slate-200 px-2 py-0.5">
+              {s.label}: <bdi>{s.value}</bdi>
+            </span>
+          ))}
+        </div>
       </div>
+
+      {casement ? (
+        cfg.operableSashes > 0 && (
+          <Row title="מנגנון ופרזול" hint="הפרזול לכל כנף נפתחת נכלל אוטומטית">
+            {cfg.product === "door"
+              ? cmechDoor && <OptionTile option={cmechDoor} selected price={priceText(cmechDoor.usd, cmechDoor.unit)} badge="נכלל אוטומטית" />
+              : hopo && <OptionTile option={hopo} selected price={priceText(hopo.usd, hopo.unit)} badge="נכלל אוטומטית" />}
+            {cfg.product === "window" && tiltTurn && (
+              <OptionTile option={tiltTurn} selected={Boolean(cfg.tiltTurn)} price={priceText(tiltTurn.usd, tiltTurn.unit, "ללא תוספת")} onClick={() => update({ tiltTurn: !cfg.tiltTurn })} />
+            )}
+            {cfg.product === "window" && cmechWindow && (
+              <OptionTile option={cmechWindow} selected={Boolean(cfg.cmech)} price={priceText(cmechWindow.usd, cmechWindow.unit)} onClick={() => update({ cmech: !cfg.cmech })} />
+            )}
+          </Row>
+        )
+      ) : (
+        <Row title={slidingDoor ? "מנגנון הזזה" : "פרזול"} hint={slidingDoor ? "הזזה רגילה, הרם הזז או הזזה חשמלית" : undefined}>
+          {stdSliding && (
+            <OptionTile
+              option={stdSliding}
+              selected={!cfg.liftSlide}
+              price="כלול"
+              onClick={slidingDoor ? () => update({ liftSlide: false, liftSlideSet: undefined }) : undefined}
+            />
+          )}
+          {slidingDoor &&
+            liftSets.map((o) => {
+              const setId = o.id.slice(3);
+              return (
+                <OptionTile
+                  key={o.id}
+                  option={o}
+                  selected={cfg.liftSlide && cfg.liftSlideSet === setId}
+                  price={priceText(o.usd, o.unit)}
+                  badge={/-2$/.test(setId) ? "ידית נעילה דו־צדדית" : setId.includes("electric") ? "חשמלי" : "ידית + משיכה"}
+                  onClick={() => (cfg.liftSlide && cfg.liftSlideSet === setId ? update({ liftSlide: false, liftSlideSet: undefined }) : update({ liftSlide: true, liftSlideSet: setId }))}
+                />
+              );
+            })}
+          {cmechSliding && slidingDoor && (
+            <OptionTile option={cmechSliding} selected={Boolean(cfg.cmech)} price={priceText(cmechSliding.usd, cmechSliding.unit)} onClick={() => update({ cmech: !cfg.cmech })} />
+          )}
+        </Row>
+      )}
+
+      <Row title="זכוכית" hint="תוספת לעומת הזכוכית הכלולה">
+        {byCat("glass")
+          .filter((o) => o.id.startsWith("glass:std-") || !o.id.startsWith("glass:std"))
+          .map((o) => {
+            const std = o.id.startsWith("glass:std-");
+            const glassId = std ? "standard" : o.id.slice("glass:".length);
+            const diff = std ? 0 : glassUpgradeUsd(series, glassId);
+            return (
+              <OptionTile
+                key={o.id}
+                option={o}
+                selected={cfg.glassId === glassId}
+                price={std ? "כלול" : diff > 0 ? `+₪${sell(diff).toLocaleString("he-IL")} למ״ר` : "ללא תוספת"}
+                onClick={() => update({ glassId })}
+              />
+            );
+          })}
+      </Row>
+      <Row title="שדרוגי זכוכית">
+        {byCat("glassOption").map((o) => (
+          <OptionTile key={o.id} option={o} selected={cfg.glassOptions.includes(o.id.slice(5) as EklienGlassOptionId)} price={priceText(o.usd, o.unit)} onClick={() => toggleGlassOption(o.id.slice(5) as EklienGlassOptionId)} />
+        ))}
+      </Row>
+
+      <Row title="ידית" hint={handles.length ? undefined : "ידית הסדרה כלולה · ידיות נוספות מוסיפים בהגדרות EKLIEN"}>
+        <OptionTile
+          option={{ id: "handle:standard", nameHe: "ידית סטנדרטית של הסדרה", descriptionHe: "הידית הכלולה בפרזול הסדרה.", image: undefined }}
+          selected={!cfg.handleId}
+          price="כלול"
+          onClick={handles.length ? () => update({ handleId: undefined }) : undefined}
+        />
+        {handles.map((o) => (
+          <OptionTile key={o.id} option={o} selected={cfg.handleId === o.id} price={priceText(o.usd, o.unit)} onClick={() => update({ handleId: cfg.handleId === o.id ? undefined : o.id })} />
+        ))}
+      </Row>
+
+      <Row title="רשתות נגד חרקים">
+        {screenOptions.map((o) => {
+          const isSeriesScreen = o.id === `screen:${series.id}` || o.id === "screen:awr-fixed" || o.id === "screen:awr-door-roller";
+          if (isSeriesScreen) {
+            if (series.screen?.included) return <OptionTile key={o.id} option={o} selected price="כלול" badge="כלולה בסדרה" />;
+            return (
+              <OptionTile
+                key={o.id}
+                option={o}
+                selected={cfg.screens > 0}
+                price={priceText(o.usd, o.unit)}
+                badge={cfg.screens > 1 ? `${cfg.screens} רשתות ליחידה` : undefined}
+                onClick={() => update({ screens: cfg.screens > 0 ? 0 : casement ? Math.max(1, cfg.operableSashes) : 1 })}
+              />
+            );
+          }
+          if (o.id === "screen:folding") return <OptionTile key={o.id} option={o} selected={Boolean(cfg.foldingMesh)} price={priceText(o.usd, o.unit)} onClick={() => update({ foldingMesh: !cfg.foldingMesh })} />;
+          if (o.id === "screen:retract-m2" || o.id === "screen:retract-unit") {
+            const kind = o.id.endsWith("m2") ? "m2" : "unit";
+            return (
+              <OptionTile key={o.id} option={o} selected={cfg.retractableScreen === kind} price={priceText(o.usd, o.unit)} onClick={() => update({ retractableScreen: cfg.retractableScreen === kind ? undefined : kind })} />
+            );
+          }
+          return null;
+        })}
+      </Row>
+      {cfg.screens > 0 && !series.screen?.included && (
+        <Stepper label="מספר רשתות ליחידה" value={cfg.screens} min={1} max={8} onChange={(n) => update({ screens: n })} />
+      )}
+
+      <Row title="צילונים, הצללה ומנועים">
+        {opt("blinds:integrated") && (
+          <OptionTile option={opt("blinds:integrated")!} selected={Boolean(cfg.blinds)} price={priceText(opt("blinds:integrated")!.usd, "m2")} onClick={() => update({ blinds: !cfg.blinds, blindsMotors: cfg.blinds ? 0 : cfg.blindsMotors })} />
+        )}
+        {cfg.blinds && opt("motor:blinds") && (
+          <OptionTile
+            option={opt("motor:blinds")!}
+            selected={(cfg.blindsMotors ?? 0) > 0}
+            price={priceText(opt("motor:blinds")!.usd, "unit")}
+            badge={(cfg.blindsMotors ?? 0) > 1 ? `${cfg.blindsMotors} מנועים` : undefined}
+            onClick={() => update({ blindsMotors: (cfg.blindsMotors ?? 0) > 0 ? 0 : Math.max(1, casement ? cfg.operableSashes || 1 : cfg.panels) })}
+          />
+        )}
+        {opt("shade:ext-blind") && (
+          <OptionTile option={opt("shade:ext-blind")!} selected={Boolean(cfg.extBlind)} price={priceText(opt("shade:ext-blind")!.usd, "m2")} onClick={() => update({ extBlind: !cfg.extBlind, extBlindMotor: cfg.extBlind ? false : cfg.extBlindMotor })} />
+        )}
+        {cfg.extBlind && opt("motor:ext-blind") && (
+          <OptionTile option={opt("motor:ext-blind")!} selected={Boolean(cfg.extBlindMotor)} price={priceText(opt("motor:ext-blind")!.usd, "unit")} onClick={() => update({ extBlindMotor: !cfg.extBlindMotor })} />
+        )}
+      </Row>
+      {cfg.blinds && (cfg.blindsMotors ?? 0) > 0 && (
+        <Stepper label="מנועים לצילון ליחידה" value={cfg.blindsMotors ?? 0} min={1} max={8} onChange={(n) => update({ blindsMotors: n })} />
+      )}
+
+      {customExtras.length > 0 && (
+        <Row title="תוספות נוספות">
+          {customExtras.map((o) => {
+            const n = cfg.custom?.[o.id] ?? 0;
+            return (
+              <OptionTile
+                key={o.id}
+                option={o}
+                selected={n > 0 || o.status === "required"}
+                price={priceText(o.usd, o.unit)}
+                badge={o.status === "required" ? "נכלל אוטומטית" : n > 1 ? `× ${n}` : undefined}
+                onClick={o.status === "required" ? undefined : () => setCustom(o.id, n > 0 ? 0 : 1)}
+              />
+            );
+          })}
+        </Row>
+      )}
+
+      <label className="flex items-center justify-between gap-2 text-sm">
+        <span className="text-slate-700">תוספת ידנית ליחידה</span>
+        <span className="flex items-center gap-1">
+          <input
+            className="w-28 rounded-md bg-white border border-slate-300 px-2 py-1.5 text-sm"
+            type="number"
+            min={0}
+            value={sell(cfg.extraUsd)}
+            onChange={(e) => update({ extraUsd: factor > 0 ? Math.max(0, parseLooseNumber(e.target.value)) / factor : 0 })}
+          />
+          <span className="text-xs text-slate-500">₪</span>
+        </span>
+      </label>
 
       {/* Customer prices only (₪ with the markup). The supplier's costs are in the EKLIEN settings. */}
       <div className="rounded-lg border border-sky-200 bg-sky-50/60 p-3 space-y-2">
@@ -312,9 +451,14 @@ export function EklienPricingPanel({
                 </li>
               ))}
             </ul>
-            {quote.confirm.map((c) => (
-              <div key={c} className="text-xs text-amber-700">⚠ {c}</div>
-            ))}
+            {quote.confirm.length > 0 && (
+              <div className="rounded-md bg-amber-50 border border-amber-200 p-1.5 space-y-0.5" data-testid="eklien-review">
+                <div className="text-[11px] font-semibold text-amber-800">לבדיקה פנימית (לא מופיע ללקוח)</div>
+                {quote.confirm.map((c) => (
+                  <div key={c} className="text-xs text-amber-800">⚠ {c}</div>
+                ))}
+              </div>
+            )}
             <div className="border-t border-sky-200 pt-1 flex flex-wrap justify-between gap-2 text-sm">
               <span>
                 מחיר ליח׳: <span className="font-semibold text-sky-900">{ils.format(unitSell(quote.unitUsd))}</span>

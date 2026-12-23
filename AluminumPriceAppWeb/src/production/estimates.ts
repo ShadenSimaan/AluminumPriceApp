@@ -1,7 +1,7 @@
 // Estimated prices for the cost calculation when a price or measurement is missing.
 // A missing value is never counted as ₪0: the engine uses an estimate, and every estimate is listed
 // with what was missing, the value used, its basis and how uncertain it is.
-// Your own prices from the production price list (מחירון ייצור) always win over these defaults.
+// Your own prices from the settings always win over these defaults.
 import type { GlassType, OpeningKind } from "./types";
 
 export type CostCategory = "aluminum" | "glass" | "hardware" | "shutters" | "screens" | "labor";
