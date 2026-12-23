@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach } from "vitest";
-import { applyEklienSettings, computeEklienQuote, defaultEklienConfig, DEFAULT_EKLIEN_DEFAULTS, type EklienLineConfig } from "../eklienPricing";
-import { eklienCustomerCatalog, eklienOptions, eklienSelectedOptionIds, eklienSupplierSpec } from "../eklienOptions";
+import { eklienDetails, applyEklienSettings, computeEklienQuote, defaultEklienConfig, DEFAULT_EKLIEN_DEFAULTS, type EklienLineConfig } from "../eklienPricing";
+import { eklienCustomerCatalog, eklienOptions, eklienOptionsForSeries, eklienSelectedOptionIds, eklienSupplierSpec } from "../eklienOptions";
 import { boxOrderRows, shutterOrderRows, blindRowsFromItems } from "../../production/boxShutterOrder";
 import { DEFAULT_ROLLER_SHUTTERS, DEFAULT_SHUTTER_BOXES, motorsForSupplier, normalizeShutterMotors } from "../shutterMotors";
 import { newBlindFrameRow } from "../../production/blindFrame";
@@ -22,6 +22,25 @@ describe("EKLIEN options catalog", () => {
     expect(all.find((o) => o.id === "mech:cmech-window-AWR75")?.review).toMatch(/הצעת מחיר/);
     expect(all.find((o) => o.id === "glass:ig-6-20-6")?.review).toMatch(/הסכם נפרד/);
     expect(all.find((o) => o.id === "screen:awr-door-roller")?.usd).toBe(147);
+  });
+
+  it("offers a sliding insect screen on the SLM doors, priced per screen and flagged until confirmed", () => {
+    for (const id of ["SLM2-118", "SLM3-182"]) {
+      expect(eklienOptionsForSeries(id).find((o) => o.id === `screen:${id}`)).toMatchObject({ nameHe: "רשת נגררת נגד חרקים", usd: 25, unit: "unit", status: "optional" });
+    }
+    const base = cfg({ seriesId: "SLM3-182", panels: 6 });
+    const none = computeEklienQuote(base, 636, 245)!;
+    const two = computeEklienQuote({ ...base, screens: 2 }, 636, 245)!;
+    expect(Math.round((two.unitUsd - none.unitUsd) * 100) / 100).toBe(50);
+    expect(none.confirm).toEqual([]);
+    expect(two.confirm.some((c) => /רשת נגררת/.test(c))).toBe(true);
+    expect(eklienSelectedOptionIds({ ...base, screens: 2 })).toContain("screen:SLM3-182");
+    expect(eklienDetails({ ...base, screens: 2 })).toContain("2 × רשת נגררת נגד חרקים");
+    expect(eklienSupplierSpec({ ...base, screens: 2 })).toContain("2 × sliding insect screen");
+    applyEklienSettings({ prices: { confirmed: ["screen:sliding-door"], series: { "SLM3-182": { screenWindow: 60 } } } });
+    const own = computeEklienQuote({ ...base, screens: 2 }, 636, 245)!;
+    expect(Math.round((own.unitUsd - none.unitUsd) * 100) / 100).toBe(120);
+    expect(own.confirm).toEqual([]);
   });
 
   it("flags quotation-only prices and the glass upgrade calculation for internal review", () => {

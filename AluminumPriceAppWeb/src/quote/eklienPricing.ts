@@ -47,6 +47,8 @@ export const EKLIEN_SERIES: EklienSeries[] = [
       { label: "מקום לזכוכית", value: "31 מ״מ" },
       { label: "זכוכית", value: "5+22A+5 מ״מ" },
     ],
+    // The list prices a sliding screen only for the windows ($25, SWR90-2); for the doors it is a reference price.
+    screen: { window: 25, text: "רשת נגררת נגד חרקים" },
     liftSlideAvailable: true,
   },
   {
@@ -63,6 +65,8 @@ export const EKLIEN_SERIES: EklienSeries[] = [
       { label: "מקום לזכוכית", value: "31 מ״מ" },
       { label: "זכוכית", value: "5+22A+5 מ״מ" },
     ],
+    // The list prices a sliding screen only for the windows ($25, SWR90-2); for the doors it is a reference price.
+    screen: { window: 25, text: "רשת נגררת נגד חרקים" },
     liftSlideAvailable: true,
   },
   {
@@ -187,6 +191,7 @@ export const EKLIEN_PRICE_REVIEW: Record<string, string> = {
   "extra:cmechWindow": "מחיר מהצעת מחיר לתצורת AWR75 מסוימת — לא מחירון כללי",
   "extra:cmechSlidingDoor": "מחיר מהצעות מחיר לתצורות מסוימות — לא מחירון כללי",
   "extra:blindsMotor": "מחיר מהצעת מחיר לתצורה מסוימת — לא מחירון כללי",
+  "screen:sliding-door": "רשת נגררת לדלתות SLM — $25 לרשת לפי מחירון SWR90-2; לאשר עם הספק מחיר לדלת גדולה",
   "extra:retractM2": "רשת נגללת — לאשר את הדגם עם הספק ($80 למ״ר או $30 ליחידה)",
   "extra:retractUnit": "רשת נגללת — לאשר את הדגם עם הספק ($80 למ״ר או $30 ליחידה)",
   "glass:ig-6-20-6": "6+20A+6 — מחיר מהסכם נפרד, לא במחירון",
@@ -606,7 +611,8 @@ export function computeEklienQuote(cfg: EklienLineConfig, widthCm: number, heigh
   const screens = Math.max(0, Math.floor(cfg.screens));
   if (screens && series.screen && !series.screen.included) {
     const each = series.kind === "casement" ? series.screen[cfg.product] ?? 0 : series.screen.window ?? 0;
-    if (each) parts.push({ label: `${screens} רשתות × $${each}`, usd: screens * each, name: "רשתות", count: screens, unitUsd: each });
+    if (each) parts.push({ label: `${screens} רשתות × $${each}`, usd: screens * each, name: series.kind === "casement" ? "רשתות" : "רשתות נגררות", count: screens, unitUsd: each });
+    if (each && series.kind === "sliding_door") review("screen:sliding-door");
   }
   if (cfg.blinds && EKLIEN_BLINDS.usdPerM2 > 0 && areaM2 > 0) {
     const each = EKLIEN_BLINDS.usdPerM2;

@@ -205,6 +205,9 @@ const ICONS = {
   screen: svgUrl(
     `${FRAME()}${Array.from({ length: 9 }, (_, i) => `<line x1="${25 + (i + 1) * 7}" y1="8" x2="${25 + (i + 1) * 7}" y2="82" stroke="#64748b" stroke-width="0.6"/>`).join("")}${Array.from({ length: 9 }, (_, i) => `<line x1="25" y1="${8 + (i + 1) * 7.4}" x2="95" y2="${8 + (i + 1) * 7.4}" stroke="#64748b" stroke-width="0.6"/>`).join("")}`
   ),
+  slidingScreen: svgUrl(
+    `<rect x="12" y="10" width="96" height="70" fill="#eef6fb" stroke="#334155" stroke-width="3"/>${Array.from({ length: 7 }, (_, i) => `<line x1="${60 + (i + 1) * 6}" y1="10" x2="${60 + (i + 1) * 6}" y2="80" stroke="#64748b" stroke-width="0.6"/>`).join("")}${Array.from({ length: 10 }, (_, i) => `<line x1="60" y1="${10 + (i + 1) * 6.4}" x2="108" y2="${10 + (i + 1) * 6.4}" stroke="#64748b" stroke-width="0.6"/>`).join("")}<rect x="60" y="10" width="48" height="70" fill="none" stroke="#334155" stroke-width="3"/><line x1="54" y1="45" x2="30" y2="45" stroke="#0f172a" stroke-width="2.4"/><polygon points="22,45 31,40 31,50" fill="#0f172a"/>`
+  ),
   folding: svgUrl(`${FRAME()}<polyline points="${Array.from({ length: 11 }, (_, i) => `${27 + i * 6.6},${i % 2 ? 10 : 80}`).join(" ")}" stroke="#64748b" stroke-width="1.2" fill="none"/>`),
   roller: svgUrl(`<rect x="25" y="4" width="70" height="12" rx="3" fill="#94a3b8" stroke="#334155" stroke-width="2"/>${FRAME(25, 16, 70, 66)}${Array.from({ length: 6 }, (_, i) => `<line x1="25" y1="${22 + i * 6}" x2="95" y2="${22 + i * 6}" stroke="#64748b" stroke-width="0.7"/>`).join("")}`),
   blinds: svgUrl(`${FRAME()}${Array.from({ length: 10 }, (_, i) => `<line x1="30" y1="${14 + i * 7}" x2="90" y2="${14 + i * 7}" stroke="#a16207" stroke-width="3" stroke-linecap="round"/>`).join("")}`),
@@ -460,18 +463,19 @@ export function eklienOptions(defaults?: Pick<EklienDefaults, "images">): Eklien
       continue;
     }
     if (s.kind !== "casement" && s.screen.window != null) {
+      const door = s.kind === "sliding_door";
       add({
         id: `screen:${s.id}`,
         category: "screen",
-        nameHe: "רשת נירוסטה נגד חרקים",
-        descriptionHe: "רשת מבד נירוסטה בכנף הזזה.",
-        benefitHe: "רשת חזקה ועמידה לאורך שנים",
+        nameHe: "רשת נגררת נגד חרקים",
+        descriptionHe: door ? "רשת בכנף הזזה הנגררת לצד הדלת על מסילה." : "רשת מבד נירוסטה בכנף הזזה הנגררת לצד.",
+        benefitHe: door ? "אוויר צח בלי יתושים, ומעבר נוח בהזזה קלה" : "רשת חזקה ועמידה לאורך שנים",
         usd: s.screen.window,
         unit: "unit",
         series: [s.id],
         status: "optional",
-        source: "price_list",
-        image: ICONS.screen,
+        ...(door ? review("screen:sliding-door", "unconfirmed") : { source: "price_list" as const }),
+        image: ICONS.slidingScreen,
         imageKind: "diagram",
       });
     }
@@ -859,7 +863,7 @@ export function eklienSupplierSpec(cfg: EklienLineConfig): string {
   const handle = cfg.handleId ? EKLIEN_CUSTOM_OPTIONS.find((o) => o.id === cfg.handleId) : undefined;
   parts.push(handle ? `Handle: ${handle.model || handle.nameHe}` : "Standard handle");
   if (series.screen?.included) parts.push("Insect screen included");
-  else if (cfg.screens > 0) parts.push(`${cfg.screens} × ${series.kind === "casement" ? (cfg.product === "door" ? "concealed roller door screen" : "fixed stainless screen") : "stainless screen"}`);
+  else if (cfg.screens > 0) parts.push(`${cfg.screens} × ${series.kind === "casement" ? (cfg.product === "door" ? "concealed roller door screen" : "fixed stainless screen") : series.kind === "sliding_door" ? "sliding insect screen (confirm price for this door size)" : "sliding stainless screen"}`);
   if (cfg.foldingMesh) parts.push("Folding (pleated) mesh");
   if (cfg.retractableScreen) parts.push(`Retractable screen (${cfg.retractableScreen === "m2" ? "per-m² model" : "per-unit model"} — confirm model)`);
   if (cfg.blinds) parts.push(`Integrated blinds${(cfg.blindsMotors ?? 0) > 0 ? ` with ${cfg.blindsMotors} rechargeable motor${(cfg.blindsMotors ?? 0) > 1 ? "s" : ""}` : " (manual)"}`);
