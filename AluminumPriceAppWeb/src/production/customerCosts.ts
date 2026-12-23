@@ -41,7 +41,7 @@ export function customerCostView(costing: ProjectCosting, project: Pick<ProjectR
   const m = project.customerMarkup?.enabled ? 1 + Math.max(0, project.customerMarkup.percent) / 100 : null;
   /** A window's price as the customer sees it: real cost + the chosen percentage, or the quote's price. */
   const shown = (l: ProjectCosting["lines"][number]) => (m && l.supplier && l.purchaseCost > 0 ? l.purchaseCost * m : l.revenue);
-  const lines: CustomerCostLine[] = costing.lines.map((l) => {
+  const lines: CustomerCostLine[] = costing.lines.filter((l) => !l.extraWindow || (m && l.supplier)).map((l) => {
     const units = Math.max(1, l.units);
     const s = l.supplier;
     const w = s?.widthCm || l.widthMm / 10;

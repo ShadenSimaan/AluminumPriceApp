@@ -4,6 +4,7 @@
 import type { AppState, Quote } from "../types";
 import { customerName, quoteDisplayNumber } from "../quote/status";
 import { effectiveCatalog, newProject } from "./catalog";
+import { jobItems, type JobSource } from "./jobItems";
 import { computeProject, quoteLike, type GlassRow } from "./compute";
 import { buildCode, buildShort, buildText, buildThicknessMm, findGlassConfig, priceOfBuild } from "./glassRules";
 import type { CostingSettings, GlassOrder, GlassOrderLine, GlassOrderStatus, GlassType, ProductionState } from "./types";
@@ -155,4 +156,11 @@ export function orderMessage(o: GlassOrder, settings: CostingSettings, businessN
 export function orderJobLabel(o: GlassOrder, quotes: Quote[]): string {
   const q = o.quoteId ? quotes.find((x) => x.id === o.quoteId) : undefined;
   return q ? `הצעה ${quoteDisplayNumber(q)}${o.customerName ? ` · ${o.customerName}` : ""}` : o.customerName || "הזמנה ללא עבודה";
+}
+
+/** Orders made before every window had a name hold "פריט 6": shown and printed with the window's name (W-06). */
+export function namedOrder(o: GlassOrder, items: Quote["items"], project: JobSource | undefined): GlassOrder {
+  if (!o.lines.some((l) => l.rowKey && /^פריט \d+$/.test(l.reference))) return o;
+  const names = new Map(jobItems(items, project).map((it) => [it.id, it.jobName]));
+  return { ...o, lines: o.lines.map((l) => (l.rowKey && /^פריט \d+$/.test(l.reference) ? { ...l, reference: names.get(l.rowKey.split(":")[0]) ?? l.reference } : l)) };
 }

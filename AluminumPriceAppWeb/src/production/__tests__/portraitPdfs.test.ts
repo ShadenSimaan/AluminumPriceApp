@@ -14,6 +14,7 @@ import { profileOrderRows } from "../profileOrder";
 import { createRfqItem } from "../../rfq/presets";
 import type { RfqOpeningType } from "../../rfq/types";
 import { itemShapes } from "../itemShapes";
+import { buildSiteMeasurePdf, measureRows } from "../pdf/siteMeasurePdf";
 import { buildCostReportPdf, buildCuttingPdf, buildGlassFactoryOrderPdf, buildHardwareOrderPdf, buildMotorOrderPdf, buildPreframeOrderPdf, buildProfileOrderPdf } from "../pdf/productionPdfs";
 
 // PDF_SAMPLES=<folder> also writes the documents there, to look at.
@@ -72,6 +73,7 @@ describe("production PDFs", () => {
       glassPrices: await buildGlassFactoryOrderPdf(order, production.settings, { withPrices: true }),
       cutting: await buildCuttingPdf(costing, ctx, production.settings.cutting),
       cost: await buildCostReportPdf(costing, ctx),
+      measure: await buildSiteMeasurePdf(measureRows(quote, { ...project, measurements: { a: { widthCm: 180, heightCm: 172, note: "קיר לא ישר", done: true } } }), ctx, "cm"),
       hardware: await buildHardwareOrderPdf(costing.hardware, ctx, { withPrices: true }),
       profiles: await buildProfileOrderPdf(profileOrderRows(costing, project), ctx, { withPrices: true }),
       motors: await buildMotorOrderPdf(motors, ctx, { withPrices: true, kgPerM2: 15 }),

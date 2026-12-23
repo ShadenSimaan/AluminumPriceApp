@@ -11,6 +11,8 @@ import { ANCHOR_LABELS, effectiveSpec, PROFILE_KEYS, PROFILE_LABELS, profileOver
 import type { PreframeOrder } from "./preframeOrder";
 import { BlindFrameDrawing, SceneSvg } from "./BlindFrameDrawing";
 import { num1 } from "./format";
+import { useJobWindows, WindowSelect, WindowThumb } from "./JobWindow";
+import { linkFrame, suggestFrameWindows } from "./siteMeasure";
 import { RowPrice } from "./RowPrice";
 import { NumberField, TextField } from "./ui";
 
@@ -77,6 +79,12 @@ export function BlindFramesSection({
 }) {
   const spec = order.blindSpec;
   const rows = order.blindRows;
+  const windows = useJobWindows();
+  const suggested = suggestFrameWindows(rows, items);
+  const unlinked = items.length ? rows.filter((r) => !r.lineId).length : 0;
+  /** Links frames to windows (frame id → window id); a frame takes the window's name. */
+  const link = (to: Map<string, string | undefined>) =>
+    set((o) => ({ ...o, blindRows: o.blindRows.map((r) => (to.has(r.id) ? linkFrame(r, items.find((it) => it.id === to.get(r.id))) : r)) }));
   const unitLabel = unit === "mm" ? "מ״מ" : "ס״מ";
   const setSpec = (patch: Partial<BlindFrameSpec>) => set((o) => ({ ...o, blindSpec: { ...o.blindSpec, ...patch } }));
   const patchRow = (id: string, patch: Partial<BlindFrameRow>) => set((o) => ({ ...o, blindRows: o.blindRows.map((r) => (r.id === id ? { ...r, ...patch } : r)) }));
@@ -319,6 +327,18 @@ export function BlindFramesSection({
         <div className="text-sm text-slate-500 text-center py-6">עדיין אין משקופי עיוור. בוחרים את האפשרויות, מזינים מידות חלון (ועם ארגז — גם את מידות הארגז) בכפתור ״הוספת משקוף עיוור״ למטה.</div>
       ) : (
         <>
+        {unlinked > 0 && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" data-testid="frames-unlinked">
+            <span className="min-w-0 flex-1 basis-60">
+              <b>{unlinked === 1 ? "משקוף אחד לא משויך לחלון" : `${unlinked} משקופים לא משויכים לחלון`}</b> — אחרי השיוך שם החלון והציור שלו מופיעים כאן, בארגזים ובתריסים. ההצעות הן לפי מידה בלבד: בחלונות באותה מידה צריך לבדוק איזה הוא איזה.
+            </span>
+            {suggested.size > 0 && (
+              <button type="button" className="btn btn-secondary" onClick={() => window.confirm(`לשייך ${suggested.size} משקופים לחלונות לפי המידות? אפשר לשנות כל אחד אחר כך.`) && link(suggested)}>
+                אישור כל ההצעות ({suggested.size})
+              </button>
+            )}
+          </div>
+        )}
         {rows.length > 1 && (
           <div className="rounded-xl border border-violet-200 bg-violet-50/60 p-3 grid gap-2">
             <div className="flex flex-wrap items-baseline gap-x-2">
@@ -360,9 +380,17 @@ export function BlindFramesSection({
         <ul className="grid gap-2">
           {rows.map((r, i) => (
             <li key={r.id} className={`rounded-xl border bg-white p-3 grid gap-2 ${isBlindRowComplete(r) ? "border-slate-200" : "border-amber-300 bg-amber-50/40"}`}>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-100 text-sm font-semibold tabular-nums shrink-0">{i + 1}</span>
-                <TextField value={r.reference} onCommit={(v) => patchRow(r.id, { reference: v })} placeholder="שם / מספר פריט" className="flex-1 min-w-0 rounded-md border border-transparent hover:border-slate-200 focus:border-slate-300 px-2 py-1 font-medium" ariaLabel="שם המשקוף" />
+                <WindowThumb window={windows.find((w) => w.id === r.lineId)} />
+                <TextField value={r.reference} onCommit={(v) => patchRow(r.id, { reference: v })} placeholder="שם / מספר פריט" className="w-24 min-w-0 rounded-md border border-transparent hover:border-slate-200 focus:border-slate-300 px-2 py-1 font-semibold" ariaLabel="שם המשקוף" />
+                <WindowSelect className="min-w-0 flex-1 sm:max-w-xs" value={r.lineId} onChange={(id) => link(new Map([[r.id, id]]))} />
+                {!r.lineId && suggested.has(r.id) && (
+                  <button type="button" className="btn btn-secondary py-1 text-xs" title="הצעה לפי המידות בלבד" onClick={() => link(new Map([[r.id, suggested.get(r.id)]]))}>
+                    אישור: {windows.find((w) => w.id === suggested.get(r.id))?.name}
+                  </button>
+                )}
+                <span className="hidden flex-1 sm:block" />
                 <RowPrice meters={blindFrameMeters(r, spec)} pricePerM={order.blindPricePerM} />
                 <button type="button" className="p-2 rounded-lg text-rose-600 hover:bg-rose-50" onClick={() => removeRow(r.id)} aria-label={`מחק משקוף ${i + 1}`} title="מחק">
                   <Trash2 className="w-4 h-4" aria-hidden />

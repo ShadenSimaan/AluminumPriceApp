@@ -18,6 +18,7 @@ const dateFmt = new Intl.DateTimeFormat("he-IL", { day: "2-digit", month: "2-dig
 /** The sections of a job, in working order. `kind` matches the order pages (hidden for EKLIEN-only jobs). */
 export const PROJECT_SECTIONS: { tab: AppTab; label: string; emoji: string; kind?: string; eklienOnly?: boolean }[] = [
   { tab: "jobHome", label: "ראשי", emoji: "🏠" },
+  { tab: "siteMeasure", label: "מדידה בשטח", emoji: "📏" },
   { tab: "production", label: "ייצור ועלויות", emoji: "💰" },
   { tab: "profileOrders", label: "הזמנת חומר", emoji: "🧱", kind: "profiles" },
   { tab: "glassOrders", label: "זכוכית", emoji: "🪟", kind: "glass" },

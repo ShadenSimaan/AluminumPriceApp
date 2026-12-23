@@ -7,6 +7,7 @@ import type { ProjectCosting } from "./compute";
 import type { CostingSettings, ProjectRecord } from "./types";
 import { makatImageUrl } from "./profileImages";
 import { OrderActionBar } from "./OrderActionBar";
+import { JobWindow, JobWindowList } from "./JobWindow";
 import { JobBottomBar } from "./JobBottomBar";
 import { AddCutDialog } from "./JobAddDialogs";
 import { ils, num1 } from "./format";
@@ -56,11 +57,6 @@ export function CuttingView({
     () => [...costing.groups].sort((a, b) => a.series.localeCompare(b.series, undefined, { numeric: true }) || a.makat.localeCompare(b.makat, undefined, { numeric: true })),
     [costing.groups]
   );
-  const itemNo = useMemo(() => {
-    const m = new Map<string, number>();
-    costing.lines.filter((l) => l.pieces.length).forEach((l, i) => m.set(l.reference, i + 1));
-    return m;
-  }, [costing.lines]);
   const bars = groups.reduce((s, g) => s + g.plan.bars.length, 0);
   const cuts = groups.reduce((s, g) => s + g.pieces.reduce((n, p) => n + p.count, 0), 0);
   const kg = groups.reduce((s, g) => s + g.purchasedKg, 0);
@@ -99,7 +95,7 @@ export function CuttingView({
         <>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
             <Legend className="bg-slate-300" text={`חיתוך קצה (${c.trimMm} מ״מ)`} />
-            <Legend className="bg-sky-200 border border-sky-600" text="חלק לחיתוך — אורך ומספר פריט" />
+            <Legend className="bg-sky-200 border border-sky-600" text="חלק לחיתוך — אורך ושם החלון" />
             <Legend className="bg-slate-700" text={`מסור (${c.kerfMm} מ״מ)`} />
             <Legend className="bg-emerald-100 border border-emerald-600" text={`שארית לשימוש (מ-${c.minReusableMm} מ״מ)`} />
             <Legend className="bg-amber-50 border border-amber-500" text="פחת" />
@@ -117,7 +113,7 @@ export function CuttingView({
               {groups
                 .filter((g) => g.series === s)
                 .map((g) => (
-                  <MakatCard key={g.key} g={g} open={open.has(g.key)} onToggle={() => toggle(g.key)} itemNo={itemNo} kerf={c.kerfMm} trim={c.trimMm} minReusable={c.minReusableMm} />
+                  <MakatCard key={g.key} g={g} open={open.has(g.key)} onToggle={() => toggle(g.key)} kerf={c.kerfMm} trim={c.trimMm} minReusable={c.minReusableMm} />
                 ))}
             </div>
           ))}
@@ -176,6 +172,19 @@ export function CuttingView({
   );
 }
 
+/** The windows of a makat with the lengths each one takes ("2×1463"). */
+function windowPieces(g: Group) {
+  const m = new Map<string, { lineId?: string; reference: string; parts: string[] }>();
+  for (const p of g.pieces) {
+    if (!p.ref) continue;
+    const key = p.lineId || p.ref;
+    const e = m.get(key) ?? { lineId: p.lineId || undefined, reference: p.ref, parts: [] };
+    e.parts.push(`${p.count}×${Math.round(p.lengthMm)}`);
+    m.set(key, e);
+  }
+  return [...m.values()].map((e) => ({ lineId: e.lineId, reference: e.reference, note: e.parts.join(", ") }));
+}
+
 function Legend({ className, text }: { className: string; text: string }) {
   return (
     <span className="inline-flex items-center gap-1.5">
@@ -189,7 +198,6 @@ function MakatCard({
   g,
   open,
   onToggle,
-  itemNo,
   kerf,
   trim,
   minReusable,
@@ -197,7 +205,6 @@ function MakatCard({
   g: Group;
   open: boolean;
   onToggle: () => void;
-  itemNo: Map<string, number>;
   kerf: number;
   trim: number;
   minReusable: number;
@@ -236,9 +243,10 @@ function MakatCard({
       </button>
       {open && (
         <div className="border-t border-slate-100 px-3 py-3 grid gap-3">
+          <JobWindowList refs={windowPieces(g)} />
           <div className="grid gap-2.5">
             {patterns(g).map((pat, i) => (
-              <BarRow key={i} {...pat} itemNo={itemNo} kerf={kerf} trim={trim} minReusable={minReusable} />
+              <BarRow key={i} {...pat} kerf={kerf} trim={trim} minReusable={minReusable} />
             ))}
           </div>
           {g.plan.oversize.length > 0 && (
@@ -306,7 +314,7 @@ function PieceInBar({ cut, alt, title, children }: { cut: CutInfo | undefined; a
   );
 }
 
-function BarRow({ bar, count, first, itemNo, kerf, trim, minReusable }: { bar: Bar; count: number; first: number; itemNo: Map<string, number>; kerf: number; trim: number; minReusable: number }) {
+function BarRow({ bar, count, first, kerf, trim, minReusable }: { bar: Bar; count: number; first: number; kerf: number; trim: number; minReusable: number }) {
   const pct = (mm: number) => `${(mm / bar.stockMm) * 100}%`;
   const off = bar.offcutMm;
   const reusable = minReusable > 0 && off >= minReusable;
@@ -342,7 +350,7 @@ function BarRow({ bar, count, first, itemNo, kerf, trim, minReusable }: { bar: B
           <div className="shrink-0" style={{ width: pct(trim) }} />
           {bar.cuts.map((c, i) => (
             <div key={i} className="shrink-0 text-center overflow-hidden whitespace-nowrap tabular-nums" style={{ width: pct(c.lengthMm + kerfAlongBar(c, kerf)) }}>
-              {c.ref && itemNo.has(c.ref) ? `(${itemNo.get(c.ref)})` : ""}
+              <bdi title={c.ref}>{c.ref ?? ""}</bdi>
             </div>
           ))}
         </div>
@@ -368,7 +376,6 @@ function ItemKey({ costing }: { costing: ProjectCosting }) {
         <table className="job-table">
           <thead>
             <tr>
-              <th className="w-12">מס׳</th>
               <th>פריט</th>
               <th>מיקום</th>
               <th>תבנית</th>
@@ -377,10 +384,9 @@ function ItemKey({ costing }: { costing: ProjectCosting }) {
             </tr>
           </thead>
           <tbody>
-            {lines.map((l, i) => (
+            {lines.map((l) => (
               <tr key={l.lineId}>
-                <td data-label="מס׳" className="font-semibold tabular-nums">{i + 1}</td>
-                <td data-label="פריט">{l.reference}</td>
+                <td className="wide"><JobWindow lineId={l.lineId} reference={l.reference} location="" /></td>
                 <td data-label="מיקום">{l.location || "—"}</td>
                 <td data-label="תבנית">{l.template?.name ?? "—"}</td>
                 <td data-label="מידות (מ״מ)" className="tabular-nums">

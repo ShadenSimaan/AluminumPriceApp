@@ -30,6 +30,8 @@ export type BoxOrderRow = {
   meters: number;
   unitPrice: number;
   total: number;
+  /** The window its blind frame is linked to. */
+  lineId?: string;
   /** Added by hand with its finished size (no blind frame). */
   extra?: boolean;
 };
@@ -44,7 +46,7 @@ export function shutterFrames(rows: BlindFrameRow[]): BlindFrameRow[] {
 /** Every row starts from a blind frame (its size minus the deductions) or was added by hand with its finished size. */
 function sources(rows: BlindFrameRow[], extra: ExtraSizeRow[] | undefined, size: (r: BlindFrameRow) => { widthCm: number; heightCm: number }) {
   return [
-    ...shutterFrames(rows).map((r) => ({ id: r.id, reference: r.reference, location: r.location, qty: r.qty, frameWidthCm: r.widthCm, frameHeightCm: r.heightCm, ...size(r) })),
+    ...shutterFrames(rows).map((r) => ({ id: r.id, lineId: r.lineId, reference: r.reference, location: r.location, qty: r.qty, frameWidthCm: r.widthCm, frameHeightCm: r.heightCm, ...size(r) })),
     ...(extra ?? []).map((x) => ({ id: x.id, reference: x.reference, location: x.location, qty: x.qty, frameWidthCm: 0, frameHeightCm: 0, widthCm: x.widthCm, heightCm: x.heightCm, extra: true })),
   ].map((r, i) => ({ ...r, no: i + 1 }));
 }

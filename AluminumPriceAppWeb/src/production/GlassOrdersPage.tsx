@@ -25,9 +25,10 @@ import {
   orderJobLabel,
   orderMessage,
   orderNumberText,
-  orderTotals,
+  namedOrder, orderTotals,
 } from "./glassOrders";
 import { printProductionPdf, productionFilename, saveCsv, saveProductionPdf } from "./exports";
+import { JobWindowsProvider, useJobWindow, WINDOW_NAMES, WindowNamesList, WindowThumb } from "./JobWindow";
 import { JobBottomBar } from "./JobBottomBar";
 import { OrderActionBar, scrollToLast, useHeightVar } from "./OrderActionBar";
 import { ils, num2 } from "./format";
@@ -329,14 +330,23 @@ function Suppliers({ suppliers, onChange }: { suppliers: GlassSupplierContact[];
 
 // ---------------------------------------------------------------- Order editor
 
-function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen, onOpenQuote, showToast, embedded, onSelectOrder, onCreate }: GlassOrdersPageProps & { order: GlassOrder; onBack: () => void; onCreate: (quoteId?: string) => void }) {
+const NO_ITEMS: Quote["items"] = [];
+
+/** The window a glass row was calculated for. */
+function LineThumb({ line }: { line: GlassOrderLine }) {
+  return <WindowThumb window={useJobWindow(line.rowKey?.split(":")[0], line.reference)} />;
+}
+
+function OrderEditor({ state, order: saved, onBack, onUpdateProduction, onSettingsOpen, onOpenQuote, showToast, embedded, onSelectOrder, onCreate }: GlassOrdersPageProps & { order: GlassOrder; onBack: () => void; onCreate: (quoteId?: string) => void }) {
   const prod = state.production;
   const settings = prod.settings;
+  const quote = saved.quoteId ? state.quotes.find((q) => q.id === saved.quoteId) : undefined;
+  const project = quote && prod.projects[quote.id];
+  const order = useMemo(() => (quote ? namedOrder(saved, quote.items, project) : saved), [saved, quote, project]);
   const types = useMemo(() => new Map(settings.glassTypes.map((t) => [t.id, t])), [settings.glassTypes]);
   const [openBuild, setOpenBuild] = useState<string | null>(null);
   const [bulk, setBulk] = useState<GlassOrderLine["build"] | null>(null);
   const supplier = prod.glassSuppliers.find((s) => s.id === order.supplierId) ?? prod.glassSuppliers.find((s) => s.name === order.supplierName);
-  const quote = order.quoteId ? state.quotes.find((q) => q.id === order.quoteId) : undefined;
   const totals = orderTotals(order, settings);
   const needs = useMemo(() => {
     const project = quote && (prod.projects[quote.id] ?? newProject(quote.id, settings));
@@ -463,6 +473,8 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
   const supplierOptions = prod.glassSuppliers.filter((s) => s.name.trim());
 
   return (
+    <JobWindowsProvider items={quote?.items ?? NO_ITEMS} project={project}>
+    <WindowNamesList />
     <div className="grid gap-4 w-full min-w-0">
       {embedded ? (
         <div className="flex flex-wrap items-center justify-between gap-2 -mb-2">
@@ -666,7 +678,10 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
                 return [
                   <tr key={l.id} data-glass-line className={`${review ? "bg-amber-50/60" : ""}`}>
                     <td data-label="פריט">
-                      <TextField className="w-16" value={l.reference} onCommit={(reference) => setLine(l.id, { reference })} />
+                      <span className="flex items-center gap-1.5" data-job-window={l.reference}>
+                        <LineThumb line={l} />
+                        <TextField className="w-20 font-semibold" dir="ltr" list={WINDOW_NAMES} value={l.reference} onCommit={(reference) => setLine(l.id, { reference })} />
+                      </span>
                     </td>
                     <td data-label="מיקום">
                       <TextField className="w-20" value={l.location} onCommit={(location) => setLine(l.id, { location })} />
@@ -806,5 +821,6 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
       />
       </div>
     </div>
+    </JobWindowsProvider>
   );
 }

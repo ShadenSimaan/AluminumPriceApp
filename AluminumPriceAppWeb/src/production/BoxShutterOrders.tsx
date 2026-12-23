@@ -6,6 +6,7 @@ import type { RollerShutterSettings, ShutterBoxSettings } from "../quote/shutter
 import { boxOrderRows, jobBoxRows, jobShutterRows, orderTotal, shutterOrderRows, type BoxOrderRow, type ShutterOrderRow } from "./boxShutterOrder";
 import { ils, num1 } from "./format";
 import { AddSizeDialog } from "./JobAddDialogs";
+import { JobWindow } from "./JobWindow";
 import { JobBottomBar } from "./JobBottomBar";
 import { OrderActionBar } from "./OrderActionBar";
 import type { ExtraSizeRow, ProjectRecord } from "./types";
@@ -113,11 +114,12 @@ export function BoxShutterOrders({
                   <tr key={r.id} data-ref={r.reference}>
                     <td data-label="#" className="font-semibold tabular-nums">{r.no}</td>
                     <td data-label="חלון">
-                      <div className="font-semibold">
-                        {r.reference || "—"}
-                        {r.extra && <span className="ms-1 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 text-[10px] font-normal leading-4 text-emerald-800 whitespace-nowrap">נוסף ידנית</span>}
-                      </div>
-                      {r.location && <div className="text-xs text-slate-500">{r.location}</div>}
+                      <JobWindow
+                        lineId={r.lineId}
+                        reference={r.reference}
+                        location={r.location}
+                        badge={r.extra && <span className="ms-1 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 text-[10px] font-normal leading-4 text-emerald-800 whitespace-nowrap">נוסף ידנית</span>}
+                      />
                     </td>
                     <td data-label="משקוף עיוור (ס״מ)" className="text-slate-500 tabular-nums">
                       {r.extra ? "—" : <bdi dir="ltr">{num1.format(r.frameWidthCm)} × {num1.format(r.frameHeightCm)}</bdi>}

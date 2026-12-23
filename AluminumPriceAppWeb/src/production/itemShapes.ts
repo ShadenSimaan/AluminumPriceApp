@@ -2,8 +2,7 @@
 import type { LineItem } from "../types";
 import type { RfqItem } from "../rfq/types";
 
-/** Item reference as the production pages name it (the drawing's reference, else "פריט N"). */
-const lineRef = (item: LineItem, index: number) => item.configuration?.reference?.trim() || `פריט ${index + 1}`;
+import { jobItemName as lineRef } from "./jobItems";
 
 /**
  * The drawing of every quote line, by line id and by item reference, with the line's size on the drawing so it

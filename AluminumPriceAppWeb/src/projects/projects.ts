@@ -1,6 +1,7 @@
 // עבודות ביצוע — approved jobs. A project is never a copy: it is the approved quotation itself (by id), so the
 // quote, its production record and its supplier requests stay one set of data. Quotations marked לא אושרה (rejected),
 // drafts and sent quotes are never projects; payment requests (חשבון עסקה) are billing documents, not jobs.
+import { jobItemName, jobItems } from "../production/jobItems";
 import { eklienSupplierSpec } from "../quote/eklienOptions";
 import type { AppState, Customer, Quote } from "../types";
 import type { RfqItem, SupplierRequest } from "../rfq/types";
@@ -71,7 +72,8 @@ export function supplierRequestFromQuote(state: AppState, quote: Quote, now = Da
   const series = new Set<string>();
   const items: RfqItem[] = [];
   const onlyEklien = hasEklienLines(quote, state);
-  for (const line of quote.items) {
+  for (const [i, line] of jobItems(quote.items, project).entries()) {
+    if (parse(line.qty) === null && project?.measurements?.[line.id]?.qty === 0) continue; // cancelled on site
     if (onlyEklien && !isEklienLine(line, state)) continue;
     const profile = state.profiles.find((p) => p.id === line.profileId) ?? state.profiles.find((p) => p.name === line.profileName);
     const maker = lineManufacturer(line, state.profiles, state.manufacturers);
@@ -81,7 +83,8 @@ export function supplierRequestFromQuote(state: AppState, quote: Quote, now = Da
       ? structuredClone(line.configuration)
       : { ...createRfqItem({ id: rfqUuid(), openingType: "custom", unit, reference: "" }), customDescription: line.customerDescription || line.profileName || line.details || "פריט" };
     const category = base.category;
-    const ref = base.reference?.trim() && !taken.includes(base.reference.trim()) ? base.reference.trim() : nextReference(category, taken);
+    const name = jobItemName(line, i);
+    const ref = !name.startsWith("פריט ") && !taken.includes(name) ? name : nextReference(category, taken);
     taken.push(ref);
     const addons = (line.addons ?? []).filter((a) => a.checked).map((a) => a.name);
     const notes = [

@@ -32,6 +32,8 @@ import { useMissingData } from "./useMissingData";
 import type { ProductionState, ProjectRecord, TemplateDef } from "./types";
 import { GLASS_ORDER_STATUS_LABELS, orderNumberText } from "./glassOrders";
 import { NumberField, Section, TextField } from "./ui";
+import { JobWindow, JobWindowsProvider } from "./JobWindow";
+import { jobItems } from "./jobItems";
 import { JobBottomBar } from "./JobBottomBar";
 import { OrderActionBar, scrollToLast, useHeightVar } from "./OrderActionBar";
 import { ils, num1, num2 } from "./format";
@@ -236,7 +238,7 @@ function ProjectView({
       return { ...prod, projects: { ...prod.projects, [quote.id]: { ...fn(existing), updatedAt: Date.now() } } };
     });
 
-  const docCtx = (supplierName?: string): ProjectDocContext => ({ customerName: customer, quoteLabel, dateMs: Date.now(), supplierName, shapes: itemShapes(quote?.items ?? []) });
+  const docCtx = (supplierName?: string): ProjectDocContext => ({ customerName: customer, quoteLabel, dateMs: Date.now(), supplierName, shapes: itemShapes(jobItems(quote.items, project)) });
 
   async function buildPdf(kind: "cost_report" | "customer_costs") {
     const m = await import("./pdf/productionPdfs");
@@ -280,6 +282,7 @@ function ProjectView({
   const pdfKind = customerView ? "customer_costs" : "cost_report";
 
   return (
+    <JobWindowsProvider items={quote.items} project={project}>
     <div className="flex flex-col gap-4 w-full min-w-0">
       {/* Header (inside a job, the job's own header is above) */}
       {!embedded && (
@@ -390,6 +393,7 @@ function ProjectView({
         }
       />
     </div>
+    </JobWindowsProvider>
   );
 }
 
@@ -431,7 +435,7 @@ function EstimatesPanel({ costing }: { costing: ProjectCosting }) {
               <tbody>
                 {costing.estimates.map((e, i) => (
                   <tr key={i} className="border-b border-amber-100 align-top">
-                    <td data-label="פריט" className="py-1 px-1 whitespace-nowrap">{e.reference ?? "כל הפרויקט"}</td>
+                    <td data-label="פריט" className="py-1 px-1">{e.reference ? <JobWindow lineId={e.lineId} reference={e.reference} location="" /> : "כל הפרויקט"}</td>
                     <td data-label="תחום" className="py-1 px-1 whitespace-nowrap">{COST_CATEGORY_LABELS[e.category]}</td>
                     <td data-label="מה לא ודאי" className="py-1 px-1">{e.what}</td>
                     <td data-label="על מה מבוסס" className="py-1 px-1 text-amber-900/80">{e.basis}</td>
@@ -508,10 +512,7 @@ function ItemsTab({
             <div key={l.lineId} className={`rounded-lg border ${errors.length ? "border-rose-200" : "border-slate-200"} bg-white`}>
               <div className="grid gap-2 p-3 md:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)_auto] items-start">
                 <div className="min-w-0">
-                  <div className="font-semibold">
-                    {l.reference}
-                    {l.location && <span className="text-slate-500 font-normal"> · {l.location}</span>}
-                  </div>
+                  <JobWindow lineId={l.lineId} reference={l.reference} location={l.location} />
                   <div className="text-xs text-slate-500 truncate">{l.description || "—"}</div>
                   <div className="text-xs text-slate-600 tabular-nums mt-0.5">
                     <span dir="ltr">{l.widthMm}×{l.heightMm}</span> מ״מ · כמות {l.units}
@@ -874,8 +875,7 @@ function CostsTab({
                 return (
                   <tr key={l.lineId} className="border-b border-slate-100">
                     <td className="py-1.5 px-1.5">
-                      <div className="font-medium">{l.reference}</div>
-                      <div className="text-xs text-slate-500">{l.location}</div>
+                      <JobWindow lineId={l.lineId} reference={l.reference} location={l.location} />
                     </td>
                     <td data-label="תבנית" className="py-1.5 px-1.5 text-xs max-w-[14rem]">
                       {l.supplier ? (
@@ -1000,9 +1000,9 @@ function InternalLedger({
               return (
                 <tr key={l.lineId} className="border-b border-slate-100">
                   <td className={td}>
-                    <div className="font-semibold">{l.reference}</div>
-                    {s && <div className="text-xs text-slate-500 tabular-nums" dir="ltr">{s.widthCm}×{s.heightCm}</div>}
-                    {l.location && <div className="text-xs text-slate-500">{l.location}</div>}
+                    <JobWindow lineId={l.lineId} reference={l.reference} location={l.location}>
+                      {s && <bdi className="block text-xs font-normal text-slate-500 tabular-nums" dir="ltr">{s.widthCm}×{s.heightCm}</bdi>}
+                    </JobWindow>
                   </td>
                   <td className={`${td} text-xs max-w-[16rem]`}>
                     <div>{m ? `${m.series} · ${m.config}` : s ? [s.supplierName, s.profileSeries].filter(Boolean).join(" · ") : l.template?.name ?? "ייצור עצמי"}</div>
@@ -1162,8 +1162,7 @@ function CustomerCostsSection({ costing, project }: { costing: ProjectCosting; p
             {view.lines.map((l) => (
               <tr key={l.lineId} className="border-b border-slate-100">
                 <td className="py-1.5 px-1.5">
-                  <div className="font-medium">{l.reference}</div>
-                  {l.location && <div className="text-xs text-slate-500">{l.location}</div>}
+                  <JobWindow lineId={l.lineId} reference={l.reference} location={l.location} />
                 </td>
                 <td data-label="סדרה" className="py-1.5 px-1.5 text-xs">{l.series || "—"}</td>
                 <td data-label="מידה (ס״מ)" className={`${td} text-end`} dir="ltr">{l.size || "—"}</td>

@@ -304,6 +304,15 @@ glass split), the line is built from the drawing instead of only from the templa
   words and numbers whole and shrink only when the columns cannot fit). `__tests__/portraitPdfs.test.ts` builds them all;
   run it with `PDF_SAMPLES=<folder>` to write samples to look at.
 
+## Site measurement (jobItems.ts, siteMeasure.ts, SiteMeasurePage.tsx) — מדידה בשטח
+- `jobItems(quote.items, project)` gives the windows as measured, plus windows added on site, each with its `jobName`
+  (W-01 / D-01). Read the items of a job only through it: cutting, glass, hardware, motors, PDFs and the EKLIEN request.
+- The income always comes from `quote.items`: a measurement never changes the customer's price.
+- `setMeasurement` also moves untouched rows of draft glass orders and frames equal to the window. Typed values and sent
+  orders are left alone and listed by `measurementNotices`.
+- `JobWindow` / `JobWindowList` (JobWindow.tsx) show a window everywhere: drawing, name, place. Frames get their window by
+  `lineId`; size-based suggestions must be confirmed by the user.
+
 ## Actions of every job section
 
 - `OrderActionBar.tsx` is the pinned bar of every order section (settings, Excel, PDF with prices, print, PDF, WhatsApp), always in the same order. Give a

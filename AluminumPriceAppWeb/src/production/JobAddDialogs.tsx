@@ -1,5 +1,6 @@
 // The windows behind the + of the bottom bar: a motor / shutter box / shutter by its size, a hardware item from the
 // price list (or typed), and a piece for the cutting plan.
+import { useJobWindows, WINDOW_NAMES } from "./JobWindow";
 import { useMemo, useState, type ReactNode } from "react";
 import { Check, ImagePlus, Plus, Search, Trash2 } from "lucide-react";
 import { RfqModal } from "../rfq/ui";
@@ -65,6 +66,7 @@ export function AddSizeDialog({
   onAdd: (row: ExtraSizeRow) => void;
   onClose: () => void;
 }) {
+  const windows = useJobWindows();
   const [d, setD] = useState({ reference: "", location: "", w: "", h: "", qty: "1" });
   const [added, setAdded] = useState(0);
   const cm = (v: string) => (unit === "mm" ? numOf(v) / 10 : numOf(v));
@@ -95,7 +97,17 @@ export function AddSizeDialog({
         </div>
         <div className="grid grid-cols-2 gap-2">
           <Field label="שם / מספר חלון">
-            <input className={INPUT} value={d.reference} placeholder={namePlaceholder} onChange={(e) => setD({ ...d, reference: e.target.value })} onKeyDown={enter} />
+            <input
+              className={INPUT}
+              list={WINDOW_NAMES}
+              value={d.reference}
+              placeholder={namePlaceholder}
+              onChange={(e) => {
+                const w = windows.find((x) => x.name === e.target.value.trim());
+                setD({ ...d, reference: e.target.value, ...(w && !d.location ? { location: w.location } : {}) });
+              }}
+              onKeyDown={enter}
+            />
           </Field>
           <Field label="מיקום">
             <input className={INPUT} value={d.location} placeholder="סלון, חדר שינה…" onChange={(e) => setD({ ...d, location: e.target.value })} onKeyDown={enter} />

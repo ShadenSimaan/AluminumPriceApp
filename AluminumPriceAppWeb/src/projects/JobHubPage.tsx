@@ -11,6 +11,7 @@ import { preframeOrderSummary } from "../production/preframeOrder";
 import { jobBoxRows, jobShutterRows } from "../production/boxShutterOrder";
 import { GLASS_ORDER_STATUS_LABELS, orderNumberText } from "../production/glassOrders";
 import { motorsForSupplier } from "../quote/shutterMotors";
+import { measureProgress } from "../production/siteMeasure";
 import { projectRequests } from "./projects";
 import { projectSections } from "./ProjectHeader";
 
@@ -32,8 +33,14 @@ export default function JobHubPage({ state, quote, onSection }: { state: AppStat
     const boxes = jobBoxRows(project, state.shutterMotors.boxes).reduce((s, r) => s + r.qty, 0);
     const shutters = jobShutterRows(project, state.shutterMotors.rollerShutters).reduce((s, r) => s + r.qty, 0);
     const bars = costing.groups.reduce((s, g) => s + g.plan.bars.length, 0);
+    const measure = measureProgress(quote, project);
     const requests = projectRequests(state, quote).length;
     const d: Partial<Record<AppTab, { text: string; extra?: string; empty?: boolean }>> = {
+      siteMeasure: {
+        text: measure.done ? `נמדדו ${measure.done} מתוך ${measure.total}` : `${measure.total} חלונות למדידה`,
+        extra: measure.changed ? `${measure.changed} שונים מההצעה` : undefined,
+        empty: !measure.total,
+      },
       production: { text: "עלויות, רווח ותבניות הייצור" },
       profileOrders: { text: `${profiles.length} מק״טים · ${profiles.reduce((s, r) => s + r.bars, 0)} מוטות`, empty: !profiles.length },
       glassOrders: {

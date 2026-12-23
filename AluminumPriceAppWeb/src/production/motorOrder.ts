@@ -5,6 +5,7 @@ import type { LineItem } from "../types";
 import { lineQuantity } from "../quote/pricing";
 import { isMotorAddon, pickMotor, shutterWeightKg, type ShutterMotorSettings } from "../quote/shutterMotors";
 import { lineDimensionsMm, lineRef } from "./compute";
+import { jobItems } from "./jobItems";
 import type { ExtraSizeRow, ProjectRecord } from "./types";
 
 export type MotorSide = "" | "right" | "left";
@@ -99,8 +100,8 @@ export function motorOrderRows(
 }
 
 /** The motor rows of a job: the quotation's windows with a motor, then the ones added by hand. */
-export const jobMotorRows = (items: LineItem[], motors: ShutterMotorSettings, project: Pick<ProjectRecord, "motorEdits" | "extraMotors">, withRemoved = false) =>
-  motorOrderRows(items, motors, project.motorEdits, withRemoved, project.extraMotors);
+export const jobMotorRows = (items: LineItem[], motors: ShutterMotorSettings, project: Pick<ProjectRecord, "motorEdits" | "extraMotors" | "measurements" | "extraWindows">, withRemoved = false) =>
+  motorOrderRows(jobItems(items, project), motors, project.motorEdits, withRemoved, project.extraMotors);
 
 /** Motors per capacity, for the order summary. */
 export function motorsByCapacity(rows: MotorOrderRow[]): { maxKg: number; model: string; qty: number; price: number | null }[] {

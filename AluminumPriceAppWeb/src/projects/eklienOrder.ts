@@ -5,6 +5,7 @@ import type { SupplierRequest } from "../rfq/types";
 import { eklienSupplierSpec } from "../quote/eklienOptions";
 import { eklienMatchRows } from "../quote/eklienLink";
 import { DEFAULT_EKLIEN_DEFAULTS } from "../quote/eklienPricing";
+import { jobItems } from "../production/jobItems";
 import { isEklienLine, supplierRequestFromQuote } from "./projects";
 
 export type EklienPaymentRow = {
@@ -33,16 +34,20 @@ const num = (s: string | undefined) => {
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /** One row per EKLIEN window of the job, with what we pay for it. */
-export function eklienPaymentRows(quote: Pick<Quote, "items">, state: Pick<AppState, "profiles" | "manufacturers" | "eklienDefaults">): EklienPaymentRow[] {
+export function eklienPaymentRows(quote: Pick<Quote, "items"> & { id?: string }, state: Pick<AppState, "profiles" | "manufacturers" | "eklienDefaults"> & Partial<Pick<AppState, "production">>): EklienPaymentRow[] {
   const defaults = state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS;
-  const lines = quote.items.filter((l) => isEklienLine(l, state));
+  const quoted = new Map(quote.items.map((l) => [l.id, l]));
+  const lines = jobItems(quote.items, quote.id ? state.production?.projects[quote.id] : undefined).filter((l) => isEklienLine(l, state) && l.qty !== "0");
   return lines.map((line, i) => {
     const match = eklienMatchRows([line], state.profiles, defaults)[0];
+    const was = quoted.get(line.id);
+    // The supplier quoted the size it was asked for: a size changed on site needs a new price.
+    const resized = !was || num(was.widthCm) !== num(line.widthCm) || num(was.heightCm) !== num(line.heightCm);
     const units = Math.max(1, Math.round(num(line.qty) || 1));
     const unitUsd = match?.quotedUsd ?? match?.listUsd ?? null;
     return {
       lineId: line.id,
-      reference: line.configuration?.reference?.trim() || match?.reference || `#${i + 1}`,
+      reference: line.jobName || line.configuration?.reference?.trim() || match?.reference || `#${i + 1}`,
       location: line.location?.trim() || line.configuration?.location?.trim() || "",
       size: `${num(line.widthCm) || "?"} × ${num(line.heightCm) || "?"}`,
       units,
@@ -50,7 +55,7 @@ export function eklienPaymentRows(quote: Pick<Quote, "items">, state: Pick<AppSt
       unitUsd: unitUsd == null ? null : r2(unitUsd),
       totalUsd: unitUsd == null ? null : r2(unitUsd * units),
       source: match?.quotedUsd != null ? "quoted" : match?.listUsd != null ? "list" : "missing",
-      confirm: match?.quotedUsd != null ? [] : match?.confirm ?? [],
+      confirm: match?.quotedUsd != null ? (resized ? ["המידה השתנתה במדידה בשטח — לבקש מחיר מעודכן"] : []) : match?.confirm ?? [],
     };
   });
 }

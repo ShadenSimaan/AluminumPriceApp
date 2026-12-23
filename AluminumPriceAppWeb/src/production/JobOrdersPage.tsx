@@ -18,6 +18,8 @@ import { makeNeed, type MissingNeed } from "./missingNeeds";
 import { useMissingData } from "./useMissingData";
 import { AccessoriesManager } from "./AccessoriesManager";
 import { ProfilesManager } from "./ProfilesManager";
+import { JobWindowsProvider, WindowNamesList } from "./JobWindow";
+import { jobItems } from "./jobItems";
 import { CuttingView } from "./CuttingView";
 import { MotorOrderTab } from "./MotorOrderTab";
 import { jobMotorRows, motorOrderTotal } from "./motorOrder";
@@ -285,7 +287,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
   const quoteLabel = `הצעה מס׳ ${quoteDisplayNumber(quote)}`;
   /** The motor price list this job orders with (its chosen supplier, else the main list). */
   const jobMotors = motorsForSupplier(state.shutterMotors, project.motorSupplierId);
-  const docCtx = (supplierName?: string): ProjectDocContext => ({ customerName: customer, quoteLabel, dateMs: Date.now(), supplierName, shapes: itemShapes(quote.items) });
+  const docCtx = (supplierName?: string): ProjectDocContext => ({ customerName: customer, quoteLabel, dateMs: Date.now(), supplierName, shapes: itemShapes(jobItems(quote.items, project)) });
 
   /** `supplier` names the folder for supplier orders; without one the file goes to the job's folder. */
   async function savePdf(bytes: Uint8Array, docKind: "profile_order" | "hardware_order" | "motor_order" | "preframe_order" | "box_order" | "shutter_order" | "cutting_list", name: string, supplier?: string) {
@@ -557,6 +559,8 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
   const unit = state.dimensionUnit ?? "cm";
 
   return (
+    <JobWindowsProvider items={quote.items} project={project}>
+    <WindowNamesList />
     <div className="grid gap-4 w-full min-w-0">
       {/* Inside a job its own header is above, and the settings are in the action bar */}
       {!embedded && (
@@ -616,7 +620,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
         />
       ) : kind === "preframes" ? (
         <PreframeOrderTab
-          items={quote.items}
+          items={jobItems(quote.items, project)}
           project={project}
           unit={unit}
           updateProject={updateProject}
@@ -645,6 +649,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
         />
       )}
     </div>
+    </JobWindowsProvider>
   );
 }
 

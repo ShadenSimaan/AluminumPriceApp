@@ -5,6 +5,7 @@ import type { FreeFormAddition, LineItem, Profile, Quote } from "../types";
 import type { SupplierLineCost } from "../rfq/types";
 import { lineSupplierCost } from "../quote/supplierCost";
 import { isWindowProduct, type ProfileSpec } from "../quote/profileSpec";
+import { jobItemName, jobItems } from "./jobItems";
 import { lineQuantity, lineTotal, parseLooseNumber, quoteMoney, type DiscountMode } from "../quote/pricing";
 import type { EffectiveCatalog } from "./catalog";
 import { isNonAluminum } from "./catalogScan";
@@ -131,7 +132,7 @@ export type HardwareNeed = {
   /** Photo of the item (catalog accessories). */
   image?: string;
   /** Which windows need it: reference, location and quantity. */
-  uses?: { reference: string; location: string; qty: number }[];
+  uses?: { lineId?: string; reference: string; location: string; qty: number }[];
   /** Catalog section (Graziani) or group, for arranging the order. */
   section?: string;
   /** Chosen on the quotation as an add-on (motor, mechanism…), not from the series rules. */
@@ -146,6 +147,8 @@ export type LineIssue = { level: "error" | "warn" | "info"; text: string };
 
 export type LineCosting = {
   lineId: string;
+  /** Added on site (מדידה בשטח), not in the quotation: costs, but no income. */
+  extraWindow?: boolean;
   index: number;
   reference: string;
   location: string;
@@ -259,7 +262,7 @@ export type ProjectCosting = {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export function lineRef(item: LineItem, index: number): string {
-  return item.configuration?.reference?.trim() || `פריט ${index + 1}`;
+  return jobItemName(item, index);
 }
 
 function lineDescription(item: LineItem): string {
@@ -383,10 +386,12 @@ export function computeProject(
   /** Line id → aluminium estimated from the opening area (no cutting template). */
   const aluminumByArea = new Map<string, number>();
 
-  const lines: LineCosting[] = quote.items.map((item, index) => {
+  // The windows as measured on site; the income stays the quotation's (a window added on site has none).
+  const revenueOf = (index: number) => (index < quote.items.length ? lineTotal(quote.items[index]) * netFactor : 0);
+  const lines: LineCosting[] = jobItems(quote.items, project).map((item, index) => {
     const pl = project.lines[item.id];
     const bought = lineSupplierCost(item);
-    if (bought) return purchasedLineCosting(item, bought, index, pl, settings, defaultGlass, lineTotal(item) * netFactor);
+    if (bought) return purchasedLineCosting(item, bought, index, pl, settings, defaultGlass, revenueOf(index));
     const issues: LineIssue[] = [];
     const spec = lineProfile(item, profiles)?.spec;
     const { template: chosenTemplate, suggested } = resolveTemplate(item, pl, catalog, spec);
@@ -732,7 +737,7 @@ export function computeProject(
           verified: rule.verified,
           image: rule.accessoryId ? catalog.accessoryById.get(rule.accessoryId)?.image : undefined,
           section: rule.accessoryId ? catalog.accessoryById.get(rule.accessoryId)?.section : undefined,
-          uses: [{ reference, location, qty: round2(perUnit * units) }],
+          uses: [{ lineId: item.id, reference, location, qty: round2(perUnit * units) }],
         });
       }
       if (series && kind && kind !== "fixed" && !hardware.some((h) => !h.fromQuote)) {
@@ -762,7 +767,7 @@ export function computeProject(
         section: motor ? "מנועים לתריסים" : "תוספות שנבחרו בהצעה",
         fromQuote: true,
         note: motor ? `תריס ~${motor.weightKg} ק״ג${motor.overLimit ? " · מעל טווח המנועים — לתמחור ידני" : ""}` : undefined,
-        uses: [{ reference, location, qty: units }],
+        uses: [{ lineId: item.id, reference, location, qty: units }],
       });
     }
     // Quotation add-ons without a purchase price are not estimated (their sale price is already on the quote).
@@ -813,9 +818,10 @@ export function computeProject(
       );
     }
 
-    const revenue = lineTotal(item) * netFactor;
+    const revenue = revenueOf(index);
     return {
       lineId: item.id,
+      ...(item.jobExtra ? { extraWindow: true } : {}),
       index,
       reference,
       location,
@@ -1163,13 +1169,14 @@ function purchasedLineCosting(
   if (changed(widthMm / 10, supplier.widthCm) || changed(heightMm / 10, supplier.heightCm)) {
     issues.push({
       level: "warn",
-      text: `המידה בהצעה (${Math.round(widthMm / 10)}×${Math.round(heightMm / 10)}) שונה מהמידה שהספק תמחר (${supplier.widthCm}×${supplier.heightCm}) — יש לבקש מחיר מעודכן`,
+      text: `המידה בעבודה (${Math.round(widthMm / 10)}×${Math.round(heightMm / 10)}) שונה מהמידה שהספק תמחר (${supplier.widthCm}×${supplier.heightCm}) — יש לבקש מחיר מעודכן`,
     });
   }
   const l = settings.labor;
   const laborCost = pl?.laborOverride ?? (l.installationPerUnit + l.installationPerM2 * areaM2) * units;
   return {
     lineId: item.id,
+    ...(item.jobExtra ? { extraWindow: true } : {}),
     index,
     reference: lineRef(item, index),
     location: item.location?.trim() ?? "",

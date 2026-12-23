@@ -63,6 +63,7 @@ const JobOrdersPage = React.lazy(() => import("./production/JobOrdersPage"));
 const CustomerHubPage = React.lazy(() => import("./pages/CustomerHubPage"));
 const ProjectsPage = React.lazy(() => import("./projects/ProjectsPage"));
 const AnalyticsPage = React.lazy(() => import("./analytics/AnalyticsPage"));
+const SiteMeasurePage = React.lazy(() => import("./production/SiteMeasurePage"));
 const JobHubPage = React.lazy(() => import("./projects/JobHubPage"));
 /** Sidebar tab of each job page (order pages and the cutting list), and back. */
 const JOB_PAGE_TAB = { profiles: "profileOrders", hardware: "hardwareOrders", motors: "motorOrders", boxes: "boxOrders", shutters: "shutterOrders", preframes: "preframeOrders", cutting: "cuttingJobs" } as const;
@@ -2036,6 +2037,14 @@ export default function App() {
           projectQuote ? (
             <React.Suspense fallback={<div className="card p-6 text-center text-slate-500">…</div>}>
               <JobHubPage state={state} quote={projectQuote} onSection={openSection} />
+            </React.Suspense>
+          ) : (
+            <HomePage state={state} onNavigate={navigateTo} />
+          )
+        ) : state.ui.tab === "siteMeasure" ? (
+          projectQuote ? (
+            <React.Suspense fallback={<div className="card p-6 text-center text-slate-500">…</div>}>
+              <SiteMeasurePage state={state} quote={projectQuote} onUpdateProduction={updateProduction} showToast={showToast} />
             </React.Suspense>
           ) : (
             <HomePage state={state} onNavigate={navigateTo} />

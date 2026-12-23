@@ -206,9 +206,7 @@ export async function buildCuttingPdf(
 
   // Item numbers: the lines with pieces, in quotation order — printed under every piece as (n).
   const cutLines = costing.lines.filter((l) => l.pieces.length);
-  const itemNo = new Map<string, number>();
-  cutLines.forEach((l, i) => itemNo.set(l.reference, i + 1));
-  const noOf = (ref?: string) => (ref && itemNo.has(ref) ? String(itemNo.get(ref)) : "");
+  const noOf = (ref?: string) => ref ?? "";
 
   kit.meta([
     ["תאריך", fmtDate(ctx.dateMs)],
@@ -247,7 +245,7 @@ export async function buildCuttingPdf(
     kit.y -= h + 6;
   }
   kit.text(
-    `מקרא: כל שורה = מוט בקנה מידה, מימין לשמאל · ×N = מספר מוטות זהים · אפור = קצה (${fmtMm(settings.trimMm)} מ״מ) · כחול = חלק: אורך במ״מ ו(מס׳ פריט) · ירוק = שארית לשמירה${
+    `מקרא: כל שורה = מוט בקנה מידה, מימין לשמאל · ×N = מספר מוטות זהים · אפור = קצה (${fmtMm(settings.trimMm)} מ״מ) · כחול = חלק: אורך במ״מ ו(שם החלון) · ירוק = שארית לשמירה${
       minReusable ? ` (${fmtMm(minReusable)}+ מ״מ)` : ""
     } · כתום = פחת · כל חלק מצויר בצורת החיתוך שלו (ישר / 45°) כפי שבקטלוג קליל, מקווקו = צורה לאימות · L = רוחב, H = גובה · חיתוך 45° מוריד מסור ×1.41 · ריבוע = סימון חיתוך שבוצע (ריבוע לכל מוט, ״הושלם״ לכל המק״ט — ניתן לסמן במחשב או בעט)`,
     { size: 8.5, color: MUTED }
@@ -436,19 +434,17 @@ export async function buildCuttingPdf(
     const withShapes = cutShapes.some(Boolean);
     kit.table(
       [
-        { header: "מס׳", width: 0.5, align: "center", ltr: true },
         ...(withShapes ? [{ header: "צורה", width: 1.1, align: "center" as const }] : []),
-        { header: "פריט", width: 3 },
+        { header: "חלון", width: 3 },
         { header: "רוחב × גובה", width: 1.4, align: "center", ltr: true, bold: true },
         { header: "כמות", width: 0.6, align: "center", ltr: true, bold: true },
         { header: "חלקים (מק״ט: אורך × כמות)", width: 6, ltr: true },
       ],
       cutLines.map((l, i) => ({
-        ...(withShapes ? { drawings: [undefined, cutShapes[i]] } : {}),
+        ...(withShapes ? { drawings: [cutShapes[i]] } : {}),
         cells: [
-          String(i + 1),
           ...(withShapes ? [""] : []),
-          `${[l.reference, l.location].filter(Boolean).join(" · ")}\n${l.template?.name ?? "—"}${l.kind ? ` · ${OPENING_KIND_LABELS[l.kind]}` : ""}`,
+          `${[l.reference, l.location].filter(Boolean).join("\n")}\n${l.template?.name ?? "—"}${l.kind ? ` · ${OPENING_KIND_LABELS[l.kind]}` : ""}`,
           `${l.widthMm}\u00a0×\u00a0${l.heightMm}`,
           String(l.units),
           l.pieces.map((p) => `${p.makat}:\u00a0${fmtMm(p.lengthMm)}×${p.count}`).join(" · "),
@@ -457,8 +453,8 @@ export async function buildCuttingPdf(
       })),
       { size: 8.5 }
     );
-    for (const [i, line] of cutLines.entries())
-      for (const w of line.issues.filter((x) => x.level === "error" || /לא נכלל|שונה מהקטלוג/.test(x.text))) kit.text(`(${i + 1}) שימו לב: ${w.text}`, { size: 8.5, color: WARN });
+    for (const line of cutLines)
+      for (const w of line.issues.filter((x) => x.level === "error" || /לא נכלל|שונה מהקטלוג/.test(x.text))) kit.text(`שימו לב, חלון ${line.reference}: ${w.text}`, { size: 8.5, color: WARN });
 
   }
   return kit.finish(`מידות חיתוך · ${ctx.customerName} · ${ctx.quoteLabel}`);
@@ -1431,7 +1427,7 @@ export async function buildBoxShutterOrderPdf(
     [boxes ? "סה״כ ארגזים" : "סה״כ תריסים", String(qty)],
   ]);
   kit.gap(4);
-  const shapes = rows.map((r) => windowShapeCell(ctx.shapes?.get(r.reference)));
+  const shapes = rows.map((r) => windowShapeCell(ctx.shapes?.get(r.lineId ?? "") ?? ctx.shapes?.get(r.reference)));
   const withShapes = shapes.some(Boolean);
   kit.table(
     [

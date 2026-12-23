@@ -14,6 +14,8 @@ import { PreframeShape } from "./PreframeShape";
 import { PreframeImportDialog } from "./PreframeImportDialog";
 import { OrderActionBar } from "./OrderActionBar";
 import { JobBottomBar } from "./JobBottomBar";
+import { useJobWindows, WindowSelect, WindowThumb } from "./JobWindow";
+import { linkFrame } from "./siteMeasure";
 import { RowPrice } from "./RowPrice";
 import { BlindFramesSection } from "./BlindFramesSection";
 import { blindTotals, newBlindFrameRow } from "./blindFrame";
@@ -52,6 +54,7 @@ export function PreframeOrderTab({
   /** The page's settings, when the page has no title bar of its own. */
   onOpenSettings?: () => void;
 }) {
+  const windows = useJobWindows();
   const order = project.preframes;
   const totals = preframeTotals(order);
   const blind = blindTotals(order.blindRows, order.blindPricePerM, order.blindSpec);
@@ -255,9 +258,12 @@ export function PreframeOrderTab({
         <ul className="grid gap-2">
           {order.rows.map((r, i) => (
             <li key={r.id} className={`rounded-xl border bg-white p-3 grid gap-2 ${r.widthCm > 0 && r.heightCm > 0 ? "border-slate-200" : "border-amber-300 bg-amber-50/40"}`}>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-100 text-sm font-semibold tabular-nums shrink-0">{i + 1}</span>
-                <TextField value={r.reference} onCommit={(v) => patchRow(r.id, { reference: v })} placeholder="שם / מספר פריט" className="flex-1 min-w-0 rounded-md border border-transparent hover:border-slate-200 focus:border-slate-300 px-2 py-1 font-medium" ariaLabel="שם הפריקסט" />
+                <WindowThumb window={windows.find((w) => w.id === r.lineId)} />
+                <TextField value={r.reference} onCommit={(v) => patchRow(r.id, { reference: v })} placeholder="שם / מספר פריט" className="w-24 min-w-0 rounded-md border border-transparent hover:border-slate-200 focus:border-slate-300 px-2 py-1 font-semibold" ariaLabel="שם הפריקסט" />
+                <WindowSelect className="min-w-0 flex-1 sm:max-w-xs" value={r.lineId} onChange={(id) => set((o) => ({ ...o, rows: o.rows.map((x) => (x.id === r.id ? linkFrame(x, items.find((it) => it.id === id)) : x)) }))} />
+                <span className="hidden flex-1 sm:block" />
                 <RowPrice meters={rowMeters(r)} pricePerM={order.pricePerM} />
                 <button type="button" className="p-2 rounded-lg text-rose-600 hover:bg-rose-50" onClick={() => removeRow(r.id)} aria-label={`מחק פריקסט ${i + 1}`} title="מחק">
                   <Trash2 className="w-4 h-4" aria-hidden />

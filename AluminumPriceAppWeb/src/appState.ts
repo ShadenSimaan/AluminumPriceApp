@@ -217,7 +217,7 @@ export function normalizeState(obj: unknown): AppState {
   };
   const uiRaw: any = o.ui ?? {};
   // Legacy "supplier_import" tab is gone — quotation prices are imported on בקשה לספק.
-  const tab: AppState["ui"]["tab"] = ["home", "jobHome", "boxOrders", "shutterOrders", "dashboard", "customer", "quotes", "catalog", "settings", "production", "glassOrders", "profileOrders", "hardwareOrders", "motorOrders", "preframeOrders", "cuttingJobs", "projects", "analytics"].includes(uiRaw.tab) ? uiRaw.tab :
+  const tab: AppState["ui"]["tab"] = ["home", "jobHome", "siteMeasure", "boxOrders", "shutterOrders", "dashboard", "customer", "quotes", "catalog", "settings", "production", "glassOrders", "profileOrders", "hardwareOrders", "motorOrders", "preframeOrders", "cuttingJobs", "projects", "analytics"].includes(uiRaw.tab) ? uiRaw.tab :
     uiRaw.tab === "customers" ? "customers" : uiRaw.tab === "rfq" || uiRaw.tab === "supplier_import" ? "rfq" : "quote";
   const ui = {
     tab,

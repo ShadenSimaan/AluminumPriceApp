@@ -1,16 +1,20 @@
 // הזמנת פרופילים (order page) — whole bars per makat for the job, split by supplier (קליל / אלומיל),
 // editable before export; PDF per supplier (with or without prices) and Excel.
 import { OrderActionBar } from "./OrderActionBar";
+import { JobWindowList } from "./JobWindow";
 import { JobBottomBar } from "./JobBottomBar";
 import { useMemo, useState } from "react";
 import { Pencil, RotateCcw, Trash2 } from "lucide-react";
-import type { ProjectCosting } from "./compute";
+import type { ProjectCosting, ProfilePiece } from "./compute";
 import { bySupplier, profileOrderRows, rowCost, rowKg } from "./profileOrder";
 import type { CostingSettings, ExtraProfileRow, ProjectRecord } from "./types";
 import { AddBarsDialog } from "./AddBarsDialog";
 import { NumberField, Section, TextField, VerifyBadge } from "./ui";
 import { ils, num1, num2 } from "./format";
 import { makatImageUrl } from "./profileImages";
+
+/** The windows a profile goes to, once each. */
+const windowsOf = (pieces: ProfilePiece[] = []) => [...new Map(pieces.filter((p) => p.lineId && p.ref).map((p) => [p.lineId, { lineId: p.lineId, reference: p.ref! }])).values()];
 
 export function ProfileOrderTab({
   costing,
@@ -164,6 +168,7 @@ export function ProfileOrderTab({
                                 </span>
                               )}
                               {r.note && <div className="text-xs text-slate-500">{r.note}</div>}
+                              <JobWindowList refs={windowsOf(costing.groups.find((g) => g.key === r.key)?.pieces)} />
                             </td>
                             <td data-label="סדרה">{r.series || "—"}</td>
                             <td className="num" data-label="אורך מוט">{num1.format(r.stockMm / 1000)} מ׳</td>

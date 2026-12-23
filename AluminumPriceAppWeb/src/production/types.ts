@@ -331,9 +331,30 @@ export type ProjectRecord = {
    * percentage (instead of the quote's selling prices).
    */
   customerMarkup?: { enabled: boolean; percent: number };
+  /** מדידה בשטח, by line id (see jobItems.ts). */
+  measurements?: Record<string, SiteMeasure>;
+  extraWindows?: ExtraWindow[];
   /** Payments actually received from the customer for this job (analytics: received vs. approved value). */
   payments?: ProjectPayment[];
 };
+
+/** What was measured on site for one window (cm); an unset field is as in the quotation. */
+export type SiteMeasure = {
+  widthCm?: number;
+  heightCm?: number;
+  qty?: number;
+  location?: string;
+  /** Window name given on site. */
+  reference?: string;
+  /** Measured main parts of the window (columns left to right, or rows top to bottom); null = not measured. */
+  sections?: (number | null)[];
+  note?: string;
+  /** Checked on site. */
+  done?: boolean;
+};
+
+/** A window added on site, made like a window of the quotation (`like` = its line id); its size is its measurement. */
+export type ExtraWindow = { id: string; like: string };
 
 export type ProjectPayment = { id: string; date: number; amount: number; note: string };
 

@@ -2,6 +2,7 @@
 // motor capacity (sized, or chosen by hand), cable side, control and notes; PDF / Excel for the factory.
 import { useState } from "react";
 import { OrderActionBar } from "./OrderActionBar";
+import { JobWindow } from "./JobWindow";
 import { JobBottomBar } from "./JobBottomBar";
 import { AddSizeDialog } from "./JobAddDialogs";
 import { RotateCcw, Trash2 } from "lucide-react";
@@ -138,11 +139,12 @@ export function MotorOrderTab({
                   <tr key={r.key} data-motor-row className={`${r.overLimit ? "bg-amber-50/70" : ""}`}>
                     <td data-label="#" className="font-semibold tabular-nums">{r.no}</td>
                     <td data-label="פריט">
-                      <div className="font-semibold">
-                        {r.reference}
-                        {r.extraId && <span className="ms-1 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 text-[10px] font-normal leading-4 text-emerald-800 whitespace-nowrap">נוסף ידנית</span>}
-                      </div>
-                      {r.location && <div className="text-xs text-slate-500">{r.location}</div>}
+                      <JobWindow
+                        lineId={r.lineId}
+                        reference={r.reference}
+                        location={r.location}
+                        badge={r.extraId && <span className="ms-1 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 text-[10px] font-normal leading-4 text-emerald-800 whitespace-nowrap">נוסף ידנית</span>}
+                      />
                     </td>
                     <td data-label="רוחב × גובה (ס״מ)">
                       {r.extraId ? (
@@ -160,7 +162,7 @@ export function MotorOrderTab({
                     </td>
                     <td data-label="מנוע">
                       <select
-                        className={`max-w-[11rem] rounded-md border px-1.5 py-0.5 text-sm ${r.overLimit ? "border-amber-400 bg-amber-50" : "border-slate-300 bg-white"}`}
+                        className={`max-w-[9rem] rounded-md border px-1.5 py-0.5 text-sm ${r.overLimit ? "border-amber-400 bg-amber-50" : "border-slate-300 bg-white"}`}
                         value={r.manualCapacity ? String(r.maxKg) : ""}
                         aria-label="כושר הרמה"
                         onChange={(e) => edit(r.key, { maxKg: e.target.value ? Number(e.target.value) : undefined })}

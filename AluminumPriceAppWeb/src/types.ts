@@ -15,7 +15,7 @@ export type DocumentType = "quote" | "payment_request";
 export type PdfDocumentKind = DocumentType | "supplier_rfq" | ProductionDocumentKind;
 
 /** Internal production documents (never sent to the customer). */
-export type ProductionDocumentKind = "glass_order" | "hardware_order" | "profile_order" | "motor_order" | "preframe_order" | "box_order" | "shutter_order" | "cutting_list" | "cost_report" | "customer_costs";
+export type ProductionDocumentKind = "site_measure" | "glass_order" | "hardware_order" | "profile_order" | "motor_order" | "preframe_order" | "box_order" | "shutter_order" | "cutting_list" | "cost_report" | "customer_costs";
 
 export const PRODUCTION_DOCUMENT_LABELS: Record<ProductionDocumentKind, string> = {
   glass_order: "הזמנות זכוכית",
@@ -23,6 +23,7 @@ export const PRODUCTION_DOCUMENT_LABELS: Record<ProductionDocumentKind, string> 
   profile_order: "הזמנות פרופילים",
   motor_order: "הזמנות מנועים",
   preframe_order: "הזמנות פריקסטים",
+  site_measure: "דפי מדידה",
   box_order: "הזמנות ארגזים",
   shutter_order: "הזמנות תריסים",
   cutting_list: "רשימות חיתוך",
@@ -163,6 +164,9 @@ export type LineItem = {
   seriesRefs?: string[];
   addons: Addon[];
   subtotal: number; // computed
+  /** Set by jobItems() on a job's windows, never saved: the window's name (W-01), and a window added on site. */
+  jobName?: string;
+  jobExtra?: boolean;
   /** Internal market-price comparison (evidence snapshot). Never priced, never on the customer PDF. */
   marketCheck?: MarketLineSnapshot;
   /** Estimator inputs used only by the market comparison (screened area, confirmed model). */
@@ -232,7 +236,7 @@ export type Quote = {
 };
 
 export type AppUIState = {
-  tab: "home" | "jobHome" | "boxOrders" | "shutterOrders" | "dashboard" | "quote" | "quotes" | "customers" | "customer" | "rfq" | "catalog" | "settings" | "production" | "glassOrders" | "profileOrders" | "hardwareOrders" | "motorOrders" | "preframeOrders" | "cuttingJobs" | "projects" | "analytics";
+  tab: "home" | "jobHome" | "siteMeasure" | "boxOrders" | "shutterOrders" | "dashboard" | "quote" | "quotes" | "customers" | "customer" | "rfq" | "catalog" | "settings" | "production" | "glassOrders" | "profileOrders" | "hardwareOrders" | "motorOrders" | "preframeOrders" | "cuttingJobs" | "projects" | "analytics";
   /** Approved job open under עבודות ביצוע (its sections are the production / order tabs and בקשות לספק). */
   projectQuoteId?: string;
   /** Customer whose card (כרטיס לקוח) is open — the customer the user is working on. */

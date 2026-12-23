@@ -21,7 +21,7 @@ type NavEntry = {
 };
 
 /** The sections of a project under עבודות ביצוע (each is one page with the job open). */
-export const PROJECT_TABS: AppTab[] = ["jobHome", "boxOrders", "shutterOrders", "production", "profileOrders", "glassOrders", "hardwareOrders", "motorOrders", "preframeOrders", "cuttingJobs", "rfq"];
+export const PROJECT_TABS: AppTab[] = ["jobHome", "siteMeasure", "boxOrders", "shutterOrders", "production", "profileOrders", "glassOrders", "hardwareOrders", "motorOrders", "preframeOrders", "cuttingJobs", "rfq"];
 
 /** The two working areas, then analytics. */
 const MAIN_NAV: NavEntry[] = [
@@ -37,6 +37,7 @@ const HOME_NAV: NavEntry = { key: "home", label: "ראשי", icon: Home, emoji: 
 const PAGE_TITLES: Partial<Record<AppTab, string>> = {
   home: "ראשי",
   jobHome: "עבודת ביצוע",
+  siteMeasure: "מדידה בשטח",
   boxOrders: "הזמנת ארגזים",
   shutterOrders: "הזמנת תריסים",
   customer: "תיקיית לקוח",

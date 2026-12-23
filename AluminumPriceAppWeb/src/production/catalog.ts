@@ -23,7 +23,7 @@ import type {
   ProjectRecord,
   ExtraCutRow,
   ExtraHardwareRow,
-  ExtraSizeRow,
+  ExtraSizeRow, SiteMeasure,
   TemplateDef,
 } from "./types";
 import { OPENING_KINDS } from "./types";
@@ -477,6 +477,29 @@ function extraRows(r: any): Pick<ProjectRecord, "extraHardware" | "extraMotors" 
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v.length));
 }
 
+/** Site measurements and windows added on site; kept only when there are any. */
+function siteData(r: any): Pick<ProjectRecord, "measurements" | "extraWindows"> {
+  const size = (v: unknown) => (typeof v === "number" && isFinite(v) && v >= 0 ? v : undefined);
+  const measurements: Record<string, SiteMeasure> = {};
+  for (const [id, raw] of Object.entries(rec(r.measurements))) {
+    const x = rec(raw);
+    const m: SiteMeasure = {
+      widthCm: size(x.widthCm),
+      heightCm: size(x.heightCm),
+      qty: size(x.qty),
+      location: str(x.location) || undefined,
+      reference: str(x.reference) || undefined,
+      sections: Array.isArray(x.sections) ? x.sections.map((v: unknown) => size(v) ?? null) : undefined,
+      note: str(x.note) || undefined,
+      done: x.done === true || undefined,
+    };
+    const kept = Object.fromEntries(Object.entries(m).filter(([, v]) => v !== undefined));
+    if (Object.keys(kept).length) measurements[id] = kept;
+  }
+  const extraWindows = arr(r.extraWindows, (x) => (x && str(x.id) && str(x.like) ? { id: str(x.id), like: str(x.like) } : null));
+  return { ...(Object.keys(measurements).length ? { measurements } : {}), ...(extraWindows.length ? { extraWindows } : {}) };
+}
+
 function normalizeProject(quoteId: string, raw: any): ProjectRecord {
   const r = rec(raw);
   const lines: ProjectRecord["lines"] = {};
@@ -492,6 +515,7 @@ function normalizeProject(quoteId: string, raw: any): ProjectRecord {
       ...(Object.keys(vars).length ? { vars } : {}),
       ...(isFinite(Number(l.sashCount)) && l.sashCount != null ? { sashCount: Number(l.sashCount) } : {}),
       ...(isFinite(Number(l.laborOverride)) && l.laborOverride != null ? { laborOverride: Number(l.laborOverride) } : {}),
+      ...(typeof l.fromDrawing === "boolean" ? { fromDrawing: l.fromDrawing } : {}),
       ...(normalizeBuild(l.glassBuild) ? { glassBuild: normalizeBuild(l.glassBuild) } : {}),
     };
   }
@@ -513,6 +537,7 @@ function normalizeProject(quoteId: string, raw: any): ProjectRecord {
     motorEdits: rec(r.motorEdits) as ProjectRecord["motorEdits"],
     motorNotes: str(r.motorNotes),
     ...extraRows(r),
+    ...siteData(r),
     ...(typeof r.motorSupplierId === "string" && r.motorSupplierId ? { motorSupplierId: r.motorSupplierId } : {}),
     preframes: normalizePreframeOrder(r.preframes),
     ...(Array.isArray(r.payments)

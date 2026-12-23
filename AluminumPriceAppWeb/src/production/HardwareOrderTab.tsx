@@ -2,6 +2,7 @@
 // item / metre), grouped for the supplier, with photos; quantities and prices editable per job.
 import { useState } from "react";
 import { OrderActionBar } from "./OrderActionBar";
+import { JobWindowList } from "./JobWindow";
 import { JobBottomBar } from "./JobBottomBar";
 import { AddHardwareDialog } from "./JobAddDialogs";
 import { RotateCcw, Trash2 } from "lucide-react";
@@ -122,9 +123,7 @@ export function HardwareOrderTab({
                   <td className="wide">
                     <bdi className="font-bold tabular-nums">{h.makat}</bdi> {h.name}{" "}
                     {h.extraId && <span className="rounded-full border border-emerald-200 bg-emerald-50 px-1.5 text-[10px] leading-4 text-emerald-800 whitespace-nowrap">נוסף ידנית</span>} {!h.verified && <VerifyBadge>כמות לאימות</VerifyBadge>}
-                    {h.uses?.length ? (
-                      <div className="text-[11px] text-slate-500">עבור: {[...new Set(h.uses.map((u) => u.reference))].join(", ")}</div>
-                    ) : null}
+                    <JobWindowList refs={[...new Map((h.uses ?? []).map((u) => [u.lineId ?? u.reference, u])).values()]} />
                   </td>
                   <td data-label="סדרה">{h.series || "—"}</td>
                   <td data-label="ספק">{h.supplier || "—"}</td>
