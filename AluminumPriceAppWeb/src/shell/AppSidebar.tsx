@@ -3,7 +3,6 @@ import { BarChart3, Boxes, ClipboardList, Factory, FileText, Home, Menu, Plus, S
 import type { ComponentType, ReactNode } from "react";
 import CompanyLogo from "../brand/CompanyLogo";
 import type { AppState } from "../types";
-import { useIsDevBuild } from "./devBuild";
 import { customerInitials } from "../pages/customerUi";
 import { CloudBadge } from "../cloud/CloudDialog";
 import type { CloudSync } from "../cloud/useCloudSync";
@@ -137,13 +136,6 @@ export default function AppSidebar({
   const customerItem = customer && sub("cur-customer", customerInitials(customer.name), customer.name, tab === "customer" || tab === "quote", () => onOpenCustomer(customer.id), "תיקיית הלקוח: כל ההצעות");
   const projectItem = project && sub("cur-project", "✓", project.label, PROJECT_TABS.includes(tab), () => onOpenProject(project.id), "העבודה הפתוחה: ייצור, הזמנות וחיתוך");
 
-  const devBuild = useIsDevBuild();
-  const devBadge = devBuild && (
-    <div className="mt-1 inline-block rounded bg-amber-100 text-amber-900 border border-amber-300 px-1.5 py-0.5 text-[11px] font-semibold" title="גרסת פיתוח — עובדת על עותק של הנתונים. הנתונים המקוריים לא משתנים.">
-      גרסת פיתוח · נתוני ניסיון
-    </div>
-  );
-
   const tabButton = (entry: NavEntry) => {
     const Icon = entry.icon;
     const active = !sheetOpen && isActive(entry, tab);
@@ -179,7 +171,6 @@ export default function AppSidebar({
           <div className="min-w-0">
             <div className="font-bold leading-tight">אלום סמעאן סאמי</div>
             <div className="text-xs text-slate-500">הצעות מחיר ועבודות ביצוע</div>
-            {devBadge}
           </div>
         </div>
         {addAction && (
@@ -252,7 +243,6 @@ export default function AppSidebar({
             <div className="flex items-center justify-between px-1">
               <div>
                 <div className="font-bold">תפריט</div>
-                {devBadge}
               </div>
               <button type="button" className="btn btn-ghost px-2" onClick={() => setSheetOpen(false)} aria-label="סגירה">
                 <X className="w-5 h-5" aria-hidden />

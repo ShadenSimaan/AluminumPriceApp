@@ -11,8 +11,7 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build",
-    "tauri:build:dev": "tauri build --config src-tauri/tauri.dev.conf.json"
+    "tauri:build": "tauri build"
   },
   "dependencies": {
     "@fontsource/noto-sans-hebrew": "^5.2.8",
