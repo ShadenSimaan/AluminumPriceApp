@@ -2,7 +2,6 @@
 import MissingDataSetup from "./production/MissingDataSetup";
 import { withAutoAddons } from "./quote/productConfig";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Settings } from "lucide-react";
 import { buildQuotePdfForSharing, exportQuotePdf, getPdfFilename, openPdfSaveFolder, pdfCompanyNames, printQuotePdf } from "./pdfExporter";
 import { buildWhatsappMessage, normalizeWhatsappPhone, sendPdfOnWhatsapp, whatsappSentMessage } from "./share/whatsapp";
 import { AppCurrentState, AppState, Customer, LineItem, Profile, FreeFormAddition, Addon, Quote, documentTypeLabel, normalizeDocumentType } from "./types";
@@ -13,6 +12,7 @@ import HomePage, { homeTiles } from "./pages/HomePage";
 import ProfileDuplicatesCard from "./quote/ProfileDuplicatesCard";
 import { ensureSupplierRequest, hasEklienLines, isProjectQuote, projectRequests, supplierRequestFromQuote } from "./projects/projects";
 import ProjectHeader from "./projects/ProjectHeader";
+import { SettingsFrame, SettingsNavContext, type SettingsPage } from "./shell/SettingsFrame";
 import { customerName, quoteDisplayNumber } from "./quote/status";
 import QuotesPage from "./pages/QuotesPage";
 import type { QuoteStatus } from "./quote/status";
@@ -22,7 +22,8 @@ import type { RfqSlice } from "./rfq/rfqState";
 import { DEFAULT_STATE, normalizeState, uuid } from "./appState";
 import { confirmDestructive } from "./confirmDialog";
 import { applyCustomerImport, type DraftRow } from "./customers/customerImport";
-import { normalizeDiscountMode, parseMoneyInput, quoteMoney } from "./quote/pricing";
+import { normalizeDiscountMode, parseMoneyInput } from "./quote/pricing";
+import { finalMoney } from "./quote/agreedPrice";
 import { duplicateLineItem, lineAfterProfileSync, remapQuoteItems, withSubtotal } from "./quote/windowLine";
 import { withAutoMotor } from "./quote/shutterMotors";
 import type { OrderKind } from "./production/ProductionPage";
@@ -295,6 +296,7 @@ function buildQuoteContentSnapshotFromCurrent(current: AppCurrentState) {
     discountPercent: parseLooseNumber(current.discountPercentText ?? ""),
     discountMode: normalizeDiscountMode(current.discountMode),
     discountFinalPrice: parseMoneyInput(current.discountFinalText),
+    agreedPrice: parseMoneyInput(current.agreedPriceText),
     validityText: current.validityText ?? "",
     paymentTerms: current.paymentTerms ?? "",
     installationTerms: current.installationTerms ?? "",
@@ -323,6 +325,7 @@ function buildQuoteContentSnapshotFromQuote(q: Quote) {
     discountPercent: q.discountPercent ?? 0,
     discountMode: normalizeDiscountMode(q.discountMode),
     discountFinalPrice: q.discountFinalPrice ?? 0,
+    agreedPrice: q.agreedPrice ?? 0,
     validityText: q.validityText ?? "",
     paymentTerms: q.paymentTerms ?? "",
     installationTerms: q.installationTerms ?? "",
@@ -371,13 +374,14 @@ function saveQuoteToState(
     s.current.customerNotes
   );
 
-  const money = quoteMoney({
+  const money = finalMoney({
     lines: withCustomer.current.items,
     freeForm: withCustomer.current.freeFormAdditions,
     taxPercentText: withCustomer.current.taxPercentText ?? "18",
     discountPercentText: withCustomer.current.discountPercentText,
     discountMode: withCustomer.current.discountMode,
     discountFinalText: withCustomer.current.discountFinalText,
+    agreedPriceText: withCustomer.current.agreedPriceText,
   });
   const totals = { sub: money.sub, tax: money.tax, grand: money.grand };
   const currentQuoteId = withCustomer.current.quoteId;
@@ -454,6 +458,7 @@ function saveQuoteToState(
     discountPercent: parseLooseNumber(withCustomer.current.discountPercentText ?? ""),
     discountMode: normalizeDiscountMode(withCustomer.current.discountMode),
     discountFinalPrice: parseMoneyInput(withCustomer.current.discountFinalText),
+    ...(parseMoneyInput(withCustomer.current.agreedPriceText) > 0 ? { agreedPrice: parseMoneyInput(withCustomer.current.agreedPriceText) } : {}),
     validityText: withCustomer.current.validityText,
     paymentTerms: withCustomer.current.paymentTerms,
     installationTerms: withCustomer.current.installationTerms,
@@ -506,6 +511,7 @@ function currentFromQuote(base: AppCurrentState, q: Quote, customer: Customer): 
         discountPercentText: q.discountPercent != null ? String(q.discountPercent) : "",
         discountMode: normalizeDiscountMode(q.discountMode),
         discountFinalText: q.discountFinalPrice ? String(q.discountFinalPrice) : "",
+        agreedPriceText: q.agreedPrice ? String(q.agreedPrice) : "",
         validityText: q.validityText ?? "",
         paymentTerms: q.paymentTerms ?? "",
         installationTerms: q.installationTerms ?? "",
@@ -1591,6 +1597,25 @@ export default function App() {
   function closeSettings() {
     navigateTo(returnTabRef.current);
   }
+  // The settings pages are reached from each other; leaving them returns to the page the first one was opened from.
+  const inSettings = state.ui.tab === "settings" || state.ui.tab === "catalog" || Boolean(state.ui.orderSettings && state.ui.tab in JOB_PAGE_KIND) || Boolean(state.ui.glassSettings && state.ui.tab === "glassOrders");
+  const returnUiRef = useRef<AppState["ui"] | null>(null);
+  useEffect(() => {
+    if (!inSettings) returnUiRef.current = state.ui;
+  }, [inSettings, state.ui]);
+  const settingsNav = {
+    open: (page: SettingsPage) => {
+      const tab = page === "general" ? "settings" : page === "catalog" ? "catalog" : page === "glass" ? "glassOrders" : JOB_PAGE_TAB[page];
+      setState((s) => ({ ...s, ui: { ...s.ui, tab, glassSettings: page === "glass", orderSettings: page !== "general" && page !== "catalog" && page !== "glass" } }));
+      window.scrollTo({ top: 0 });
+    },
+    close: () => {
+      const back = returnUiRef.current;
+      if (state.ui.tab === "catalog") closeProfilesSettings();
+      setState((s) => ({ ...s, ui: { ...(back ?? { ...s.ui, tab: "home" }), settingsOpen: false, profilesSettingsOpen: false, orderSettings: false, glassSettings: false } }));
+      window.scrollTo({ top: 0 });
+    },
+  };
 
   /** ======= Customers first: the customer's card is the starting point for their documents and orders ======= */
   const [customerForm, setCustomerForm] = useState<{ mode: "new" } | { mode: "edit"; id: string } | null>(null);
@@ -1992,23 +2017,25 @@ export default function App() {
   return (
     <div className="app-shell">
       <AppSidebar
-        tab={state.ui.tab}
+        // The settings pages of glass, hardware… are settings in the menu too, not the job they were opened from.
+        tab={inSettings && state.ui.tab !== "catalog" ? "settings" : state.ui.tab}
         onNavigate={navigateTo}
         addAction={addAction}
         details={Object.fromEntries(homeTiles(state).map((t) => [t.key, t.detail]))}
         customer={activeCustomer ? { id: activeCustomer.id, name: activeCustomer.name } : undefined}
         onOpenCustomer={openCustomer}
-        project={projectQuote ? { id: projectQuote.id, label: `${customerName(state.customers, projectQuote.customerId)} · ${quoteDisplayNumber(projectQuote)}` } : undefined}
+        project={projectQuote && !inSettings ? { id: projectQuote.id, label: `${customerName(state.customers, projectQuote.customerId)} · ${quoteDisplayNumber(projectQuote)}` } : undefined}
         onOpenProject={(id) => openProject(id)}
         cloud={cloud}
         onOpenCloud={() => setCloudOpen(true)}
       />
       {cloudOpen && <CloudDialog sync={cloud} onClose={() => setCloudOpen(false)} />}
+      <SettingsNavContext.Provider value={settingsNav}>
       <main className="app-main">
-        {activeCustomer && contextPage !== null && (
+        {activeCustomer && contextPage !== null && !inSettings && (
           <CustomerContextBar customerName={activeCustomer.name} page={contextPage} onCustomers={() => navigateTo("customers")} onCustomer={() => openCustomer(activeCustomer.id)} />
         )}
-        {inProject && projectQuote && (
+        {inProject && projectQuote && !inSettings && (
           <ProjectHeader
             state={state}
             quote={projectQuote}
@@ -2247,15 +2274,8 @@ export default function App() {
 
         {/* App Settings Dialog (top bar) – PDF folder, dimension unit, data file */}
         {state.ui.tab === "settings" && (
-          <PageView
-            onClose={closeSettings}
-            title={
-              <>
-                <Settings className="w-5 h-5 shrink-0 text-sky-600" aria-hidden />
-                הגדרות
-              </>
-            }
-          >
+          <SettingsFrame page="general" title="הגדרות כלליות" description="נתונים חסרים, תיקיית ה-PDF, יחידת המידות, עלויות העבודה וקובץ הנתונים. חלים על כל ההצעות והעבודות." onBack={closeSettings}>
+          <section className="card page-view w-full">
             <div className="modal-body p-3 sm:p-4 space-y-3 sm:space-y-4 overflow-y-auto max-h-[80vh]">
               <MissingDataSetup
                 state={state}
@@ -2362,28 +2382,14 @@ export default function App() {
                 <DataFileLocation />
               )}
             </div>
-            <div className="p-3 border-t flex flex-wrap gap-2">
-              <button
-                className="px-4 py-2 rounded-lg bg-slate-800 text-white"
-                onClick={closeSettings}
-              >
-                שמירה ויציאה
-              </button>
-            </div>
-          </PageView>
+          </section>
+          </SettingsFrame>
         )}
 
         {/* Profiles & Addons Settings Dialog (beside מחשבון פריט) */}
         {state.ui.tab === "catalog" && (
-          <PageView
-            onClose={closeProfilesSettings}
-            title={
-              <>
-                <Settings className="w-5 h-5 shrink-0 text-sky-600" aria-hidden />
-                קטלוג ומחירון
-              </>
-            }
-          >
+          <SettingsFrame page="catalog" title="קטלוג ומחירון" description="מחירי המוצרים, התוספות והחברות. מכאן נלקחים המחירים בכל הצעה חדשה." onBack={closeProfilesSettings}>
+          <section className="card page-view w-full">
             <div className="modal-body p-3 sm:p-4 space-y-3 sm:space-y-4 overflow-y-auto max-h-[80vh]">
               {(profileDialogOpen || profileDraft.id) && (
                 <div className="fixed inset-0 z-[60] bg-slate-900/50 flex items-center justify-center p-4" onClick={closeProfileDialog}>
@@ -2713,9 +2719,11 @@ export default function App() {
                 </>
               )}
             </div>
-          </PageView>
+          </section>
+          </SettingsFrame>
         )}
       </main>
+      </SettingsNavContext.Provider>
 
       {/* Toast UI */}
       {toast && (
@@ -2802,25 +2810,3 @@ function DataFileLocation() {
 }
 
 /** A full page inside the main area (settings, catalog) — same header style as the other pages. */
-function PageView({
-  title,
-  onClose,
-  children,
-}: {
-  title: React.ReactNode;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="card page-view w-full">
-      <div className="px-4 sm:px-5 py-3 border-b flex items-center justify-between gap-2">
-        <h2 className="text-xl font-semibold flex items-center gap-2">{title}</h2>
-        <button type="button" className="btn btn-ghost" onClick={onClose}>
-          חזרה
-        </button>
-      </div>
-      {children}
-    </section>
-  );
-}
-

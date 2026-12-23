@@ -212,6 +212,8 @@ export type Quote = {
   discountMode?: DiscountMode;
   /** Final price the customer pays; before or including VAT per discountMode. */
   discountFinalPrice?: number;
+  /** Agreed final price including VAT (מחיר מוסכם); absent = the calculated price. Items keep their calculated prices. */
+  agreedPrice?: number;
   validityText?: string;
   paymentTerms?: string;
   installationTerms?: string;
@@ -272,6 +274,8 @@ export type AppCurrentState = {
   discountPercentText: string;
   discountMode: DiscountMode;
   discountFinalText: string;
+  /** Agreed final price including VAT (מחיר מוסכם); empty = the calculated price. */
+  agreedPriceText?: string;
   validityText: string;
   paymentTerms: string;
   installationTerms: string;

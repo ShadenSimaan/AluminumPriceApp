@@ -41,7 +41,10 @@ import { EklienCatalogPanel } from "./quote/EklienCatalogPanel";
 import { EklienLinkBanner } from "./quote/EklienLinkBanner";
 import { applyEklienToLine, DEFAULT_EKLIEN_DEFAULTS, type EklienDefaults } from "./quote/eklienPricing";
 import { eklienConfigForSeries, eklienSeriesForProfile } from "./quote/eklienCatalog";
-import { eklienConfigFromShape, withEklienShape } from "./quote/eklienShape";
+import { drawnConfiguration, eklienConfigFromShape, withEklienShape } from "./quote/eklienShape";
+import { SupplierGapCard } from "./quote/SupplierGapCard";
+import { AgreedPricePanel } from "./quote/AgreedPricePanel";
+import { agreedPricing } from "./quote/agreedPrice";
 import { EKLEIN_ID, lineManufacturer, quoteManufacturers } from "./quote/manufacturers";
 import { SeriesAppendixControls } from "./quote/series/SeriesAppendixControls";
 import { defaultSeriesAppendix, normalizeSeriesAppendix } from "./quote/series/settings";
@@ -956,16 +959,20 @@ const QuotePage: React.FC<QuotePageProps> = ({
     [livePerItemPrice, liveQty]
   );
 
-  const priced = useMemo(
-    () =>
-      quoteMoney({
+  const { priced, agreed } = useMemo(
+    () => {
+      const input = {
         lines: state.current.items,
         freeForm: state.current.freeFormAdditions,
         taxPercentText: state.current.taxPercentText ?? "18",
         discountPercentText: state.current.discountPercentText,
         discountMode: state.current.discountMode,
         discountFinalText: state.current.discountFinalText,
-      }),
+        agreedPriceText: state.current.agreedPriceText,
+      };
+      const agreed = agreedPricing(input);
+      return { agreed, priced: agreed?.money ?? quoteMoney(input) };
+    },
     [
       state.current.items,
       state.current.freeFormAdditions,
@@ -973,15 +980,23 @@ const QuotePage: React.FC<QuotePageProps> = ({
       state.current.discountPercentText,
       state.current.discountMode,
       state.current.discountFinalText,
+      state.current.agreedPriceText,
     ]
   );
+  /** The items as the customer sees them: at the agreed price when there is one. */
+  const soldItems = agreed?.lines ?? state.current.items;
   const totalSubTotal = priced.sub;
 
   /** The discount / VAT side panel — hidden by default so the document gets the full width; remembered between visits. */
   const [summaryPanelOpen, setSummaryPanelOpen] = React.useState(() => {
     try { return localStorage.getItem("quote.summaryPanelOpen") === "1"; } catch { return false; }
   });
+  const summaryPanelRef = React.useRef<HTMLElement>(null);
   const toggleSummaryPanel = React.useCallback(() => {
+    // On a narrow screen the panel is below the items: bring it into view when it opens.
+    window.setTimeout(() => {
+      if (window.innerWidth < 1024) summaryPanelRef.current?.scrollIntoView({ block: "start" });
+    }, 60);
     setSummaryPanelOpen((open) => {
       try { localStorage.setItem("quote.summaryPanelOpen", open ? "0" : "1"); } catch { /* ignore */ }
       return !open;
@@ -1000,7 +1015,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
   const grandTotal = priced.grand;
 
   const itemsColumnContent = useMemo<ItemsColumnContent>(() => {
-    const items = state.current.items;
+    const items = soldItems;
     const rows = items.flatMap((it) => {
       const w = parseLooseNumber(it.widthCm);
       const h = parseLooseNumber(it.heightCm);
@@ -1475,6 +1490,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                 defaults={state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS}
                 onApply={(items) => updateCurrent("items", items)}
               />
+              <SupplierGapCard items={state.current.items} onApply={(items) => updateCurrent("items", items)} />
               {usedManufacturers.length > 0 && (
                 <div className="flex flex-wrap items-center gap-4 mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
                   <span className="text-sm text-slate-600">
@@ -1495,7 +1511,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
               )}
               {itemsView === "cards" ? (
                 <QuoteProductList
-                  items={state.current.items}
+                  items={soldItems}
                   profiles={state.profiles}
                   manufacturers={state.manufacturers}
                   onEditDrawing={(id) => {
@@ -1565,9 +1581,12 @@ const QuotePage: React.FC<QuotePageProps> = ({
                         const subAddons = lineSubAddons(it);
                         const subSum = subAddonSum(it);
                         const rateOnly = isOpenAreaRate(it);
-                        const perItem = rateOnly ? parseLooseNumber(it.unitPrice) : lineUnitPrice(it) - subSum;
+                        // Shown: the customer's price. Edited: the calculated one, which the agreed price never changes.
+                        const sold = soldItems[idx] ?? it;
+                        const calculatedUnit = rateOnly ? parseLooseNumber(it.unitPrice) : lineUnitPrice(it) - subSum;
+                        const perItem = rateOnly ? calculatedUnit : lineUnitPrice(sold) - subSum;
                         const qty = Math.max(0, parseLooseNumber(it.qty));
-                        const total = lineTotal(it) - subSum * qty;
+                        const total = lineTotal(sold) - subSum * qty;
                         const totalWithVat = total * (1 + taxDecimal);
 
                         const addonsText = it.addons
@@ -1649,7 +1668,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                                   title="עריכת שרטוט"
                                   onClick={() => setDrawingEditId(it.id)}
                                 >
-                                  <DiagramSvg spec={tableThumb(it.configuration)} className="w-14 h-auto shrink-0 rounded border border-slate-200 bg-white" />
+                                  <DiagramSvg spec={tableThumb(drawnConfiguration(it) ?? it.configuration)} className="w-14 h-auto shrink-0 rounded border border-slate-200 bg-white" />
                                   <bdi className="font-semibold">{it.configuration.reference}</bdi>
                                 </button>
                               )}
@@ -1761,9 +1780,9 @@ const QuotePage: React.FC<QuotePageProps> = ({
                                 <EditableCellButton
                                   onClick={() => {
                                     setEditingCell({ itemId: it.id, field: "unitPrice" });
-                                    setEditingValue(perItem % 1 === 0 ? String(Math.round(perItem)) : String(perItem));
+                                    setEditingValue(calculatedUnit % 1 === 0 ? String(Math.round(calculatedUnit)) : String(calculatedUnit));
                                   }}
-                                  title="לחץ לעריכת מחיר ליחידה"
+                                  title={agreed ? `לפי המחיר המוסכם. מחיר מחושב: ${fmtCurrency.format(calculatedUnit)}` : "לחץ לעריכת מחיר ליחידה"}
                                 >
                                   {rateOnly ? `${fmtCurrency.format(perItem)} למ״ר` : fmtCurrency.format(perItem)}
                                 </EditableCellButton>
@@ -2034,7 +2053,8 @@ const QuotePage: React.FC<QuotePageProps> = ({
 
         {/* Discount / VAT panel — opens beside the document on demand; the totals live in the bottom bar */}
         {summaryPanelOpen && (
-        <aside className="grid gap-3 lg:sticky lg:top-[calc(var(--quote-toolbar-h,68px)+12px)] min-w-0">
+        <aside ref={summaryPanelRef} className="grid gap-3 scroll-mt-48 lg:sticky lg:top-[calc(var(--quote-toolbar-h,68px)+12px)] min-w-0">
+          <AgreedPricePanel state={state} onChange={(text) => updateCurrent("agreedPriceText", text)} />
           <section className="card p-4 w-full">
             <div className="flex items-center justify-between gap-2 mb-3">
               <h2 className="text-lg font-semibold">הנחה ומע״מ</h2>
@@ -2052,7 +2072,8 @@ const QuotePage: React.FC<QuotePageProps> = ({
             <div className="flex flex-col gap-3">
               <div className="flex flex-col gap-3">
                 <div className="flex flex-col items-stretch gap-3">
-                  <div className="flex flex-wrap items-center gap-2">
+                  {agreed && <p className="text-xs text-slate-500">כל עוד יש מחיר מוסכם, ההנחה אינה מחושבת.</p>}
+                  <div className={`flex flex-wrap items-center gap-2 ${agreed ? "hidden" : ""}`}>
                     <label className="text-sm" htmlFor="discount-mode">הנחה:</label>
                     <select
                       id="discount-mode"
@@ -2167,11 +2188,11 @@ const QuotePage: React.FC<QuotePageProps> = ({
           className={`btn ${summaryPanelOpen ? "btn-primary" : "btn-secondary"}`}
           onClick={toggleSummaryPanel}
           aria-expanded={summaryPanelOpen}
-          title={summaryPanelOpen ? "הסתר את לוח ההנחה והמע״מ" : "הצג את לוח ההנחה והמע״מ"}
+          title={summaryPanelOpen ? "הסתרת הלוח" : "מחיר מוסכם, הנחה ומע״מ"}
         >
           <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden />
-          <span className="hidden xl:inline">הנחה ומע״מ</span>
-          <span className="xl:hidden">הנחה</span>
+          <span className="hidden xl:inline">מחיר מוסכם, הנחה ומע״מ</span>
+          <span className="xl:hidden">מחיר</span>
         </button>
         {state.current.showTotals ? (
           <>
@@ -2179,12 +2200,12 @@ const QuotePage: React.FC<QuotePageProps> = ({
             {priced.discount > 0 && <BarAmount label="הנחה" amount={priced.discount} />}
             <BarAmount label="מע״מ" amount={taxValue} className="hidden xl:flex" />
             <div className="ms-auto flex items-center gap-3 rounded-lg px-3 py-1.5 bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold text-base">
-              <span>סה״כ לתשלום</span>
+              <span>{agreed ? "סה״כ מוסכם" : "סה״כ לתשלום"}</span>
               <span className="tabular-nums whitespace-nowrap" dir="ltr">{formatMoneyDisplay(grandTotal)}</span>
             </div>
           </>
         ) : (
-          <span className="text-slate-500">הסיכום הכללי כבוי — אפשר להפעיל אותו בלוח ״הנחה ומע״מ״</span>
+          <span className="text-slate-500">הסיכום הכללי כבוי — אפשר להפעיל אותו בלוח ״מחיר מוסכם, הנחה ומע״מ״</span>
         )}
       </div>
 
@@ -2560,6 +2581,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                   configuration={itemEditor.configuration}
                   onPick={(id, shape) => pickProfile(id, shape?.type, shape)}
                   onManufacturerChange={clearForManufacturer}
+                  eklienDefaults={state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS}
                   searchView={
                 <ProfilePicker
                   profiles={state.profiles}
@@ -2595,7 +2617,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
               </ItemStep>
               <ItemStep n={3} title="צורת החלון" aside={<span className="hidden sm:inline">מופיע ב״מוצרים בהצעה״ וב-PDF</span>}>
                 <ItemShapePicker
-                  configuration={itemEditor.configuration ? withSyncedConfiguration(itemEditor).configuration : undefined}
+                  configuration={itemEditor.configuration ? drawnConfiguration(withSyncedConfiguration(itemEditor)) : undefined}
                   suggestion={shapeSuggestion}
                   auto={shapeAuto}
                   hasProfile={Boolean(activeProfile)}
@@ -2625,6 +2647,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
               </div>
               {(itemEditor.eklien || activeProfile?.manufacturerId === EKLEIN_ID) && (
               <EklienPricingPanel
+                showSeries={!eklienCatalogProfileId(itemEditor)}
                 line={itemEditor}
                 onChange={(next) => {
                   if (next.eklien && activeProfileId) setActiveProfileId(undefined);

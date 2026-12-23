@@ -72,6 +72,7 @@ const C = {
   deco: "#64748b",
   label: "#0369a1",
   highlight: "#0ea5e9",
+  mesh: "#64748b",
 };
 
 /** Symbol style shared by diagrams and legend: inward = dashed (away from viewer), outward = solid. */
@@ -279,6 +280,7 @@ function drawFrameAndLayout(spec: DiagramSpec, item: RfqItem, b: Box, wCm: numbe
       if (panelCount > 1) drawTag(pending, s, `P${gp.number}`, labelSize, "end");
     }
   }
+  drawScreens(shapes, item, geo.panels.map((p) => ({ operation: p.node.operation, r: map(p.rect) })), { x: ix, y: iy, w: iw, h: ih }, t);
   shapes.push(...pending);
 
   if (opts.highlightId) {
@@ -288,6 +290,48 @@ function drawFrameAndLayout(spec: DiagramSpec, item: RfqItem, b: Box, wCm: numbe
   spec.regions = regions;
   spec.dividers = dividers;
   return { x: ix, y: iy, w: iw, h: ih };
+}
+
+/** The insect screen as a fine mesh over the part of the window it covers. */
+function drawScreens(shapes: DiagramShape[], item: RfqItem, panels: { operation: PanelNode["operation"]; r: R }[], inner: R, t: number) {
+  if (item.insectScreen !== "required") return;
+  const sliding = panels.filter((p) => p.operation === "sliding");
+  const sashes = panels.filter((p) => p.operation !== "fixed");
+  const style = item.screenStyle ?? (sliding.length ? "sliding" : "fixed");
+  let covered: R[];
+  if (style === "sliding" && sliding.length) {
+    // One screen covers one panel: the outer one of two or three, the middle ones where the panels part in the middle.
+    const n = sliding.length;
+    const k = Math.min(n, Math.max(1, item.screenCount ?? 1));
+    const from = k === 1 && n <= 3 ? n - 1 : Math.floor((n - k) / 2);
+    covered = sliding.slice(from, from + k).map((p) => p.r);
+  } else if (sliding.length) covered = [inner];
+  else covered = sashes.map((p) => p.r);
+  for (const r of covered) {
+    const inset = Math.max(1, t * 0.5);
+    const m: R = { x: r.x + inset, y: r.y + inset, w: r.w - 2 * inset, h: r.h - 2 * inset };
+    if (m.w < 4 || m.h < 4) continue;
+    if (style === "roller") {
+      // The box the screen rolls into.
+      const box = Math.min(m.h * 0.12, Math.max(2.5, t));
+      shapes.push({ kind: "rect", x: m.x, y: m.y, w: m.w, h: box, fill: C.muted, stroke: C.sash, strokeWidth: 0.5 });
+      m.y += box;
+      m.h -= box;
+    }
+    const step = Math.max(2.6, Math.min(m.w, m.h) / 13);
+    const nx = Math.max(2, Math.round(m.w / step));
+    const ny = Math.max(2, Math.round(m.h / step));
+    for (let i = 1; i < nx; i++) {
+      const x = m.x + (m.w * i) / nx;
+      // A pleated screen: every other fold is heavier.
+      shapes.push({ kind: "line", x1: x, y1: m.y, x2: x, y2: m.y + m.h, stroke: C.mesh, strokeWidth: style === "folding" && i % 2 ? 0.8 : 0.35 });
+    }
+    for (let i = 1; i < ny; i++) {
+      const y = m.y + (m.h * i) / ny;
+      shapes.push({ kind: "line", x1: m.x, y1: y, x2: m.x + m.w, y2: y, stroke: C.mesh, strokeWidth: 0.35 });
+    }
+    shapes.push({ kind: "rect", x: m.x, y: m.y, w: m.w, h: m.h, stroke: C.mesh, strokeWidth: 0.9 });
+  }
 }
 
 /** Small number tag; shrinks for narrow sections and is skipped only when it still cannot be read. */

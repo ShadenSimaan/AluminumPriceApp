@@ -1,7 +1,7 @@
 // הזמנת זכוכית — once the customer has approved a job, the glass it needs is sent to the glass factory from
 // here: one order per job (or a stand-alone order), with the factory's details, the supply date, the finished
 // glass sizes and build-ups from the production calculation, prices for checking the factory's quote, and the
-// order as PDF / Excel / WhatsApp. Internal only.
+// order as PDF / WhatsApp. Internal only.
 import { useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, ClipboardCopy, Plus, RefreshCw, Settings2, Trash2, Truck } from "lucide-react";
 import { CustomerPicker } from "./CustomerPicker";
@@ -27,7 +27,7 @@ import {
   orderNumberText,
   namedOrder, orderTotals,
 } from "./glassOrders";
-import { printProductionPdf, productionFilename, saveCsv, saveProductionPdf } from "./exports";
+import { printProductionPdf, productionFilename, saveProductionPdf } from "./exports";
 import { JobWindowsProvider, useJobWindow, WINDOW_NAMES, WindowNamesList, WindowThumb } from "./JobWindow";
 import { JobBottomBar } from "./JobBottomBar";
 import { OrderActionBar, scrollToLast, useHeightVar } from "./OrderActionBar";
@@ -39,6 +39,7 @@ import { applyMissing, glassOrderNeeds, supplierNeed } from "./missingData";
 import { useMissingData } from "./useMissingData";
 import { GlassPriceListEditor, GlassTypesEditor, ProfileGlassLinks, SeriesGlassConfigs } from "./SeriesGlassPanels";
 import { Collapsible, NumberField, Section, TextField, VerifyBadge } from "./ui";
+import { SettingsFrame } from "../shell/SettingsFrame";
 
 export type GlassOrdersPageProps = {
   state: AppState;
@@ -240,21 +241,12 @@ function GlassSettings({ state, onUpdateProduction, onBack }: { state: AppState;
   const catalog = useMemo(() => effectiveCatalog(s), [s]);
   const toVerify = s.glassConfigs.filter((g) => g.verified === false).length;
   return (
-    <div className="grid gap-3 w-full min-w-0">
-      <div className="quote-toolbar lg:sticky lg:top-0 z-30 px-3 sm:px-4 py-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-sm flex flex-wrap items-center gap-x-3 gap-y-2">
-        <button type="button" className="btn btn-ghost px-2" onClick={onBack} aria-label="חזרה להזמנות הזכוכית">
-          <ArrowRight className="w-4 h-4" />
-        </button>
-        <div className="min-w-0 flex-1">
-          <div className="text-xs text-slate-500">הזמנת זכוכית</div>
-          <div className="text-lg font-semibold">הגדרות זכוכית</div>
-        </div>
-        <button type="button" className="btn btn-secondary" onClick={onBack}>
-          חזרה להזמנות
-        </button>
-      </div>
-      <p className="text-sm text-slate-500 px-1">כל נתוני הזכוכית במקום אחד: מפעלי הזכוכית, סוגי הזכוכית, ההרכב של כל סדרה ומחירי הקנייה (לפני מע״מ). פנימי בלבד — לא מופיע בהצעות ללקוח.</p>
-
+    <SettingsFrame
+      page="glass"
+      title="הגדרות זכוכית"
+      onBack={onBack}
+      description="מפעלי הזכוכית, סוגי הזכוכית, ההרכב של כל סדרה ומחירי הקנייה (לפני מע״מ). פנימי בלבד, לא מופיע בהצעות ללקוח."
+    >
       <Collapsible title="מפעלי זכוכית" subtitle="פרטי הספקים שמקבלים את ההזמנות (טלפון לוואטסאפ)" defaultOpen>
         <Suppliers suppliers={prod.glassSuppliers} onChange={(glassSuppliers) => onUpdateProduction((p) => ({ ...p, glassSuppliers }))} />
       </Collapsible>
@@ -280,7 +272,7 @@ function GlassSettings({ state, onUpdateProduction, onBack }: { state: AppState;
           <ProfileGlassLinks s={s} catalog={catalog} profiles={state.profiles} manufacturers={state.manufacturers} />
         </Collapsible>
       )}
-    </div>
+    </SettingsFrame>
   );
 }
 
@@ -417,10 +409,6 @@ function OrderEditor({ state, order: saved, onBack, onUpdateProduction, onSettin
     }
   }
 
-  async function exportCsv() {
-    const m = await import("./pdf/productionPdfs");
-    if (await saveCsv(m.glassFactoryOrderCsv(order, settings), filename("csv"))) showToast("קובץ Excel (CSV) נשמר", "success");
-  }
 
   const message = orderMessage(order, settings, DEFAULT_COMPANY_NAME);
   async function sendWhatsapp() {
@@ -524,7 +512,6 @@ function OrderEditor({ state, order: saved, onBack, onUpdateProduction, onSettin
       <OrderActionBar
         title={`הזמנת זכוכית ${orderNumberText(order)}`}
         settings={embedded ? { onClick: () => onSettingsOpen(true), title: "הגדרות זכוכית — סוגים, הרכבים לפי סדרה, מחירון ומפעלים" } : undefined}
-        excel={{ onClick: exportCsv }}
         pricedPdf={{ onClick: () => exportPdf(true), title: "עותק פנימי עם מחיר למ״ר לבדיקת הצעת המפעל" }}
         print={{ onClick: printPdf }}
         pdf={{ onClick: () => exportPdf(false) }}

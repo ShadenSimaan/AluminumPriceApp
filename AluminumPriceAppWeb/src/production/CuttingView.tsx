@@ -36,7 +36,6 @@ export function CuttingView({
   settings,
   updateProject,
   onExport,
-  onExportCsv,
   onPrintPdf,
   onOpenSettings,
 }: {
@@ -45,7 +44,6 @@ export function CuttingView({
   settings: CostingSettings;
   updateProject: (fn: (p: ProjectRecord) => ProjectRecord) => void;
   onExport: () => void;
-  onExportCsv: () => void;
   onPrintPdf: () => void;
   /** The page's settings (prices, suppliers), when the page has no title bar of its own. */
   onOpenSettings?: () => void;
@@ -74,7 +72,6 @@ export function CuttingView({
     <OrderActionBar
       title="מידות חיתוך"
       settings={onOpenSettings && { onClick: onOpenSettings, title: "הגדרות חיתוך" }}
-      excel={{ onClick: onExportCsv, disabled: !groups.length }}
       print={{ onClick: onPrintPdf, disabled: !groups.length }}
       pdf={{ label: "PDF לסדנה", shortLabel: "PDF", onClick: onExport, disabled: !groups.length }}
     />

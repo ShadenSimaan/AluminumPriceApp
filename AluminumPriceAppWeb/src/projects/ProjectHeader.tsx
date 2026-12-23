@@ -1,6 +1,6 @@
 // The top of every section of an approved job: back to the job's tiles (and from the tiles to עבודות ביצוע), the customer and quotation, the approved value
-// and the payments received, and the job's sections as one row of tabs (scrolls sideways on phones).
-import { useEffect, useRef, useState } from "react";
+// and the payments received, and the job's sections as tabs, all of them always visible.
+import { useState } from "react";
 import { ArrowRight, Banknote, FileText, Plus, Trash2, X } from "lucide-react";
 import type { AppState, Quote } from "../types";
 import type { AppTab } from "../shell/AppSidebar";
@@ -63,10 +63,6 @@ export default function ProjectHeader({
   const paid = paidTotal(payments);
   const value = quote.totals?.grand ?? 0;
   const [payOpen, setPayOpen] = useState(false);
-  const rowRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    rowRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [tab]);
 
   const setPayments = (fn: (list: ProjectPayment[]) => ProjectPayment[]) =>
     onUpdateProduction((p) => {
@@ -76,18 +72,18 @@ export default function ProjectHeader({
 
   return (
     <section className="card p-3 sm:p-4 grid gap-3 min-w-0">
-      <div className="flex items-start gap-2">
+      <div className="flex flex-wrap items-start gap-2">
         <button type="button" className="btn btn-ghost px-2 -ms-1 shrink-0" onClick={onBack} aria-label={tab === "jobHome" ? "חזרה לעבודות ביצוע" : "חזרה לחלקי העבודה"} title={tab === "jobHome" ? "לכל העבודות" : "לחלקי העבודה"}>
           <ArrowRight className="w-5 h-5" aria-hidden />
         </button>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-[12rem]">
           <div className="text-xs text-slate-500">עבודת ביצוע · הצעה {quoteDisplayNumber(quote)}</div>
           <div className="text-lg font-bold leading-tight truncate">{customerName(state.customers, quote.customerId)}</div>
           <div className="text-xs text-slate-500 tabular-nums">
             {money.format(value)} · {paid ? <span className="text-emerald-700">התקבל {money.format(paid)}</span> : "טרם התקבל תשלום"}
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0 ms-auto">
           <QuoteStatusSelect quote={quote} onChange={(s) => onSetStatus(quote.id, s)} />
           <button type="button" className="btn btn-ghost px-2" onClick={() => setPayOpen((o) => !o)} aria-expanded={payOpen} title="תשלומים שהתקבלו">
             <Banknote className="w-4 h-4" aria-hidden />
@@ -103,7 +99,7 @@ export default function ProjectHeader({
       {payOpen && <PaymentsEditor payments={payments} value={value} onChange={setPayments} onClose={() => setPayOpen(false)} />}
 
       {tab !== "jobHome" && (
-      <div ref={rowRef} className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 snap-x" role="tablist" aria-label="חלקי העבודה">
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="חלקי העבודה">
         {/* The tiles screen (ראשי) is the back arrow. */}
         {sections.filter((s) => s.tab !== "jobHome").map((s) => {
           const active = s.tab === tab;
@@ -114,7 +110,7 @@ export default function ProjectHeader({
               role="tab"
               aria-selected={active}
               onClick={() => onSection(s.tab)}
-              className={`snap-start shrink-0 rounded-full border px-3 py-1.5 text-sm whitespace-nowrap transition-colors ${
+              className={`rounded-full border px-2.5 sm:px-3 py-1.5 text-sm whitespace-nowrap transition-colors ${
                 active ? "bg-sky-600 text-white border-sky-600" : "bg-white border-slate-200 text-slate-700 hover:border-sky-300"
               }`}
             >

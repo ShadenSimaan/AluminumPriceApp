@@ -71,3 +71,22 @@ describe("upgrade prices follow the line's markup", () => {
     expect(at(100)).toContain("₪15");
   });
 });
+
+describe("the customer's explanations", () => {
+  it("explains only what is in the quotation, with no prices", async () => {
+    const { compactLabels, eklienCustomerGuide } = await import("../eklienOptions");
+    const door = { ...defaultEklienConfig("sliding_door", DEFAULT_EKLIEN_DEFAULTS), blinds: true, blindsMotors: 2, blindsColor: "לבן" };
+    const guide = eklienCustomerGuide([{ eklien: door, configuration: { reference: "W-01" } }] as unknown as LineItem[]);
+    expect(guide.map((g) => g.title)).toEqual(["דלתות הזזה", "הזכוכית", "צילון בין לוחות הזכוכית"]);
+    expect(JSON.stringify(guide)).not.toMatch(/₪|\$|USD/);
+    expect(compactLabels(["W-04", "W-05", "W-06", "W-09", "W-11", "W-12", "פריט 3"])).toBe("W-04 – W-06, W-09, W-11, W-12, פריט 3");
+  });
+
+  it("reads 5+12A+5 as double glazing, not as a laminated pane", async () => {
+    const { computeAppendixPlan, explainGlassFormula } = await import("../series/appendix");
+    expect(explainGlassFormula("5+12A+5")).toMatch(/בידודית/);
+    expect(explainGlassFormula("5+12A")).toBeUndefined();
+    expect(explainGlassFormula("5+5")).toMatch(/רבודה/);
+    expect(computeAppendixPlan).toBeTypeOf("function");
+  });
+});

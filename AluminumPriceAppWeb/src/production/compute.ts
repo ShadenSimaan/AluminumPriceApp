@@ -6,7 +6,8 @@ import type { SupplierLineCost } from "../rfq/types";
 import { lineSupplierCost } from "../quote/supplierCost";
 import { isWindowProduct, type ProfileSpec } from "../quote/profileSpec";
 import { jobItemName, jobItems } from "./jobItems";
-import { lineQuantity, lineTotal, parseLooseNumber, quoteMoney, type DiscountMode } from "../quote/pricing";
+import { lineQuantity, lineTotal, parseLooseNumber, type DiscountMode } from "../quote/pricing";
+import { finalLines, finalMoney } from "../quote/agreedPrice";
 import type { EffectiveCatalog } from "./catalog";
 import { isNonAluminum } from "./catalogScan";
 import { glassConfigFor, glassConfigText } from "./catalog";
@@ -25,6 +26,8 @@ import {
   lineSashCount,
   specKind,
   suggestTemplate,
+  hasTiltTurnAddon,
+  isTiltTurnAddon,
 } from "./matching";
 import type { CostingSettings, GlassBuild, GlassType, HardwareRule, OpeningKind, ProjectLine, ProjectRecord, TemplateDef } from "./types";
 import { DEFAULT_SHUTTER_MOTORS, pickMotor, sizedMotor, type ShutterMotorSettings } from "../quote/shutterMotors";
@@ -56,6 +59,7 @@ export type QuoteLike = {
   discountPercentText?: string;
   discountMode?: DiscountMode;
   discountFinalText?: string;
+  agreedPriceText?: string;
 };
 
 /** A saved quotation in the shape the cost engine reads. */
@@ -67,6 +71,7 @@ export function quoteLike(q: Quote): QuoteLike {
     discountPercentText: q.discountPercent != null ? String(q.discountPercent) : "",
     discountMode: q.discountMode,
     discountFinalText: q.discountFinalPrice ? String(q.discountFinalPrice) : "",
+    agreedPriceText: q.agreedPrice ? String(q.agreedPrice) : "",
   };
 }
 
@@ -308,6 +313,10 @@ function hardwareQty(rule: HardwareRule, sashes: number, widthMm: number, height
       return rule.qty * glassPerimeterM;
     case "extra_leaf":
       return rule.qty * Math.max(0, sashes - 1);
+    case "frame_width_m":
+      return (rule.qty * widthMm) / 1000;
+    case "sash_height_m":
+      return (rule.qty * sashes * heightMm) / 1000;
     case "item":
       return rule.qty;
     case "sash":
@@ -318,6 +327,15 @@ function hardwareQty(rule: HardwareRule, sashes: number, widthMm: number, height
     case "frame_perimeter_m":
       return rule.qty * ((2 * (widthMm + heightMm)) / 1000);
   }
+}
+
+/** Whether a rule with size limits applies to this window. */
+function ruleFits(rule: HardwareRule, sashes: number, widthMm: number, heightMm: number, glassMm: number, screen: boolean, divided: boolean): boolean {
+  const inside = (v: number, r?: [number, number]) => !r || (v >= r[0] && v <= r[1]);
+  const w = rule.when;
+  const sashW = Math.round(widthMm / Math.max(1, sashes));
+  if ((w?.screen != null && w.screen !== screen) || (w?.divided != null && w.divided !== divided)) return false;
+  return inside(glassMm, rule.glassMm) && inside(sashW, w?.sashW) && inside(Math.round(heightMm), w?.sashH) && inside(Math.round(widthMm), w?.frameW) && inside(sashes, w?.leaves);
 }
 
 export function rulesFor(settings: CostingSettings, series: string | undefined, kind: OpeningKind | null): HardwareRule[] {
@@ -345,14 +363,18 @@ export function computeProject(
   /** Shutter motor sizes (motor add-ons are sized to the window). */
   motors: ShutterMotorSettings = DEFAULT_SHUTTER_MOTORS
 ): ProjectCosting {
-  const money = quoteMoney({
+  const priceInput = {
     lines: quote.items,
     freeForm: quote.freeFormAdditions,
     taxPercentText: quote.taxPercentText,
     discountPercentText: quote.discountPercentText,
     discountMode: quote.discountMode,
     discountFinalText: quote.discountFinalText,
-  });
+    agreedPriceText: quote.agreedPriceText,
+  };
+  // Income: the agreed price when there is one, else the calculated price. Costs never depend on it.
+  const money = finalMoney(priceInput);
+  const soldLines = finalLines(priceInput);
   const netFactor = money.sub > 0 ? money.net / money.sub : 1;
   const glassTypeById = new Map(settings.glassTypes.map((g) => [g.id, g]));
   const defaultGlass = glassTypeById.get(settings.defaultGlassTypeId) ?? settings.glassTypes[0];
@@ -387,7 +409,7 @@ export function computeProject(
   const aluminumByArea = new Map<string, number>();
 
   // The windows as measured on site; the income stays the quotation's (a window added on site has none).
-  const revenueOf = (index: number) => (index < quote.items.length ? lineTotal(quote.items[index]) * netFactor : 0);
+  const revenueOf = (index: number) => (index < quote.items.length ? lineTotal(soldLines[index]) * netFactor : 0);
   const lines: LineCosting[] = jobItems(quote.items, project).map((item, index) => {
     const pl = project.lines[item.id];
     const bought = lineSupplierCost(item);
@@ -471,6 +493,8 @@ export function computeProject(
       const cuts = resolveTemplateCuts(template, (id) => catalog.profiles.get(id));
       let unverifiedCuts = 0;
       for (const [partIndex, part] of template.parts.entries()) {
+        const { L: onlyL, H: onlyH } = part.when ?? {};
+        if ((onlyL && (widthMm < onlyL[0] || widthMm > onlyL[1])) || (onlyH && (heightMm < onlyH[0] || heightMm > onlyH[1]))) continue;
         const profile = catalog.profiles.get(part.profileId);
         if (!profile) {
           issues.push({ level: "error", text: `פרופיל לא קיים בקטלוג (${part.label || part.profileId})` });
@@ -713,25 +737,42 @@ export function computeProject(
 
     // ----- hardware -----
     const hardware: HardwareNeed[] = [];
+    // A hinged window sold with a tilt-turn mechanism add-on takes the tilt-turn hardware of its series; the add-on
+    // itself is then that mechanism, not another item to buy.
+    const tiltAddon = hasTiltTurnAddon(item);
+    const hwKind: OpeningKind | null = tiltAddon && kind === "casement" && rulesFor(settings, series, "tilt_turn").some((r) => r.series === series) ? "tilt_turn" : kind;
+    const divided = requiredVars.length > 0 || hasDivisions(item);
+    const tiltByRules = tiltAddon && hwKind === "tilt_turn" && rulesFor(settings, series, "tilt_turn").some((r) => r.series === series);
     if (units > 0 && widthMm && heightMm) {
       const glassPerimeterM = glass.reduce((s, g) => s + (g.widthMm && g.heightMm ? (2 * (g.widthMm + g.heightMm) * g.qty) / 1000 : 0), 0) / Math.max(1, units);
       const lineThickness = buildThicknessMm(lineBuild);
-      for (const rule of rulesFor(settings, series, kind)) {
-        if (rule.glassMm && (lineThickness < rule.glassMm[0] || lineThickness > rule.glassMm[1])) continue;
-        const perUnit = hardwareQty(rule, sashCount, widthMm, heightMm, glassPerimeterM);
+      for (const rule of rulesFor(settings, series, hwKind)) {
+        if (!ruleFits(rule, sashCount, widthMm, heightMm, lineThickness, screen, divided)) continue;
+        const exact = hardwareQty(rule, sashCount, widthMm, heightMm, glassPerimeterM);
+        const perUnit = rule.whole ? Math.ceil(exact - 1e-6) : exact;
         if (perUnit <= 0) continue;
         const unitPrice = accessoryPrice(settings, rule.accessoryId) ?? 0;
+        // Pieces counted per metre are ordered as pieces.
+        const basis = rule.whole ? "item" : rule.basis;
+        const key = `${rule.series}|${rule.makat}|${rule.name}`;
+        const same = hardware.find((h) => h.key === key);
         // Unpriced item: marked on the line, listed once in the consolidated hardware order.
-        if (!unitPrice) addEstimate("hardware", perUnit * units * hardwareEstimatePrice(rule.basis), "", "", "low", false);
+        if (!unitPrice) addEstimate("hardware", perUnit * units * hardwareEstimatePrice(basis), "", "", "low", false);
+        if (same) {
+          // Another rule of the same item (frame + sash corners, a second leaf): one row.
+          same.qty = round2(same.qty + perUnit * units);
+          if (same.uses?.[0]) same.uses[0].qty = same.qty;
+          continue;
+        }
         hardware.push({
-          key: `${rule.series}|${rule.makat}|${rule.name}`,
+          key,
           ruleId: rule.id,
           accessoryId: rule.accessoryId,
           makat: rule.makat,
           name: rule.name,
           supplier: rule.supplier,
           series: rule.series,
-          basis: rule.basis,
+          basis,
           qty: round2(perUnit * units),
           unitPrice,
           verified: rule.verified,
@@ -751,6 +792,7 @@ export function computeProject(
     // the largest motor has no price and is flagged.
     for (const a of item.addons ?? []) {
       if (!a.checked || !a.name.trim() || units <= 0 || /התקנה|הובלה|פירוק|שירות|עבודה|הנחה/.test(a.name)) continue;
+      if (tiltByRules && isTiltTurnAddon(a.name)) continue;
       const motor = sizedMotor(a.name, widthMm / 10, heightMm / 10, motors);
       if (motor?.overLimit) issues.push({ level: "warn", text: `${reference}: תריס ~${motor.weightKg} ק״ג — מעל המנוע הגדול (${motor.cap.maxKg} ק״ג), לתמחור ידני` });
       hardware.push({
@@ -1091,7 +1133,7 @@ export function computeProject(
     .filter((h) => !h.unitPrice && !h.fromQuote && h.qty > 0)
     .map((h) => {
       const price = hardwareEstimatePrice(h.basis);
-      const perMetre = h.basis === "sash_perimeter_m" || h.basis === "frame_perimeter_m" || h.basis === "glass_perimeter_m";
+      const perMetre = h.basis.endsWith("_m");
       return {
         category: "hardware" as const,
         amount: h.qty * price,
@@ -1223,7 +1265,7 @@ const UNIT_WORD: Record<string, string> = { m2: "מ״ר", width_m: "מטר רו�
 
 /** Price used for a hardware item that has no price in the price list. */
 function hardwareEstimatePrice(basis: HardwareRule["basis"]): number {
-  return basis === "sash_perimeter_m" || basis === "frame_perimeter_m" || basis === "glass_perimeter_m" ? ESTIMATE_RATES.hardwarePerMetre : ESTIMATE_RATES.hardwareItem;
+  return basis.endsWith("_m") ? ESTIMATE_RATES.hardwarePerMetre : ESTIMATE_RATES.hardwareItem;
 }
 
 /** Supplier description, code and thickness of a row's build-up (the outer pane follows the row's glass type when not set). */

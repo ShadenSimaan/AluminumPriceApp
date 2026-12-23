@@ -33,7 +33,7 @@ describe("EKLIEN options catalog", () => {
     const two = computeEklienQuote({ ...base, screens: 2 }, 636, 245)!;
     expect(Math.round((two.unitUsd - none.unitUsd) * 100) / 100).toBe(50);
     expect(none.confirm).toEqual([]);
-    expect(two.confirm.some((c) => /רשת נגררת/.test(c))).toBe(true);
+    expect(two.confirm.some((c) => /רשת לדלתות SLM/.test(c))).toBe(true);
     expect(eklienSelectedOptionIds({ ...base, screens: 2 })).toContain("screen:SLM3-182");
     expect(eklienDetails({ ...base, screens: 2 })).toContain("2 × רשת נגררת נגד חרקים");
     expect(eklienSupplierSpec({ ...base, screens: 2 })).toContain("2 × sliding insect screen");

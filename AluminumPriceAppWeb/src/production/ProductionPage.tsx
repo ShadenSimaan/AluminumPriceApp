@@ -341,7 +341,7 @@ function ProjectView({
 
       {onOpenOrders && !embedded && <OrdersStrip state={state} quote={quote} costing={costing} project={project} onOpen={(kind) => onOpenOrders(kind, quote.id)} />}
 
-      <nav className="flex gap-1 border-b border-slate-200 overflow-x-auto" aria-label="חלקי הפרויקט">
+      <nav className="flex flex-wrap gap-1 border-b border-slate-200" aria-label="חלקי הפרויקט">
         {TABS.filter((t) => t.key !== "internal" || readyMade).map(({ key, label, icon: Icon }) => {
           const lock = key === "internal";
           return (

@@ -81,8 +81,10 @@ describe("supplier prices on converted quote lines", () => {
     // 306 USD for 3 m²
     expect(supplierPerM2(s)).toBe(102);
     expect(supplierEklienSeries(s)?.id).toBe("SWR110-3");
-    // The EKLIEN price list for 200×150 in 3 panels of 1 m² → 3 × 1.5 m² minimum × $102
-    expect(priceListUnitUsd(s, "sliding_window")).toBe(459);
+    // The EKLIEN price list for 200×150 in 2 glass panels of 1.5 m² (the screen runs on the third track) × $102
+    expect(priceListUnitUsd(s, "sliding_window")).toBe(306);
+    // Three glass panels of 1 m² are charged at the 1.5 m² minimum each
+    expect(priceListUnitUsd(s, "sliding_window", 3)).toBe(459);
     expect(priceListUnitUsd({ ...s, profileSeries: "special", remarks: undefined })).toBeNull();
     const v = supplierLineView(line)!;
     expect(v.costIls).toBe(2449.4);
@@ -95,7 +97,7 @@ describe("supplier prices on converted quote lines", () => {
     const line = buildCustomerQuoteFromRfq(request(), opts).items[0];
     const pdf = toCustomerPdfItem(line) as unknown as Record<string, unknown>;
     expect(pdf.supplierCost).toBeUndefined();
-    expect(JSON.stringify(pdf)).not.toContain("306");
+    expect(JSON.stringify(pdf)).not.toMatch(/[:"]306[,"}]/);
   });
 
   it("production costs count the window as bought from the supplier", () => {

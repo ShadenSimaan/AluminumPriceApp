@@ -15,9 +15,9 @@ import {
   lineTotal as pricedLineTotal,
   lineUnitPrice,
   parseLooseNumber,
-  quoteMoney,
   subAddonSum,
 } from "./quote/pricing";
+import { finalMoney } from "./quote/agreedPrice";
 import { drawQuoteProducts } from "./quote/quotePdfProducts";
 import { computeAppendixPlan, hasAppendix } from "./quote/series/appendix";
 import { drawSeriesAppendix } from "./quote/series/seriesPdf";
@@ -149,7 +149,11 @@ function parseNum(value: string | number | null | undefined): number {
   return isFinite(n) ? n : 0;
 }
 
-const moneyFmt = new Intl.NumberFormat("he-IL", { maximumFractionDigits: 0, minimumFractionDigits: 0 });
+const wholeFmt = new Intl.NumberFormat("he-IL", { maximumFractionDigits: 0, minimumFractionDigits: 0 });
+const agorotFmt = new Intl.NumberFormat("he-IL", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+/** A quotation with a fixed final price prints agorot where there are any, so its lines add up to the total exactly. */
+let showAgorot = false;
+const moneyFmt = { format: (v: number) => (showAgorot && Math.abs(v - Math.round(v)) > 0.004 ? agorotFmt : wholeFmt).format(v) };
 function formatMoney(v: number): string {
   // Non-breaking space keeps the shekel attached to the digits when laid out LTR beside a Hebrew label.
   return `${moneyFmt.format(v)}\u00A0₪`;
@@ -574,6 +578,7 @@ export async function buildQuotePdfBytes(payload: PdfQuotePayload): Promise<Uint
   const additions = payload.freeFormAdditions || [];
   const dimUnit = payload.dimensionUnit ?? "cm";
   const taxRate = normalizeTax(parseNum(payload.taxPercentText));
+  showAgorot = Boolean(payload.finalTotalText);
   const showTotalsBox = payload.showTotals !== false;
 
   const rows = items.map((it: PdfLineItem) => {
@@ -990,13 +995,14 @@ export async function buildQuotePdfBytes(payload: PdfQuotePayload): Promise<Uint
   // Leave a reserved strip for page numbers below the signature/notes band.
   const PAGE_NUM_STRIP = 28;
   const footerBaseY = PAGE_NUM_STRIP + 8;
-  const money = quoteMoney({
+  const money = finalMoney({
     lines: items,
     freeForm: additions,
     taxPercentText: payload.taxPercentText,
     discountPercentText: payload.discountPercentText,
     discountMode: payload.discountMode,
     discountFinalText: payload.discountFinalText,
+    agreedPriceText: payload.finalTotalText,
   });
   const hasDiscount = money.discount > 0;
   const TOTALS_BOX_HEIGHT = hasDiscount ? 144 : 96;
@@ -1236,7 +1242,7 @@ export async function buildQuotePdfBytes(payload: PdfQuotePayload): Promise<Uint
     });
   }
 
-  if (payload.eklienCatalog && (payload.eklienCatalog.entries.length || payload.eklienCatalog.upgrades.length)) {
+  if (payload.eklienCatalog && (payload.eklienCatalog.guide?.length || payload.eklienCatalog.entries.length || payload.eklienCatalog.upgrades.length)) {
     await drawEklienCatalog(doc, { hebrew: hebrewFont, latin: latinFont, latinBold, hebrewChars: new Set(hebrewFont.getCharacterSet()) }, payload.eklienCatalog);
   }
 

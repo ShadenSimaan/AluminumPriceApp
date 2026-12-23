@@ -8,6 +8,7 @@
 import type { Profile } from "../types";
 import type { FrameNode, PanelNode, RfqItem, RfqOpeningType } from "../rfq/types";
 import { OPENING_TYPE_DEFS, makePanelFor, normalizeItemConfig, setPanelCount } from "../rfq/presets";
+import { EKLEIN_ID } from "./manufacturers";
 import { equalColumnsLayout, isSimpleColumns, mapPanels, newNodeId, newPanel, panelLeaves } from "../rfq/layout";
 import { OPENING_LABELS, analyzeProfileName, seriesInfo, type OpeningSystem, type ProfileSpec } from "./profileSpec";
 
@@ -107,7 +108,9 @@ export function profileWindowSuggestion(profile: Profile | undefined): WindowSug
   if (explicit === "door" && types.some(isDoorType)) types = types.filter((t) => isDoorType(t) || t === "fixed_window");
 
   let panels: number | undefined;
-  if (lanes) panels = Number(lanes);
+  // An EKLIEN three-track window with its own screen: two glass panels, the screen runs on the third track.
+  if (lanes === "3" && screen && profile.manufacturerId === EKLEIN_ID) panels = 2;
+  else if (lanes) panels = Number(lanes);
   else if (extras.includes("כנף אחת")) panels = 1;
   else if (extras.includes("שתי כנפיים") && (opening === "casement" || opening === "tilt_turn")) panels = 2;
 

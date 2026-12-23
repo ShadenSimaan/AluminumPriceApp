@@ -293,6 +293,8 @@ export interface PdfQuotePayload {
   discountPercentText?: string;
   discountMode?: DiscountMode;
   discountFinalText?: string;
+  /** The price the customer pays including VAT, when the total was fixed; the items already add up to it. */
+  finalTotalText?: string;
   items: PdfLineItem[];
   freeFormAdditions?: PdfFreeFormAddition[];
   pdfSaveFolder?: string; // Optional custom folder path for saving PDFs

@@ -18,7 +18,6 @@ export function HardwareOrderTab({
   settings,
   updateProject,
   onExportPdf,
-  onExportCsv,
   onPrintPdf,
   onSendWhatsapp,
   supplierNames,
@@ -30,7 +29,6 @@ export function HardwareOrderTab({
   settings: CostingSettings;
   updateProject: (fn: (p: ProjectRecord) => ProjectRecord) => void;
   onExportPdf: (withPrices: boolean) => void;
-  onExportCsv: (withPrices: boolean) => void;
   onPrintPdf: () => void;
   onSendWhatsapp: () => void;
   /** Supplier names from הגדרות פרזול, offered while typing. */
@@ -62,7 +60,6 @@ export function HardwareOrderTab({
     <OrderActionBar
       title="הזמנת פרזול ואביזרים"
       settings={onOpenSettings && { onClick: onOpenSettings, title: "הגדרות פרזול ומחירים" }}
-      excel={{ onClick: () => onExportCsv(false), disabled: none }}
       pricedPdf={{ onClick: () => onExportPdf(true), disabled: none, title: "כולל מחירי קנייה — לשימוש פנימי" }}
       print={{ onClick: onPrintPdf, disabled: none }}
       pdf={{ onClick: () => onExportPdf(false), disabled: none }}

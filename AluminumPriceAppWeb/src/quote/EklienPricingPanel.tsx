@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { ltr } from "../rfq/bidi";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Minus, Plus } from "lucide-react";
 import type { LineItem } from "../types";
 import { parseLooseNumber } from "./pricing";
@@ -7,15 +8,25 @@ import {
   CASEMENT_MIN_M2,
   computeEklienQuote,
   defaultEklienConfig,
-  EKLIEN_SERIES,
+  EKLIEN_BLIND_COLORS,
+  EKLIEN_BLIND_GLASS,
   eklienPartSellText,
   eklienSellIls,
   findEklienSeries,
+  glassTracksOf,
+  hasIncludedScreen,
+  screenNeedsSolution,
   type EklienDefaults,
   type EklienGlassOptionId,
   type EklienLineConfig,
 } from "./eklienPricing";
+import { eklienConfigForSeries } from "./eklienCatalog";
+import { withEklienDrawing } from "./eklienShape";
+import { EklienSeriesCards } from "./EklienSeriesCards";
 import { EKLIEN_UNIT_LABELS, eklienOptionsForSeries, glassUpgradeUsd, type EklienOption } from "./eklienOptions";
+
+/** Glass build-ups ("5+(9A–18A)+5") read left to right inside the Hebrew name. */
+const withLtrCodes = (name: string) => name.replace(/\d[\dA-Za-z.()–-]*(\+[\dA-Za-z.()–-]+)+/g, ltr);
 
 const ils = new Intl.NumberFormat("he-IL", { style: "currency", currency: "ILS", maximumFractionDigits: 0 });
 
@@ -72,7 +83,7 @@ function OptionTile({
       <div className="h-16 rounded-lg bg-slate-50 flex items-center justify-center overflow-hidden">
         {option.image ? <img src={option.image} alt="" className="max-h-16 max-w-full object-contain" loading="lazy" /> : <span className="text-[10px] text-slate-400">אין תמונה</span>}
       </div>
-      <div className="mt-1 text-[12px] font-semibold leading-tight line-clamp-2">{option.nameHe}</div>
+      <div className="mt-1 text-[12px] font-semibold leading-tight line-clamp-2">{withLtrCodes(option.nameHe)}</div>
       {option.model && <div className="text-[10px] text-slate-500 leading-tight" dir="ltr">{option.model}</div>}
       <div className={`mt-0.5 text-[11px] ${price === "כלול" || price === "ללא תוספת" ? "text-emerald-700" : "text-slate-700"}`}>{price}</div>
       {badge && <div className="text-[10px] text-slate-500">{badge}</div>}
@@ -80,6 +91,55 @@ function OptionTile({
         <span className="absolute top-1 start-1 h-2 w-2 rounded-full bg-amber-500" title={`לבדיקה פנימית: ${option.review}`} aria-label="מחיר לבדיקה" />
       )}
     </button>
+  );
+}
+
+/** A supplier amount typed as the customer's price (₪ with the markup). */
+function SellInput({ usd, factor, onChange }: { usd: number; factor: number; onChange: (usd: number) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <span className="flex items-center gap-1">
+      <input
+        className="w-28 rounded-md bg-white border border-slate-300 px-2 py-1.5 text-sm"
+        inputMode="decimal"
+        value={text ?? String(Math.round(usd * factor))}
+        onFocus={() => setText(usd > 0 ? String(Math.round(usd * factor)) : "")}
+        onBlur={() => setText(null)}
+        onChange={(e) => {
+          setText(e.target.value);
+          onChange(factor > 0 ? Math.max(0, parseLooseNumber(e.target.value)) / factor : 0);
+        }}
+      />
+      <span className="text-xs text-slate-500">₪</span>
+    </span>
+  );
+}
+
+function Segmented({ label, value, options, onChange }: { label: string; value: string; options: { id: string; label: string }[]; onChange: (id: string) => void }) {
+  return (
+    <div role="group" aria-label={label} className="flex rounded-lg border border-slate-300 bg-white p-0.5">
+      {options.map((o) => (
+        <button key={o.id} type="button" aria-pressed={o.id === value} className={`rounded-md px-2.5 py-1 text-sm ${o.id === value ? "bg-sky-600 text-white" : "text-slate-700"}`} onClick={() => onChange(o.id)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Choice({ label, empty, value, options, onChange }: { label: string; empty: string; value: string | undefined; options: string[]; onChange: (v: string | undefined) => void }) {
+  return (
+    <label className="flex items-center justify-between gap-2 text-sm">
+      <span className="text-slate-700">{label}</span>
+      <select className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm" value={value ?? ""} onChange={(e) => onChange(e.target.value || undefined)}>
+        <option value="">{empty}</option>
+        {options.map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -106,12 +166,15 @@ export function EklienPricingPanel({
   onChange,
   defaults,
   onOpenSettings,
+  showSeries = true,
 }: {
   line: LineItem;
   onChange: (line: LineItem) => void;
   defaults: EklienDefaults;
   /** Opens the EKLIEN settings (catalog). */
   onOpenSettings?: () => void;
+  /** Off where the series was already chosen in the product step. */
+  showSeries?: boolean;
 }) {
   const cfg = line.eklien;
   const widthCm = parseLooseNumber(line.widthCm);
@@ -136,7 +199,7 @@ export function EklienPricingPanel({
 
   const update = (patch: Partial<EklienLineConfig>) => {
     if (!cfg) return;
-    onChange(applyEklienToLine(line, withSettings({ ...cfg, ...patch }), parseLooseNumber));
+    onChange(withEklienDrawing(applyEklienToLine(line, withSettings({ ...cfg, ...patch }), parseLooseNumber)));
   };
 
   /** Customer price factor: ₪ per supplier USD, with the markup. */
@@ -148,7 +211,6 @@ export function EklienPricingPanel({
   const unitSell = (unitUsd: number) => Math.round((Math.round(unitUsd * defaults.usdToIls * 100) / 100) * (1 + defaults.markupPercent / 100));
 
   const options = useMemo(() => (cfg ? eklienOptionsForSeries(cfg.seriesId, defaults) : []), [cfg, defaults]);
-  const allSeries = useMemo(() => EKLIEN_SERIES.map((s) => eklienOptionsForSeries(s.id, defaults).find((o) => o.id === `series:${s.id}`)!), [defaults]);
 
   if (!cfg) {
     return (
@@ -213,32 +275,18 @@ export function EklienPricingPanel({
         </button>
       </div>
 
-      <Row title="סדרה" hint="מחיר הבסיס כולל זכוכית ופרזול סטנדרטיים">
-        {allSeries.map((o) => {
-          const s = findEklienSeries(o.series[0])!;
-          return (
-            <OptionTile
-              key={o.id}
-              option={{ ...o, nameHe: s.name, model: s.titleHe }}
-              selected={s.id === series.id}
-              price={`₪${sell(s.usdPerM2).toLocaleString("he-IL")} למ״ר`}
-              badge={s.kind === "casement" ? `מינ׳ ${CASEMENT_MIN_M2.window} מ״ר לחלון` : `מינ׳ ${s.minM2PerPanel} מ״ר לכנף`}
-              onClick={() =>
-                s.id !== series.id &&
-                update({
-                  seriesId: s.id,
-                  panels: s.kind === "casement" ? cfg.panels : s.tracks ?? cfg.panels,
-                  screens: s.screen && !s.screen.included ? cfg.screens : 0,
-                  liftSlide: s.kind === "sliding_door" ? cfg.liftSlide : false,
-                  liftSlideSet: s.kind === "sliding_door" ? cfg.liftSlideSet : undefined,
-                  cmech: false,
-                  tiltTurn: s.kind === "casement" ? cfg.tiltTurn : false,
-                })
-              }
-            />
-          );
-        })}
-      </Row>
+      {showSeries && (
+        <EklienSeriesCards
+          value={series.id}
+          defaults={defaults}
+          onPick={(id) => {
+            if (id === series.id) return;
+            const next = eklienConfigForSeries(id, cfg, undefined, defaults);
+            const s = findEklienSeries(id)!;
+            onChange(withEklienDrawing(applyEklienToLine(line, withSettings({ ...next, cmech: false, liftSlideSet: next.liftSlide ? next.liftSlideSet : undefined, tiltTurn: s.kind === "casement" ? next.tiltTurn : false }), parseLooseNumber)));
+          }}
+        />
+      )}
 
       <div className="grid gap-2 sm:grid-cols-2 rounded-lg bg-slate-50 p-2">
         {casement ? (
@@ -259,7 +307,22 @@ export function EklienPricingPanel({
             <Stepper label="כנפיים נפתחות" value={cfg.operableSashes} onChange={(n) => update({ operableSashes: n })} />
           </>
         ) : (
-          <Stepper label={`כנפיים (מינ׳ ${series.minM2PerPanel} מ״ר לכנף)`} value={cfg.panels} min={1} max={8} onChange={(n) => update({ panels: n })} />
+          <>
+            <Stepper label={`כנפי זכוכית (מינ׳ ${series.minM2PerPanel} מ״ר לכנף)`} value={cfg.panels} min={1} max={8} onChange={(n) => update({ panels: n, glassTracks: undefined, panelShares: undefined })} />
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm" data-testid="eklien-tracks">
+              <span className="text-slate-700">{series.tracks} מסילות</span>
+              {series.tracks === 3 && cfg.panels >= 3 ? (
+                <Segmented
+                  label="מסילות לזכוכית"
+                  value={String(glassTracksOf(series, cfg))}
+                  options={[{ id: "2", label: "זכוכית על 2" }, { id: "3", label: "זכוכית על 3" }]}
+                  onChange={(v) => update({ glassTracks: Number(v) })}
+                />
+              ) : (
+                <span className="text-slate-500">{hasIncludedScreen(series, cfg) ? `זכוכית על ${glassTracksOf(series, cfg)}, רשת על המסילה הפנויה` : `זכוכית על ${glassTracksOf(series, cfg)}`}</span>
+              )}
+            </div>
+          </>
         )}
         <div className="flex flex-wrap gap-1.5 text-[11px] text-slate-600 sm:col-span-2">
           {series.specs.map((s) => (
@@ -269,6 +332,10 @@ export function EklienPricingPanel({
           ))}
         </div>
       </div>
+
+      {cfg.liftSlide && cfg.liftSlideSet && (
+        <Stepper label={cfg.liftSlideSet === "yihuijia-electric" ? "כנפיים חשמליות בפתח" : "ערכות הרמה והזזה בפתח"} value={Math.max(1, cfg.liftSlideCount ?? 1)} min={1} max={8} onChange={(n) => update({ liftSlideCount: n })} />
+      )}
 
       {casement ? (
         cfg.operableSashes > 0 && (
@@ -291,7 +358,7 @@ export function EklienPricingPanel({
               option={stdSliding}
               selected={!cfg.liftSlide}
               price="כלול"
-              onClick={slidingDoor ? () => update({ liftSlide: false, liftSlideSet: undefined }) : undefined}
+              onClick={slidingDoor ? () => update({ liftSlide: false, liftSlideSet: undefined, liftSlideCount: undefined }) : undefined}
             />
           )}
           {slidingDoor &&
@@ -304,7 +371,7 @@ export function EklienPricingPanel({
                   selected={cfg.liftSlide && cfg.liftSlideSet === setId}
                   price={priceText(o.usd, o.unit)}
                   badge={/-2$/.test(setId) ? "ידית נעילה דו־צדדית" : setId.includes("electric") ? "חשמלי" : "ידית + משיכה"}
-                  onClick={() => (cfg.liftSlide && cfg.liftSlideSet === setId ? update({ liftSlide: false, liftSlideSet: undefined }) : update({ liftSlide: true, liftSlideSet: setId }))}
+                  onClick={() => (cfg.liftSlide && cfg.liftSlideSet === setId ? update({ liftSlide: false, liftSlideSet: undefined, liftSlideCount: undefined }) : update({ liftSlide: true, liftSlideSet: setId }))}
                 />
               );
             })}
@@ -336,6 +403,12 @@ export function EklienPricingPanel({
         {byCat("glassOption").map((o) => (
           <OptionTile key={o.id} option={o} selected={cfg.glassOptions.includes(o.id.slice(5) as EklienGlassOptionId)} price={priceText(o.usd, o.unit)} onClick={() => toggleGlassOption(o.id.slice(5) as EklienGlassOptionId)} />
         ))}
+        <OptionTile
+          option={{ id: "gopt:uv", nameHe: "הגנת UV", descriptionHe: "ציפוי או שכבה נגד קרינת UV. אין לו מחיר במחירון הספק.", image: undefined, review: "אין מחיר במחירון" }}
+          selected={Boolean(cfg.uv)}
+          price="לפי הצעת הספק"
+          onClick={() => update({ uv: !cfg.uv })}
+        />
       </Row>
 
       <Row title="ידית" hint={handles.length ? undefined : "ידית הסדרה כלולה · ידיות נוספות מוסיפים בהגדרות EKLIEN"}>
@@ -354,7 +427,19 @@ export function EklienPricingPanel({
         {screenOptions.map((o) => {
           const isSeriesScreen = o.id === `screen:${series.id}` || o.id === "screen:awr-fixed" || o.id === "screen:awr-door-roller";
           if (isSeriesScreen) {
-            if (series.screen?.included) return <OptionTile key={o.id} option={o} selected price="כלול" badge="כלולה בסדרה" />;
+            if (series.screen?.included) {
+              const free = glassTracksOf(series, cfg) < (series.tracks ?? 0);
+              return (
+                <OptionTile
+                  key={o.id}
+                  option={o}
+                  selected={hasIncludedScreen(series, cfg)}
+                  price="כלול"
+                  badge={free ? "על המסילה הפנויה" : "אין מסילה פנויה"}
+                  onClick={free ? () => update({ noScreen: !cfg.noScreen }) : undefined}
+                />
+              );
+            }
             return (
               <OptionTile
                 key={o.id}
@@ -376,8 +461,26 @@ export function EklienPricingPanel({
           return null;
         })}
       </Row>
+      {screenNeedsSolution(series, cfg) && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-sm text-amber-950" role="alert" data-testid="eklien-screen-solution">
+          <p className="font-semibold">הזכוכית תופסת את המסילה השלישית, ולכן אין מקום לרשת הנגררת.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" className="btn btn-secondary" onClick={() => update({ foldingMesh: true })}>רשת מתקפלת</button>
+            <button type="button" className="btn btn-secondary" onClick={() => update({ retractableScreen: "m2" })}>רשת נגללת</button>
+            <button type="button" className="btn btn-secondary" onClick={() => update({ noScreen: true })}>בלי רשת</button>
+          </div>
+        </div>
+      )}
       {cfg.screens > 0 && !series.screen?.included && (
-        <Stepper label="מספר רשתות ליחידה" value={cfg.screens} min={1} max={8} onChange={(n) => update({ screens: n })} />
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Stepper label="מספר רשתות ליחידה" value={cfg.screens} min={1} max={8} onChange={(n) => update({ screens: n })} />
+          {slidingDoor && (
+            <label className="flex items-center justify-between gap-2 text-sm">
+              <span className="text-slate-700">מחיר לרשת, אחרי אישור הספק</span>
+              <SellInput usd={cfg.screenUsd ?? 0} factor={factor} onChange={(usd) => update({ screenUsd: usd > 0 ? usd : undefined })} />
+            </label>
+          )}
+        </div>
       )}
 
       <Row title="צילונים, הצללה ומנועים">
@@ -400,8 +503,12 @@ export function EklienPricingPanel({
           <OptionTile option={opt("motor:ext-blind")!} selected={Boolean(cfg.extBlindMotor)} price={priceText(opt("motor:ext-blind")!.usd, "unit")} onClick={() => update({ extBlindMotor: !cfg.extBlindMotor })} />
         )}
       </Row>
-      {cfg.blinds && (cfg.blindsMotors ?? 0) > 0 && (
-        <Stepper label="מנועים לצילון ליחידה" value={cfg.blindsMotors ?? 0} min={1} max={8} onChange={(n) => update({ blindsMotors: n })} />
+      {cfg.blinds && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {(cfg.blindsMotors ?? 0) > 0 && <Stepper label="מנועים לצילון ליחידה" value={cfg.blindsMotors ?? 0} min={1} max={8} onChange={(n) => update({ blindsMotors: n })} />}
+          <Choice label="גוון הרפפות" empty="לא נבחר" value={cfg.blindsColor} options={EKLIEN_BLIND_COLORS} onChange={(v) => update({ blindsColor: v })} />
+          <Choice label="זכוכית לצילון" empty="לאישור הספק" value={cfg.blindsGlass} options={EKLIEN_BLIND_GLASS} onChange={(v) => update({ blindsGlass: v })} />
+        </div>
       )}
 
       {customExtras.length > 0 && (
@@ -425,20 +532,23 @@ export function EklienPricingPanel({
       <label className="flex items-center justify-between gap-2 text-sm">
         <span className="text-slate-700">תוספת ידנית ליחידה</span>
         <span className="flex items-center gap-1">
-          <input
-            className="w-28 rounded-md bg-white border border-slate-300 px-2 py-1.5 text-sm"
-            type="number"
-            min={0}
-            value={sell(cfg.extraUsd)}
-            onChange={(e) => update({ extraUsd: factor > 0 ? Math.max(0, parseLooseNumber(e.target.value)) / factor : 0 })}
-          />
-          <span className="text-xs text-slate-500">₪</span>
+          <SellInput usd={cfg.extraUsd} factor={factor} onChange={(usd) => update({ extraUsd: usd, ...(usd > 0 ? {} : { extraNote: undefined }) })} />
         </span>
       </label>
+      {cfg.extraUsd > 0 && (
+        <label className="grid gap-1 text-sm">
+          <span className="text-slate-700">עבור מה התוספת (פנימי)</span>
+          <input className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm" value={cfg.extraNote ?? ""} onChange={(e) => update({ extraNote: e.target.value || undefined })} />
+        </label>
+      )}
 
       {/* Customer prices only (₪ with the markup). The supplier's costs are in the EKLIEN settings. */}
       <div className="rounded-lg border border-sky-200 bg-sky-50/60 p-3 space-y-2">
-        {quote && quote.areaM2 > 0 ? (
+        {quote?.unpriced ? (
+          <p className="text-sm text-amber-900">
+            {series.name}: הספק עדיין לא אישר מחיר ומינימום, ולכן לא חושב מחיר. אחרי האישור מזינים אותם בהגדרות EKLIEN, או מקלידים מחיר ליחידה בשורה הזו.
+          </p>
+        ) : quote && quote.areaM2 > 0 ? (
           <div className="text-sm space-y-1">
             <div className="text-xs text-slate-600">
               שטח {quote.areaM2} מ״ר · לחיוב {quote.chargeableM2} מ״ר

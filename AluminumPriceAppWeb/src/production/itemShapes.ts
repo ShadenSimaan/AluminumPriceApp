@@ -1,6 +1,7 @@
 // The drawing of every quote line, for the small shapes printed beside order rows (see pdf/shapeCells.ts).
 import type { LineItem } from "../types";
 import type { RfqItem } from "../rfq/types";
+import { drawnConfiguration } from "../quote/eklienShape";
 
 import { jobItemName as lineRef } from "./jobItems";
 
@@ -11,7 +12,7 @@ import { jobItemName as lineRef } from "./jobItems";
 export function itemShapes(items: LineItem[]): Map<string, RfqItem> {
   const out = new Map<string, RfqItem>();
   items.forEach((item, i) => {
-    const cfg = item.configuration;
+    const cfg = drawnConfiguration(item);
     if (!cfg) return;
     const w = Number(String(item.widthCm).replace(",", "."));
     const h = Number(String(item.heightCm).replace(",", "."));

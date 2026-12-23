@@ -460,7 +460,7 @@ export function linkProduction(spec: Omit<ProfileSpec, "production">, catalog: L
 }
 
 /** Bump when the linking rules change: profiles not confirmed by hand are re-linked once on load. */
-export const PROFILE_LINK_VERSION = 3;
+export const PROFILE_LINK_VERSION = 4;
 
 /** Re-link the production templates of every profile the user has not confirmed (names and prices stay). */
 export function relinkProfiles(profiles: Profile[], catalog: LinkCatalog): Profile[] {

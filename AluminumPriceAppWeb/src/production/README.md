@@ -89,6 +89,19 @@ opening system, glass / screen / shutter / box, glazing, configuration extras, a
   the first untouched Alumin-Packer defaults are replaced, the user's own rules stay.
 - The hardware order PDF shows each item's photo, number, quantity and which quotation items use it, plus a
   per-item breakdown. Bauhaus series (5600, 7600, 2600) and Alumil are not in the Graziani catalog.
+- `CATALOG_RULES` (catalogRules.ts): the series Graziani does not cover — Klil 1600, 2600, 4400, 5600, 7500, 7600 from
+  the Klil technical catalogues, Alumil M9660 and S350 from Alumil's. Each rule names its catalogue page; all start
+  unverified. `when` limits a rule by sash size, leaves, screen or divisions; `whole` rounds to whole pieces.
+- Version 3 of the saved rules adds them only to a series + opening that has no rules yet, and restores the glass
+  thickness ranges that version 2 lost. The S560 has no catalogue here, so it has no rules.
+- `derivedPrices` (priceLists.ts): wheels listed as a set of four are priced per wheel; Graziani items with an
+  equivalent on the Klil list take its price, and the source text says so.
+
+## Cutting templates from the catalogues (catalogTemplates.ts)
+
+- Klil 1600, 5600, 7500, 7600 and Alumil M9660 templates with the catalogue page in the notes. A part's `when` limits
+  it to a range of opening sizes (lock rods of the tilt-turn windows).
+- A template that needs H1/H2… is only suggested when the drawing has those divisions.
 
 ## Glass per series and glass prices (glassRules.ts, הגדרות זכוכית)
 

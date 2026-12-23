@@ -1,5 +1,5 @@
 // הזמנת מנועים — one job's motors for the shutter-motor factory: per opening the shutter size and weight, the
-// motor capacity (sized, or chosen by hand), cable side, control and notes; PDF / Excel for the factory.
+// motor capacity (sized, or chosen by hand), cable side, control and notes; PDF for the factory.
 import { useState } from "react";
 import { OrderActionBar } from "./OrderActionBar";
 import { JobWindow } from "./JobWindow";
@@ -20,7 +20,6 @@ export function MotorOrderTab({
   unit,
   updateProject,
   onExportPdf,
-  onExportCsv,
   onPrintPdf,
   onSendWhatsapp,
   onOpenSettings,
@@ -32,7 +31,6 @@ export function MotorOrderTab({
   unit: "cm" | "mm";
   updateProject: (fn: (p: ProjectRecord) => ProjectRecord) => void;
   onExportPdf: (withPrices: boolean) => void;
-  onExportCsv: (withPrices: boolean) => void;
   onPrintPdf: () => void;
   onSendWhatsapp: () => void;
   /** The page's settings (prices, suppliers), when the page has no title bar of its own. */
@@ -66,7 +64,6 @@ export function MotorOrderTab({
     <OrderActionBar
       title="הזמנת מנועים"
       settings={onOpenSettings && { onClick: onOpenSettings, title: "מחירון מנועים ותריסים" }}
-      excel={{ onClick: () => onExportCsv(true), disabled: !rows.length }}
       pricedPdf={{ onClick: () => onExportPdf(true), disabled: !rows.length }}
       print={{ onClick: onPrintPdf, disabled: !rows.length }}
       pdf={{ onClick: () => onExportPdf(false), disabled: !rows.length }}
@@ -81,7 +78,7 @@ export function MotorOrderTab({
           <span className="text-slate-600">ספק המנועים לעבודה:</span>
           <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
             {suppliers.map((x) => {
-              const active = (project.motorSupplierId ?? "") === x.id;
+              const active = (suppliers.some((o) => o.id === project.motorSupplierId) ? project.motorSupplierId : "") === x.id;
               return (
                 <button
                   key={x.id || "main"}

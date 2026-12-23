@@ -121,12 +121,16 @@ describe("project costing", () => {
     expect(result.costs.aluminum).toBeGreaterThan(0);
     expect(result.revenue).toBeCloseTo(1800 * 1.76 * 1.73, 0);
     expect(result.profit).toBeCloseTo(result.revenue - result.costs.total, 6);
-    // Hardware on the Klil list is costed at its list price; the rest is estimated (never ₪0) and listed.
+    // Every 7300 item has a price on the suppliers' lists: nothing is estimated.
     expect(result.costs.hardware).toBeGreaterThan(0);
-    expect(result.costs.estimatedBy.hardware).toBeGreaterThan(0);
-    expect(result.costs.estimatedBy.hardware).toBeLessThan(result.costs.hardware);
-    expect(result.estimates.some((e) => e.category === "hardware" && e.what.includes("פרזול"))).toBe(true);
-    expect(result.missing.some((m) => m.includes("פרזול"))).toBe(true);
+    expect(result.costs.estimatedBy.hardware ?? 0).toBe(0);
+    // An item without a price is estimated (never ₪0) and listed.
+    const rule = { ...settings.hardwareRules.find((r) => r.series === "7300")!, id: "x", accessoryId: undefined, makat: "ZZ", name: "פריט בלי מחיר" };
+    const unpriced = computeProject({ items: [line({ subtotal: 1800 * 1.76 * 1.73 })], taxPercentText: "18" }, project, { ...settings, hardwareRules: [...settings.hardwareRules, rule] }, catalog);
+    expect(unpriced.costs.estimatedBy.hardware).toBeGreaterThan(0);
+    expect(unpriced.costs.estimatedBy.hardware).toBeLessThan(unpriced.costs.hardware);
+    expect(unpriced.estimates.some((e) => e.category === "hardware" && e.what.includes("פרזול"))).toBe(true);
+    expect(unpriced.missing.some((m) => m.includes("פרזול"))).toBe(true);
   });
 });
 

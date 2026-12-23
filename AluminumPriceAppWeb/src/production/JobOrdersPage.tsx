@@ -33,7 +33,7 @@ import { BoxShutterOrders } from "./BoxShutterOrders";
 import { preframeOrderSummary } from "./preframeOrder";
 import { DEFAULT_COMPANY_NAME, normalizeWhatsappPhone, sendPdfOnWhatsapp, whatsappSentMessage } from "../share/whatsapp";
 import { profileOrderRows, rowKg } from "./profileOrder";
-import { jobFolderName, printProductionPdf, productionFilename, saveCsv, saveProductionPdf } from "./exports";
+import { jobFolderName, printProductionPdf, productionFilename, saveProductionPdf } from "./exports";
 import { ils, num1 } from "./format";
 import type { CostingSettings, ProductionState, ProjectRecord, SupplierKind } from "./types";
 import { itemShapes } from "./itemShapes";
@@ -41,6 +41,7 @@ import type { ProjectDocContext } from "./pdf/productionPdfs";
 import type { OrderKind } from "./ProductionPage";
 import { useHeightVar } from "./OrderActionBar";
 import { Collapsible, VerifyBadge } from "./ui";
+import { SettingsFrame } from "../shell/SettingsFrame";
 import { SupplierContactsEditor } from "./SupplierContactsEditor";
 import { findSupplier, missingSupplierNames, newOrderSupplier, supplierOrderMessage, suppliersOf } from "./supplierContacts";
 
@@ -101,7 +102,7 @@ const TEXT: Record<JobOrderKind, { title: string; intro: string; settings: strin
   preframes: {
     title: "פריקסטים ומשקופי עיוור",
     intro: "בוחרים לקוח ופותחים עבודה: פריקסטים (רוחב, גובה וסף תחתון, או ייבוא מ-Excel) ומשקופי עיוור (חלון וארגז, מחובר, סף, עוגן — עם שרטוט וחתכי פרופיל). מפיקים PDF לספק ושולחים לו בוואטסאפ.",
-    settings: "ספקים",
+    settings: "ספקי פריקסטים",
     icon: SquareDashed,
   },
   cutting: {
@@ -312,12 +313,6 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
       fail(e);
     }
   }
-  async function exportProfileCsv(supplier: string | null) {
-    const m = await import("./pdf/productionPdfs");
-    const rows = profileOrderRows(costing, project, settings.kgPriceBySeries).filter((r) => !supplier || r.supplier === supplier);
-    if (await saveCsv(m.profileOrderCsv(rows, true), productionFilename("profile_order", `${supplier ?? ""} ${customer}`.trim(), quoteDisplayNumber(quote), "csv")))
-      showToast("קובץ Excel (CSV) נשמר", "success");
-  }
   async function exportHardwarePdf(withPrices: boolean) {
     try {
       const m = await import("./pdf/productionPdfs");
@@ -327,11 +322,6 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
     } catch (e) {
       fail(e);
     }
-  }
-  async function exportHardwareCsv(withPrices: boolean) {
-    const m = await import("./pdf/productionPdfs");
-    if (await saveCsv(m.hardwareOrderCsv(costing.hardware, withPrices), productionFilename("hardware_order", customer, quoteDisplayNumber(quote), "csv")))
-      showToast("קובץ Excel (CSV) נשמר", "success");
   }
 
   async function exportMotorPdf(withPrices: boolean) {
@@ -350,11 +340,6 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
     } catch (e) {
       fail(e);
     }
-  }
-  async function exportMotorCsv(withPrices: boolean) {
-    const m = await import("./pdf/productionPdfs");
-    const rows = jobMotorRows(quote.items, jobMotors, project);
-    if (await saveCsv(m.motorOrderCsv(rows, withPrices), productionFilename("motor_order", customer, quoteDisplayNumber(quote), "csv"))) showToast("קובץ Excel (CSV) נשמר", "success");
   }
   async function exportPreframePdf(withPrices: boolean) {
     try {
@@ -435,15 +420,6 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
   const printPreframes = () => print("preframe_order", (m) => m.buildPreframeOrderPdf(project.preframes, docCtx(project.preframes.supplier), { withPrices: false }));
   const printCutting = () => print("cutting_list", (m) => m.buildCuttingPdf(costing, docCtx(), settings.cutting));
   const printBoxShutter = (which: "boxes" | "shutters") => print(which === "boxes" ? "box_order" : "shutter_order", () => buildBoxShutterPdf(which, false));
-  async function exportBoxShutterCsv(which: "boxes" | "shutters") {
-    const m = await import("./pdf/productionPdfs");
-    const rows = which === "boxes" ? jobBoxRows(project, state.shutterMotors.boxes) : jobShutterRows(project, state.shutterMotors.rollerShutters);
-    if (await saveCsv(m.boxShutterCsv(which, rows, true), productionFilename(which === "boxes" ? "box_order" : "shutter_order", customer, quoteDisplayNumber(quote), "csv"))) showToast("קובץ Excel (CSV) נשמר", "success");
-  }
-  async function exportCuttingCsv() {
-    const m = await import("./pdf/productionPdfs");
-    if (await saveCsv(m.cuttingCsv(costing.groups), productionFilename("cutting_list", customer, quoteDisplayNumber(quote), "csv"))) showToast("קובץ Excel (CSV) נשמר", "success");
-  }
   const companyName = state.rfqSettings?.companyDefaults?.name || DEFAULT_COMPANY_NAME;
 
   /** Builds the supplier PDF and opens WhatsApp to the supplier's phone with the order message; with no phone, shares the PDF. */
@@ -540,10 +516,6 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
       build: async () => (await import("./pdf/productionPdfs")).buildPreframeOrderPdf(order, docCtx(order.supplier || contact?.name), { withPrices: false }),
     });
   }
-  async function exportPreframeCsv(withPrices: boolean) {
-    const m = await import("./pdf/productionPdfs");
-    if (await saveCsv(m.preframeOrderCsv(project.preframes, withPrices), productionFilename("preframe_order", customer, quoteDisplayNumber(quote), "csv"))) showToast("קובץ Excel (CSV) נשמר", "success");
-  }
   async function exportCuttingPdf() {
     try {
       const m = await import("./pdf/productionPdfs");
@@ -587,7 +559,7 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
       {missing.dialog}
 
       {kind === "profiles" ? (
-        <ProfileOrderTab costing={costing} project={project} settings={settings} updateProject={updateProject} onExportPdf={exportProfileOrder} onExportCsv={exportProfileCsv} onPrintPdf={printProfiles} onSendWhatsapp={sendProfilesWhatsapp} onOpenSettings={openSettings} phoneFor={(name) => findSupplier(state.production.orderSuppliers, "profiles", name)?.phone} />
+        <ProfileOrderTab costing={costing} project={project} settings={settings} updateProject={updateProject} onExportPdf={exportProfileOrder} onPrintPdf={printProfiles} onSendWhatsapp={sendProfilesWhatsapp} onOpenSettings={openSettings} phoneFor={(name) => findSupplier(state.production.orderSuppliers, "profiles", name)?.phone} />
       ) : kind === "motors" ? (
         <MotorOrderTab
           quote={quote}
@@ -596,7 +568,6 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
           suppliers={[{ id: "", name: state.shutterMotors.supplier, priced: state.shutterMotors.capacities.length > 0 }, ...state.shutterMotors.suppliers.map((x) => ({ id: x.id, name: x.name, priced: x.capacities.length > 0 }))]}
           updateProject={updateProject}
           onExportPdf={exportMotorPdf}
-          onExportCsv={exportMotorCsv}
           onPrintPdf={printMotors}
           onSendWhatsapp={sendMotorsWhatsapp}
           unit={unit}
@@ -608,7 +579,6 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
           project={project}
           unit={unit}
           updateProject={updateProject}
-          onExportCsv={exportBoxShutterCsv}
           onPrintPdf={printBoxShutter}
           onOpenSettings={openSettings}
           boxes={state.shutterMotors.boxes}
@@ -626,13 +596,12 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
           updateProject={updateProject}
           onExportPdf={exportPreframePdf}
           onPrintPdf={printPreframes}
-          onExportCsv={exportPreframeCsv}
           onSendWhatsapp={sendPreframeWhatsapp}
           suppliers={suppliersOf(state.production.orderSuppliers, "preframes")}
           onOpenSettings={openSettings}
         />
       ) : kind === "cutting" ? (
-        <CuttingView costing={costing} project={project} settings={settings} updateProject={updateProject} onExport={exportCuttingPdf} onExportCsv={exportCuttingCsv} onPrintPdf={printCutting} onOpenSettings={openSettings} />
+        <CuttingView costing={costing} project={project} settings={settings} updateProject={updateProject} onExport={exportCuttingPdf} onPrintPdf={printCutting} onOpenSettings={openSettings} />
       ) : (
         <HardwareOrderTab
           costing={costing}
@@ -641,7 +610,6 @@ function JobView({ kind, state, quote, onBack, onUpdateProduction, onSettingsOpe
           onPrintPdf={printHardware}
           updateProject={updateProject}
           onExportPdf={exportHardwarePdf}
-          onExportCsv={exportHardwareCsv}
           onSendWhatsapp={sendHardwareWhatsapp}
           supplierNames={suppliersOf(state.production.orderSuppliers, "hardware").map((x) => x.name).filter((n) => n.trim())}
           supplierPhone={findSupplier(state.production.orderSuppliers, "hardware", project.hardwareSupplier)?.phone}
@@ -702,21 +670,12 @@ function OrderSettings({
     </Collapsible>
   );
   return (
-    <div className="grid gap-3 w-full min-w-0">
-      <div className="quote-toolbar lg:sticky lg:top-0 z-30 px-3 sm:px-4 py-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-sm flex flex-wrap items-center gap-x-3 gap-y-2">
-        <button type="button" className="btn btn-ghost px-2" onClick={onBack} aria-label="חזרה">
-          <ArrowRight className="w-4 h-4" />
-        </button>
-        <div className="min-w-0 flex-1">
-          <div className="text-xs text-slate-500">{t.title}</div>
-          <div className="text-lg font-semibold">{t.settings}</div>
-        </div>
-        <button type="button" className="btn btn-secondary" onClick={onBack}>
-          {kind === "cutting" ? "חזרה לעבודות" : "חזרה להזמנות"}
-        </button>
-      </div>
-      <p className="text-sm text-slate-500 px-1">
-        {kind === "profiles"
+    <SettingsFrame
+      page={kind}
+      title={t.settings}
+      onBack={onBack}
+      description={
+        kind === "profiles"
           ? "מחירי הקנייה של האלומיניום (לק״ג, לפני מע״מ) ונתוני כל מק״ט — משקל למטר, אורך מוט ושרטוט. ההזמנה והעלויות מחושבות מכאן. פנימי בלבד."
           : kind === "motors"
           ? "מחיר הרכישה של התריסים, מחירון המנועים של הספק לפי כושר הרמה (לפני מע״מ), משקל התריס לכל מ״ר, התוספת למנוע במחיר ללקוח, והוספת מנוע אוטומטית לפריט עם תריס. תוספות המנוע בהצעה, העלויות וההזמנה מחושבות מכאן."
@@ -728,8 +687,9 @@ function OrderSettings({
           ? "ספקי הפריקסטים: שם, טלפון לוואטסאפ ואיש קשר. בהזמנה בוחרים ספק, וה-PDF נשלח אליו בלחיצה."
           : kind === "cutting"
           ? "מיטוב החיתוך (אורך מוט, מסור, קצוות ושאריות), תבניות הייצור עם נוסחאות החיתוך והזכוכית של כל חלון ודלת, וכללי החלוקה לפי השרטוט."
-          : "איזה פרזול ואביזרים נדרשים לכל סדרה וסוג פתיחה ובאיזו כמות, ומחיר הקנייה של כל מק״ט ושל רשתות היתושים (לפני מע״מ). ההזמנה והעלויות מחושבות מכאן. פנימי בלבד."}
-      </p>
+          : "איזה פרזול ואביזרים נדרשים לכל סדרה וסוג פתיחה ובאיזו כמות, ומחיר הקנייה של כל מק״ט ושל רשתות היתושים (לפני מע״מ). ההזמנה והעלויות מחושבות מכאן. פנימי בלבד."
+      }
+    >
       {kind === "motors" ? (
         <>
           <Collapsible title="תריסים" subtitle="מחיר רכישה לתריס, בלי המנוע" defaultOpen badge={!s.shutter.price ? <VerifyBadge>חסר מחיר</VerifyBadge> : undefined}>
@@ -787,6 +747,6 @@ function OrderSettings({
           </Collapsible>
         </>
       )}
-    </div>
+    </SettingsFrame>
   );
 }

@@ -60,7 +60,8 @@ export type AppendixPlan = {
   matches: ItemSeriesMatch[];
 };
 
-const FORMULA_RE = /(?<![\d.])(\d{1,2}(?:\.\d)?)\s?\+\s?(\d{1,2}(?:\.\d)?)(?:\s?\+\s?(\d{1,2}(?:\.\d)?))?(?![\d.+])/g;
+// "5+12A+5" (A = the sealed gap) is one formula: read without its A it would pass for a laminated 5+12.
+const FORMULA_RE = /(?<![\d.+A])(\d{1,2}(?:\.\d)?)\s?\+\s?(\d{1,2}(?:\.\d)?A?)(?:\s?\+\s?(\d{1,2}(?:\.\d)?))?(?![\d.+A])/g;
 
 function fmtMm(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(1);
@@ -68,7 +69,8 @@ function fmtMm(n: number): string {
 
 /** Customer explanation of a glass formula; undefined when the formula is not a known pattern. */
 export function explainGlassFormula(formula: string): string | undefined {
-  const parts = formula.split("+").map((p) => Number(p.trim()));
+  const parts = formula.split("+").map((p) => Number(p.trim().replace(/A$/, "")));
+  if (parts.length === 2 && /A/.test(formula)) return undefined;
   if (parts.some((p) => !Number.isFinite(p) || p <= 0 || p > 30)) return undefined;
   if (parts.length === 2) {
     const [a, b] = parts;

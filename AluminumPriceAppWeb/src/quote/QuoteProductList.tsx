@@ -3,6 +3,7 @@ import { DiagramSvg } from "../rfq/RfqDiagram";
 import { describeConfigurationShort, describeGlass, dict } from "../rfq/i18n";
 import type { LineItem, Manufacturer, Profile } from "../types";
 import { dimensionText } from "./customerSpecs";
+import { drawnConfiguration } from "./eklienShape";
 import { lineQuantity, lineTotal, lineUnitPrice, priceBasisOf } from "./pricing";
 import { lineManufacturer } from "./manufacturers";
 import ManufacturerBadge from "./ManufacturerBadge";
@@ -76,7 +77,7 @@ export default function QuoteProductList({
             </li>
           );
         }
-        const cfg = item.configuration;
+        const cfg = drawnConfiguration(item) ?? item.configuration;
         const spec = buildDiagram(cfg, { width: 260, height: 200, customPlaceholder: "שרטוט מצורף", showDivisionDims: cfg.openingType !== "custom" });
         const glassText = describeGlass("he", cfg.glassSpec)[0] ?? "";
         const glass = glassText.includes("הספק") ? "" : glassText;

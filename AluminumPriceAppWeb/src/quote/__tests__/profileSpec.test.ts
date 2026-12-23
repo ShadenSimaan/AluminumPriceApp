@@ -96,16 +96,17 @@ describe("production link", () => {
     expect(organize("4400 דלת שתי כנפים", KLIL_ID).spec!.production.templateIds).toEqual([]);
   });
 
-  it("uses the second series or the Alumin-Packer spelling when the first has no templates", () => {
-    expect(organize("7500 -7300 זכוכית עם תריס 1200", KLIL_ID).spec!.production.series).toBe("7300");
+  it("uses the first series with templates, or the Alumin-Packer spelling", () => {
+    expect(organize("7500 -7300 זכוכית עם תריס 1200", KLIL_ID).spec!.production.series).toBe("7500"); // its own catalogue templates
+    expect(organize("7800 -7300 זכוכית עם תריס 1200", KLIL_ID).spec!.production.series).toBe("7300");
     expect(organize("חלון דלת S350 ALUMIL", ALUMIL_ID).spec!.production.series).toBe("S350"); // the Alumil technical catalogue first (the Alumin-Packer "s350" stays as a fallback)
     expect(organize("חלון  דלת 9200 עם  ארגז ו תריס אור").spec!.production.series).toBe("9000");
   });
 
   it("reports series without cutting templates and missing prices", () => {
-    const list = [organize("7500 חלון זכוכית ורשת", KLIL_ID), organize("4400 דלת  חד כנפית", KLIL_ID, 0)];
+    const list = [organize("7800 חלון זכוכית ורשת", KLIL_ID), organize("4400 דלת  חד כנפית", KLIL_ID, 0)];
     const texts = profileIssues(list, new Set(["4400"])).map((i) => i.text);
-    expect(texts).toContain("אין תבניות חיתוך לסדרה 7500");
+    expect(texts).toContain("אין תבניות חיתוך לסדרה 7800");
     expect(texts).toContain("מחיר 0");
   });
 

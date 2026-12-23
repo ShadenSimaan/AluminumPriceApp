@@ -13,7 +13,7 @@ import { OPENING_KINDS } from "./types";
 import { NumberField, TextField, VerifyBadge } from "./ui";
 import { endCode, endLabel, parseEnd, resolveTemplateCuts, STATUS_LABEL, type CutAxis, type CutInfo, type CutOverride } from "./cutShapes";
 import { AxisTag, CutShapeSvg, CutStatusTag } from "./CutShapeSvg";
-import { BASIS_LABELS } from "./accessoryLibrary";
+import { BASIS_LABELS, ruleLimits } from "./accessoryLibrary";
 import { accessoryPrice } from "./priceLists";
 
 const SHUTTER_UNITS: Record<ShutterUnit, string> = {
@@ -172,7 +172,7 @@ export function HardwareRules({ s, set, accessories, series }: { s: CostingSetti
   return (
     <div className="grid gap-2">
       <div className="text-sm text-slate-600">
-        כל כלל מוסיף מק״ט לכל פריט שמתאים לסדרה ולסוג הפתיחה. הכמויות ההתחלתיות הן ספירה סטנדרטית (4 פינות לכנף, 2 גלגלים לכנף הזזה…) ומסומנות &quot;לאימות&quot; עד שתאשרו אותן מול קטלוג הספק.
+        כל כלל מוסיף מק״ט לכל פריט שמתאים לסדרה ולסוג הפתיחה. הכמויות ההתחלתיות נלקחו מהקטלוגים של קליל, Alumil וגרציאני (מספר העמוד בהערה), ומסומנות &quot;לאימות&quot; עד שתאשרו אותן מול קטלוג הספק.
       </div>
       <div className="flex items-center gap-2 text-sm">
         <span>סינון לפי סדרה</span>
@@ -254,6 +254,7 @@ export function HardwareRules({ s, set, accessories, series }: { s: CostingSetti
                         </option>
                       ))}
                     </select>
+                    {ruleLimits(r) && <div className="text-[11px] text-slate-500">{ruleLimits(r)}</div>}
                   </td>
                   <td className="py-1 px-1">
                     {r.accessoryId ? (

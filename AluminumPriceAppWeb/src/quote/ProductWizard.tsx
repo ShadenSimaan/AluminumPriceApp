@@ -5,6 +5,10 @@ import type { RfqItem, RfqOpeningType } from "../rfq/types";
 import { buildDiagram } from "../rfq/diagram";
 import { DiagramSvg } from "../rfq/RfqDiagram";
 import ManufacturerBadge from "./ManufacturerBadge";
+import { EklienSeriesCards } from "./EklienSeriesCards";
+import { eklienSeriesForProfile } from "./eklienCatalog";
+import type { EklienDefaults } from "./eklienPricing";
+import { EKLEIN_ID } from "./manufacturers";
 import { ShapeThumb } from "./ItemShapePicker";
 import { seriesInfo, type ShutterKind } from "./profileSpec";
 import type { ShapeStructure } from "./profileWindow";
@@ -38,7 +42,7 @@ const GROUP_THUMB: Partial<Record<OpeningGroup, RfqOpeningType>> = {
   entrance_door: "hinged_door_single",
 };
 
-type Step = "mfr" | "group" | "series" | "config" | "variant";
+type Step = "mfr" | "eklien" | "group" | "series" | "config" | "variant";
 
 const tile =
   "rounded-xl border bg-white text-right p-2.5 min-h-[56px] transition-colors hover:border-sky-400 hover:bg-sky-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400";
@@ -71,6 +75,7 @@ export default function ProductWizard({
   configuration,
   onPick,
   onManufacturerChange,
+  eklienDefaults,
   searchView,
 }: {
   profiles: Profile[];
@@ -81,6 +86,8 @@ export default function ProductWizard({
   onPick: (profileId: string, shape?: WizardShape) => void;
   /** Another maker was chosen: selections of the previous one are cleared. */
   onManufacturerChange: (manufacturerId: string) => void;
+  /** Rate and markup, for the starting prices of the EKLIEN series. */
+  eklienDefaults: EklienDefaults;
   /** Search by name (the full price list), for anything the steps do not reach. */
   searchView: React.ReactNode;
 }) {
@@ -92,7 +99,10 @@ export default function ProductWizard({
   const [series, setSeries] = React.useState<string | undefined>(chosen ? profileSeries(chosen) || NO_SERIES : undefined);
   const [cfgKey, setCfgKey] = React.useState<string | undefined>(configKeyOf(configuration));
   const [shutter, setShutter] = React.useState<ShutterKind | undefined>(chosen ? shutterOf(chosen) : undefined);
-  const [step, setStep] = React.useState<Step>(() => (chosen ? "config" : "mfr"));
+  const chosenSeries = eklienSeriesForProfile(chosen)?.id;
+  const [step, setStep] = React.useState<Step>(() => (chosenSeries ? "eklien" : chosen ? "config" : "mfr"));
+  /** EKLIEN: the seven series are shown at once; a product that is no series is found by searching. */
+  const eklienProfile = (seriesId: string) => usable.find((p) => eklienSeriesForProfile(p)?.id === seriesId);
 
   // A product chosen elsewhere (search, edit of another line) moves the steps to it.
   React.useEffect(() => {
@@ -149,7 +159,7 @@ export default function ProductWizard({
       if (chosen && profileManufacturer(chosen) !== id) onManufacturerChange(id);
     }
     setMfr(id);
-    setStep("group");
+    setStep(id === EKLEIN_ID && usable.some((p) => eklienSeriesForProfile(p)) ? "eklien" : "group");
   }
   function chooseGroup(g: OpeningGroup) {
     if (g !== group) {
@@ -210,8 +220,8 @@ export default function ProductWizard({
         <div className="min-w-0 flex-1 grid gap-1">
           <div className="flex items-center gap-2 flex-wrap text-xs text-slate-600">
             {chosen.manufacturerId ? <ManufacturerBadge manufacturer={manufacturers.find((m) => m.id === chosen.manufacturerId)} className="h-4" /> : null}
-            <span>{OPENING_GROUPS.find((g) => g.id === profileGroup(chosen))?.label}</span>
-            {profileSeries(chosen) && <span>· סדרה {profileSeries(chosen)}</span>}
+            {!chosenSeries && <span>{OPENING_GROUPS.find((g) => g.id === profileGroup(chosen))?.label}</span>}
+            {profileSeries(chosen) && <span>{chosenSeries ? "" : "· "}סדרה {profileSeries(chosen)}</span>}
             {cfgLabel && <span>· {cfgLabel}</span>}
           </div>
           <div className="font-medium text-slate-900 break-words">{chosen.name}</div>
@@ -222,7 +232,7 @@ export default function ProductWizard({
           className="shrink-0 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm hover:bg-slate-50 inline-flex items-center gap-1"
           onClick={() => {
             setOpen(true);
-            setStep("config");
+            setStep(chosenSeries ? "eklien" : "config");
           }}
         >
           <Pencil className="w-3.5 h-3.5" aria-hidden />
@@ -234,12 +244,13 @@ export default function ProductWizard({
 
   const crumbs: { step: Step; label: string }[] = [];
   if (mfr) crumbs.push({ step: "mfr", label: mfrName(mfr) });
-  if (group) crumbs.push({ step: "group", label: OPENING_GROUPS.find((g) => g.id === group)?.label ?? "" });
-  if (series && seriesList.length > 1) crumbs.push({ step: "series", label: series === NO_SERIES ? "ללא סדרה" : `סדרה ${series}` });
+  if (group && step !== "eklien") crumbs.push({ step: "group", label: OPENING_GROUPS.find((g) => g.id === group)?.label ?? "" });
+  if (series && seriesList.length > 1 && step !== "eklien") crumbs.push({ step: "series", label: series === NO_SERIES ? "ללא סדרה" : `סדרה ${series}` });
   if (option && step === "variant") crumbs.push({ step: "config", label: option.label });
 
   const STEP_TITLES: Record<Step, string> = {
     mfr: "חברה",
+    eklien: "סדרה",
     group: "סוג פתיחה",
     series: "סדרה",
     config: "תצורה",
@@ -283,6 +294,17 @@ export default function ProductWizard({
             );
           })}
         </div>
+      )}
+
+      {step === "eklien" && (
+        <EklienSeriesCards
+          value={chosenSeries}
+          defaults={eklienDefaults}
+          onPick={(seriesId) => {
+            const p = eklienProfile(seriesId);
+            if (p) finish(p, undefined);
+          }}
+        />
       )}
 
       {step === "group" && (

@@ -44,6 +44,8 @@ export type TemplatePart = {
   angle?: string;
   /** Manual cutting shape (צורת חיתוך), overrides the Klil catalog. See cutShapes.ts. */
   cut?: CutOverride;
+  /** Only for openings of this size (mm, both ends included), e.g. the top lock rod of a narrow sash. */
+  when?: { L?: [number, number]; H?: [number, number] };
 };
 
 /** A glass pane of a template: actual cutting size formulas. */
@@ -160,9 +162,23 @@ export const OPENING_KINDS: OpeningKind[] = ["sliding", "casement", "tilt_turn",
  * How a hardware quantity is counted:
  * item = per window/door, sash = per opening sash or leaf, sash_perimeter_m = metres of sash perimeter,
  * frame_perimeter_m = metres of frame perimeter, glass_perimeter_m = metres around all glass panes
- * (glazing gaskets), extra_leaf = per leaf beyond the first (bottom bolt of a double door).
+ * (glazing gaskets), extra_leaf = per leaf beyond the first (bottom bolt of a double door),
+ * frame_width_m = metres of opening width (sill gasket), sash_height_m = metres of height of every sash.
  */
-export type HardwareBasis = "item" | "sash" | "sash_perimeter_m" | "frame_perimeter_m" | "glass_perimeter_m" | "extra_leaf";
+export type HardwareBasis = "item" | "sash" | "sash_perimeter_m" | "frame_perimeter_m" | "glass_perimeter_m" | "extra_leaf" | "frame_width_m" | "sash_height_m";
+
+/**
+ * When a hardware rule applies. Sizes in mm (a sash ≈ opening width ÷ sashes × opening height), both ends included;
+ * screen = only with an insect screen, divided = only with / without mullions or transoms.
+ */
+export type HardwareWhen = {
+  sashW?: [number, number];
+  sashH?: [number, number];
+  frameW?: [number, number];
+  leaves?: [number, number];
+  screen?: boolean;
+  divided?: boolean;
+};
 
 export type HardwareRule = {
   id: string;
@@ -180,6 +196,10 @@ export type HardwareRule = {
   note?: string;
   /** Only for glass of this total thickness range (mm), e.g. a glazing gasket for 14 mm insulated glass. */
   glassMm?: [number, number];
+  /** Only for these sizes, e.g. the scissors of a sash 375–554 mm wide. */
+  when?: HardwareWhen;
+  /** Pieces counted per metre: round up to whole pieces per window. */
+  whole?: boolean;
 };
 
 /** One glass pane: thickness ("4", "6", laminated "4+4"), glass type, tempered. */

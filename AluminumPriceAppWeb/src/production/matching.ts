@@ -3,7 +3,7 @@ import type { LineItem } from "../types";
 import type { RfqOpeningType } from "../rfq/types";
 import { panelLeaves, resolveSizes } from "../rfq/layout";
 import type { EffectiveCatalog } from "./catalog";
-import type { FormulaVars } from "./formula";
+import { formulaSubVariables, normalizeFormula, type FormulaVars } from "./formula";
 import type { OpeningKind, TemplateDef } from "./types";
 import { isWindowProduct, type ProfileSpec } from "../quote/profileSpec";
 
@@ -100,6 +100,17 @@ export function lineHasShutter(item: LineItem): boolean {
   return /תריס/.test(`${item.profileName ?? ""} ${item.customerDescription ?? ""} ${item.details ?? ""}`);
 }
 
+/** Sub-dimensions (H1, L2…) the formulas of a template need. */
+function subVariables(t: TemplateDef): (keyof FormulaVars)[] {
+  const eqs = [...t.parts.map((p) => p.eq), ...t.glass.flatMap((g) => [g.eqW, g.eqH])];
+  return [...new Set(eqs.flatMap((e) => formulaSubVariables(normalizeFormula(e).expr)))] as (keyof FormulaVars)[];
+}
+
+const TILT_TURN_ADDON = /דר[יי]+\s*-?\s*קי[פף]/;
+/** The add-on "מנגנון דריי קיפ" of a hinged window. */
+export const isTiltTurnAddon = (name: string): boolean => TILT_TURN_ADDON.test(name);
+export const hasTiltTurnAddon = (item: Pick<LineItem, "addons">): boolean => (item.addons ?? []).some((a) => a.checked && isTiltTurnAddon(a.name));
+
 export type TemplateSuggestion = { template: TemplateDef; score: number } | null;
 
 /** Opening kind of a price profile (door / fixed / the system's opening). */
@@ -140,10 +151,13 @@ export function suggestTemplate(item: LineItem, catalog: EffectiveCatalog, spec?
   const linked = (spec?.production.templateIds ?? []).map((id) => catalog.templateById.get(id)).filter((t): t is TemplateDef => Boolean(t));
   const candidates = linked.length ? linked : catalog.templates.filter((t) => t.series === series);
   if (!candidates.length) return null;
-  const kind = lineKind(item) ?? specKind(spec);
+  const own = lineKind(item) ?? specKind(spec);
+  // A hinged window sold with the tilt-turn mechanism is cut and fitted as a tilt-turn window.
+  const kind = own === "casement" && hasTiltTurnAddon(item) ? "tilt_turn" : own;
   const sashes = item.configuration ? lineSashCount(item) : null;
   const screen = spec ? spec.screen || lineHasScreen(item) : lineHasScreen(item);
   const text = `${item.profileName ?? ""} ${item.customerDescription ?? ""} ${item.details ?? ""}`;
+  const divisions = layoutVars(item);
   let best: TemplateSuggestion = null;
   for (const t of candidates) {
     let score = 0;
@@ -156,6 +170,8 @@ export function suggestTemplate(item: LineItem, catalog: EffectiveCatalog, spec?
     if (sashes != null) score += templateSashCount(t) === sashes ? 3 : -1;
     if (/רשת/.test(t.name) === screen) score += 1;
     if (t.glass.length) score += 1;
+    // A template divided into H1, H2… loses to an undivided one when the drawing has no such division.
+    if (subVariables(t).some((v) => divisions[v] == null)) score -= 2;
     // Monoblock / shutter-box variants only when the line asks for a shutter.
     if (/מונובלוק|מ\.?\s?(10|20|30|40)\b/.test(t.name) && !/תריס|מונובלוק/.test(text)) score -= 2;
     if (!best || score > best.score) best = { template: t, score };

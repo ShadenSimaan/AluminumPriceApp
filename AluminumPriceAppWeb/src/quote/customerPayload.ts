@@ -1,11 +1,13 @@
 import type { AppCurrentState, FreeFormAddition, LineItem, Manufacturer, Profile } from "../types";
 import type { PdfFreeFormAddition, PdfLineItem, PdfManufacturer, PdfQuotePayload } from "../pdfExporter";
 import type { RfqItem } from "../rfq/types";
+import { agreedPricing } from "./agreedPrice";
+import { drawnConfiguration } from "./eklienShape";
 import { lineManufacturer } from "./manufacturers";
 import { GLASS_EXAMPLES } from "./glassExamples";
 import { analyzeProfileName } from "./profileSpec";
 import type { EklienDefaults } from "./eklienPricing";
-import { eklienCustomerCatalog, normalizeEklienCatalogSettings } from "./eklienOptions";
+import { eklienCustomerCatalog, eklienCustomerGuide, normalizeEklienCatalogSettings } from "./eklienOptions";
 
 /** Fields a customer document is allowed to contain. Supplier cost, markup and exchange rate are not among them. */
 const LINE_KEYS = [
@@ -51,7 +53,7 @@ export function toCustomerPdfItem(item: LineItem): PdfLineItem {
       checked: addon.checked,
       ...(addon.custom ? { custom: true } : {}),
     })),
-    configuration: customerConfiguration(item.configuration),
+    configuration: customerConfiguration(drawnConfiguration(item)),
   };
   for (const key of Object.keys(item) as (keyof LineItem)[]) {
     if (key === "addons" || key === "configuration" || key === "configurationNeedsReview") continue;
@@ -97,6 +99,9 @@ export function toCustomerPdfPayload(
 ): PdfQuotePayload {
   const profiles = extra.profiles ?? [];
   const manufacturers = extra.manufacturers ?? [];
+  // An agreed price reaches the customer only as the item prices and the total: no discount row, no difference.
+  const agreed = agreedPricing({ ...current, lines: current.items, freeForm: current.freeFormAdditions });
+  const items = agreed?.lines ?? current.items;
   return {
     title: current.title,
     documentType: current.documentType,
@@ -107,13 +112,14 @@ export function toCustomerPdfPayload(
     customerEmail: current.customerEmail,
     notes: current.notes,
     taxPercentText: current.taxPercentText,
-    discountPercentText: current.discountPercentText,
-    discountMode: current.discountMode,
-    discountFinalText: current.discountFinalText,
+    discountPercentText: agreed ? "" : current.discountPercentText,
+    discountMode: agreed ? "percent" : current.discountMode,
+    discountFinalText: agreed ? "" : current.discountFinalText,
+    ...(agreed ? { finalTotalText: String(agreed.money.grand) } : {}),
     validityText: current.validityText,
     paymentTerms: current.paymentTerms,
     installationTerms: current.installationTerms,
-    items: current.items.map((item) => ({
+    items: items.map((item) => ({
       ...toCustomerPdfItem(item),
       manufacturer: toPdfManufacturer(lineManufacturer(item, profiles, manufacturers)),
     })),
@@ -153,5 +159,5 @@ export function customerEklienCatalog(current: Pick<AppCurrentState, "items" | "
   const settings = normalizeEklienCatalogSettings(current.eklienCatalog);
   if (!settings.catalog && !settings.upgrades) return undefined;
   const { entries, upgrades } = eklienCustomerCatalog(current.items, defaults, settings);
-  return { entries: settings.catalog ? entries : [], upgrades: settings.upgrades ? upgrades : [] };
+  return { guide: settings.catalog ? eklienCustomerGuide(current.items) : [], entries: settings.catalog ? entries : [], upgrades: settings.upgrades ? upgrades : [] };
 }

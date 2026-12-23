@@ -57,7 +57,6 @@ export type RollerShutterSettings = { supplier: string; pricePerM2: number; widt
 
 export const DEFAULT_MOTOR_SUPPLIERS: MotorSupplier[] = [
   { id: "graziani", name: "גריציאני (Graziani)", capacities: [], phone: "", email: "" },
-  { id: "or-tris", name: "אור תריס", capacities: [], phone: "", email: "" },
 ];
 
 export const DEFAULT_SHUTTER_BOXES: ShutterBoxSettings = { supplier: "Open Art", pricePerM: 237, minM: 1, widthDeductCm: 4.3, heightDeductCm: 7 };
@@ -187,6 +186,12 @@ export function withAutoMotor(addons: Addon[], globalAddons: Addon[], profile: P
 const num = (v: unknown, d: number) => (typeof v === "number" && isFinite(v) ? v : typeof v === "string" && v.trim() && isFinite(Number(v)) ? Number(v) : d);
 const str = (v: unknown, d = "") => (typeof v === "string" ? v : d);
 
+const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase("he") === b.trim().toLocaleLowerCase("he");
+/** The main supplier listed a second time among the others. */
+const twin = (list: MotorSupplier[], main: string) => list.find((x) => sameName(x.name, main));
+/** One entry per supplier: the second listing of the main one goes, unless it has a price list of its own. */
+const withoutMain = (list: MotorSupplier[], main: string) => list.filter((x) => !sameName(x.name, main) || x.capacities.length > 0);
+
 /** Reads saved settings; the earlier torque-class model (no `capacities`) is replaced by the אור תריס list. */
 export function normalizeShutterMotors(raw: unknown): ShutterMotorSettings {
   const d = DEFAULT_SHUTTER_MOTORS;
@@ -207,18 +212,19 @@ export function normalizeShutterMotors(raw: unknown): ShutterMotorSettings {
   const rs = (r.rollerShutters && typeof r.rollerShutters === "object" ? r.rollerShutters : {}) as Record<string, unknown>;
   const db = DEFAULT_SHUTTER_BOXES;
   const dr = DEFAULT_ROLLER_SHUTTERS;
+  const supplier = (str(r.supplier, d.supplier) || d.supplier).replace(/^open\s*art$/i, d.supplier);
   return {
     // The motor price list is אור תריס's (it was mislabelled Open Art, who make the boxes).
-    supplier: (str(r.supplier, d.supplier) || d.supplier).replace(/^open\s*art$/i, d.supplier),
+    supplier,
     kgPerM2: num(r.kgPerM2, d.kgPerM2) || d.kgPerM2,
     capacities: capacities.length ? capacities : structuredClone(d.capacities),
     markup: num(r.markup, 0),
     autoAdd: r.autoAdd !== false,
     addonName: str(r.addonName, d.addonName) || d.addonName,
-    supplierPhone: str(r.supplierPhone),
-    supplierEmail: str(r.supplierEmail),
+    supplierPhone: str(r.supplierPhone) || twin(suppliers, supplier)?.phone || "",
+    supplierEmail: str(r.supplierEmail) || twin(suppliers, supplier)?.email || "",
     verified: r.verified !== false,
-    suppliers,
+    suppliers: withoutMain(suppliers, supplier),
     boxes: {
       supplier: str(b.supplier, db.supplier) || db.supplier,
       pricePerM: num(b.pricePerM, db.pricePerM),

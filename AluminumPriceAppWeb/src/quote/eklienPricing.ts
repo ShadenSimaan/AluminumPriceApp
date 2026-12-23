@@ -30,6 +30,8 @@ export type EklienSeries = {
   /** Casement window: an optional CMECH hardware upgrade per sash is on the price list (see EKLIEN_EXTRAS.cmechWindow). */
   cmechWindowUpgrade?: boolean;
   liftSlideAvailable?: boolean;
+  /** Offered by the supplier, but its price and minimum are not confirmed: no price is calculated until one is typed in the settings. */
+  priceToConfirm?: boolean;
 };
 
 export const EKLIEN_SERIES: EklienSeries[] = [
@@ -135,7 +137,27 @@ export const EKLIEN_SERIES: EklienSeries[] = [
     screen: { window: 30, door: 147, text: "חלון: רשת נירוסטה קבועה · דלת: רשת גלילה נסתרת" },
     operableSash: { window: 95, door: 275 },
   },
+  {
+    id: "SERIES86",
+    name: "Series 86",
+    kind: "casement",
+    titleHe: "חלון Tilt & Turn פנימי במשקוף צר",
+    usdPerM2: 0,
+    standardGlass: "",
+    specs: [
+      { label: "משקוף", value: "צר" },
+      { label: "פתיחה", value: "Tilt & Turn פנימה" },
+    ],
+    operableSash: { window: 0, door: 0 },
+    tiltTurnUsd: 0,
+    priceToConfirm: true,
+  },
 ];
+
+/** False while the supplier has not confirmed a price for the series (nothing is priced from it). */
+export function eklienSeriesPriced(series: EklienSeries): boolean {
+  return !series.priceToConfirm || series.usdPerM2 > 0;
+}
 
 /** Casement minimum chargeable area per unit. */
 export const CASEMENT_MIN_M2: { window: number; door: number } = { window: 1.5, door: 2.0 };
@@ -172,8 +194,8 @@ export type EklienExtraId = "blindsMotor" | "extBlind" | "extBlindMotor" | "fold
 /** Other priced additions from the KLEIN configuration list (USD). */
 export const EKLIEN_EXTRAS: { id: EklienExtraId; name: string; unit: string; usd: number }[] = [
   { id: "blindsMotor", name: "מנוע לצילון בין הזכוכיות", unit: "יח׳", usd: 75 },
-  { id: "extBlind", name: "תריס גלילה חיצוני עמיד ברוח", unit: "מ״ר", usd: 65 },
-  { id: "extBlindMotor", name: "מנוע לתריס הגלילה החיצוני", unit: "יח׳", usd: 90 },
+  { id: "extBlind", name: "מסך גלילה חיצוני עמיד ברוח (בד פוליאסטר)", unit: "מ״ר", usd: 65 },
+  { id: "extBlindMotor", name: "הפעלה חשמלית למסך החיצוני", unit: "יח׳", usd: 90 },
   { id: "foldingMesh", name: "רשת מתקפלת (פליסה)", unit: "מ״ר", usd: 70 },
   { id: "cmechWindow", name: "שדרוג פרזול CMECH לחלון", unit: "כנף", usd: 50 },
   { id: "cmechSlidingDoor", name: "שדרוג פרזול CMECH לדלת הזזה", unit: "דלת", usd: 100 },
@@ -191,7 +213,7 @@ export const EKLIEN_PRICE_REVIEW: Record<string, string> = {
   "extra:cmechWindow": "מחיר מהצעת מחיר לתצורת AWR75 מסוימת — לא מחירון כללי",
   "extra:cmechSlidingDoor": "מחיר מהצעות מחיר לתצורות מסוימות — לא מחירון כללי",
   "extra:blindsMotor": "מחיר מהצעת מחיר לתצורה מסוימת — לא מחירון כללי",
-  "screen:sliding-door": "רשת נגררת לדלתות SLM — $25 לרשת לפי מחירון SWR90-2; לאשר עם הספק מחיר לדלת גדולה",
+  "screen:sliding-door": "רשת לדלתות SLM — נדרש תמחור מהספק. עד אז מחושב $25 לרשת, מחיר של חלון SWR90-2 שאינו מתאים לדלת",
   "extra:retractM2": "רשת נגללת — לאשר את הדגם עם הספק ($80 למ״ר או $30 ליחידה)",
   "extra:retractUnit": "רשת נגללת — לאשר את הדגם עם הספק ($80 למ״ר או $30 ליחידה)",
   "glass:ig-6-20-6": "6+20A+6 — מחיר מהסכם נפרד, לא במחירון",
@@ -246,6 +268,9 @@ export const EKLIEN_LIFT_SLIDE_SETS: { id: string; name: string; usd: number }[]
 /** Items on the KLEIN list without a confirmed price or compatibility. */
 export const EKLIEN_CONFIRM_WITH_SUPPLIER: string[] = [
   "סדרה 86 (Tilt & Turn פנימי, משקוף צר) — מחיר ומינימום שטח לא אושרו",
+  "רשתות לדלתות SLM — דגם, שטח כיסוי, כמות ומחיר לכל פתח (הספק המליץ על רשת נגללת נסתרת)",
+  "צילון בין הזכוכיות — הזיכוי על הזכוכית הרגילה, ומרווח הזכוכית לצילון (5+19A+5 / 5+23A+5)",
+  "אריזה והובלה בסין — סכום נפרד לכל הזמנה, אינו כלול במחיר החלון",
   "AWR88 Tilt & Turn — התאמה לא אושרה",
   "רשתות גלילה: $80/מ״ר לדגם אחד, $30/יח׳ לדגם אחר — לאשר דגם לפני בחירה",
   "תוספת הגנת UV נפרדת — לא אושרה",
@@ -407,8 +432,24 @@ export type EklienLineConfig = {
   custom?: Record<string, number>;
   /** USD per unit for lift-and-slide hardware (priced by the supplier on request). */
   liftSlideUsd: number;
-  /** Any other supplier cost per unit, USD. */
+  /** How many lift & slide sets, or electric sashes, the opening needs (default 1). */
+  liftSlideCount?: number;
+  /** Sliding, 3 tracks: tracks the glass panels run on; unset = as many as the panels need (glassTracksOf). */
+  glassTracks?: number;
+  /** The screen included in the series was given up for this window. */
+  noScreen?: boolean;
+  /** SLM doors: the screen price the supplier confirmed for this opening, USD per screen. */
+  screenUsd?: number;
+  /** Panel widths as shares of the row, only when the drawn panels are not equal (the minimum is per panel). */
+  panelShares?: number[];
+  /** Slat colour of the integrated blinds, and the glass build-up made for them. */
+  blindsColor?: string;
+  blindsGlass?: string;
+  /** UV protection was asked for (no price on the list: typed as an addition). */
+  uv?: boolean;
+  /** Any other supplier cost per unit, USD, and what it stands for (internal). */
   extraUsd: number;
+  extraNote?: string;
   usdToIls: number;
   /** Internal markup on cost; never shown to the customer. */
   markupPercent: number;
@@ -481,6 +522,34 @@ export function findEklienSeries(id: string | undefined): EklienSeries | undefin
   return EKLIEN_SERIES.find((s) => s.id === id);
 }
 
+/** Glass panels a sliding series starts with: a 3-track window with its own screen is two panels and the screen. */
+export function defaultPanels(series: EklienSeries): number {
+  return series.kind === "sliding_window" && series.tracks === 3 && series.screen?.included ? 2 : series.tracks ?? 2;
+}
+
+/** Tracks the glass panels take. Three (or six) panels stack over three tracks; two and four run on two. */
+export function glassTracksOf(series: EklienSeries, cfg: Pick<EklienLineConfig, "panels" | "glassTracks">): number {
+  const tracks = series.tracks ?? 0;
+  if (!tracks) return 0;
+  const need = Math.max(1, Math.min(tracks, cfg.panels <= 1 ? 1 : cfg.panels % 3 === 0 ? 3 : 2));
+  return cfg.glassTracks ? Math.min(tracks, Math.max(cfg.panels > 1 ? 2 : 1, Math.floor(cfg.glassTracks))) : need;
+}
+
+/** The series' own screen has a free track (or needs none) and was not given up. */
+export function hasIncludedScreen(series: EklienSeries, cfg: Pick<EklienLineConfig, "panels" | "glassTracks" | "noScreen">): boolean {
+  if (!series.screen?.included || cfg.noScreen) return false;
+  return !series.tracks || glassTracksOf(series, cfg) < series.tracks;
+}
+
+/** A screen is wanted, but the glass took its track and no other screen was chosen. */
+export function screenNeedsSolution(series: EklienSeries, cfg: EklienLineConfig): boolean {
+  return Boolean(series.screen?.included) && !cfg.noScreen && !hasIncludedScreen(series, cfg) && !cfg.foldingMesh && !cfg.retractableScreen;
+}
+
+export const EKLIEN_BLIND_COLORS = ["לבן", "אפור", "חום", "זהב", "כסף", "שחור"];
+/** Build-ups the supplier made for integrated blinds; no separate price is on the list. */
+export const EKLIEN_BLIND_GLASS = ["5+19A+5", "5+23A+5"];
+
 /** A sensible starting series for the line's opening type. */
 export function defaultEklienConfig(openingType: RfqOpeningType | undefined, defaults: EklienDefaults): EklienLineConfig {
   const door = openingType === "hinged_door_single" || openingType === "hinged_door_double";
@@ -490,7 +559,7 @@ export function defaultEklienConfig(openingType: RfqOpeningType | undefined, def
   return {
     seriesId,
     product: door ? "door" : "window",
-    panels: series.tracks ?? 2,
+    panels: defaultPanels(series),
     operableSashes: openingType === "fixed_window" ? 0 : openingType === "hinged_door_double" ? 2 : 1,
     glassId: "standard",
     glassOptions: [],
@@ -534,6 +603,8 @@ export type EklienQuote = {
   unitProfitIls: number;
   /** Choices whose price or compatibility the supplier has not confirmed. */
   confirm: string[];
+  /** The series has no confirmed price: nothing was calculated. */
+  unpriced?: boolean;
 };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -555,9 +626,10 @@ export function computeEklienQuote(cfg: EklienLineConfig, widthCm: number, heigh
   if (series.kind === "casement") {
     const min = CASEMENT_MIN_M2[cfg.product];
     chargeableM2 = Math.max(areaM2, min);
-    parts.push({ label: `פרופיל ${series.name} — ${r2(chargeableM2)} מ״ר × $${series.usdPerM2}`, usd: chargeableM2 * series.usdPerM2, name: `פרופיל ${series.name}`, count: r2(chargeableM2), unit: "מ״ר", unitUsd: series.usdPerM2 });
+    if (series.priceToConfirm) confirm.push(`${series.name} — המחיר והמינימום לא אושרו על ידי הספק`);
+    if (eklienSeriesPriced(series)) parts.push({ label: `פרופיל ${series.name} — ${r2(chargeableM2)} מ״ר × $${series.usdPerM2}`, usd: chargeableM2 * series.usdPerM2, name: `פרופיל ${series.name}`, count: r2(chargeableM2), unit: "מ״ר", unitUsd: series.usdPerM2 });
     const sashes = Math.max(0, Math.floor(cfg.operableSashes));
-    if (sashes && series.operableSash) {
+    if (sashes && series.operableSash && eklienSeriesPriced(series)) {
       const each = series.operableSash[cfg.product];
       const tt = cfg.product === "window" && cfg.tiltTurn;
       const kind = cfg.product === "door" ? "פרזול CMECH" : tt ? "Tilt & Turn, פרזול HOPO" : "פרזול HOPO";
@@ -579,13 +651,17 @@ export function computeEklienQuote(cfg: EklienLineConfig, widthCm: number, heigh
     }
   } else {
     const panels = Math.max(1, Math.floor(cfg.panels) || 1);
-    const perPanel = areaM2 / panels;
-    chargeableM2 = Math.max(perPanel, series.minM2PerPanel ?? 0) * panels;
+    // The minimum is per panel: panels drawn with different widths are each held to it.
+    const shares = cfg.panelShares?.length === panels ? cfg.panelShares : Array.from({ length: panels }, () => 1 / panels);
+    chargeableM2 = shares.reduce((sum, share) => sum + Math.max(areaM2 * share, series.minM2PerPanel ?? 0), 0);
     parts.push({ label: `פרופיל ${series.name} — ${r2(chargeableM2)} מ״ר × $${series.usdPerM2}`, usd: chargeableM2 * series.usdPerM2, name: `פרופיל ${series.name}`, count: r2(chargeableM2), unit: "מ״ר", unitUsd: series.usdPerM2 });
     if (cfg.liftSlide) {
       const set = cfg.liftSlideSet ? EKLIEN_LIFT_SLIDE_SETS.find((x) => x.id === cfg.liftSlideSet) : undefined;
       const usd = set ? set.usd : cfg.liftSlideUsd;
-      if (usd > 0) parts.push({ label: `פרזול הרמה והזזה${set ? ` — ${set.name}` : ""}`, usd, name: set ? `הרמה והזזה ${set.name}` : "פרזול הרמה והזזה", count: 1, unitUsd: usd });
+      const count = Math.max(1, Math.floor(cfg.liftSlideCount ?? 1));
+      const electric = set?.id === "yihuijia-electric";
+      if (usd > 0) parts.push({ label: `${electric ? "הזזה חשמלית" : "פרזול הרמה והזזה"}${set ? ` — ${set.name}` : ""}${count > 1 ? ` × ${count}` : ""}`, usd: usd * count, name: set ? (electric ? set.name : `הרמה והזזה ${set.name}`) : "פרזול הרמה והזזה", count, unitUsd: usd });
+      if (set && (cfg.liftSlideCount ?? 0) < 1) confirm.push(electric ? "לוודא כמה כנפיים מופעלות חשמלית" : "לוודא כמה ערכות הרמה והזזה נדרשות לפתח");
     }
     if (cfg.cmech && series.kind === "sliding_door") {
       const up = eklienExtraUsd("cmechSlidingDoor");
@@ -610,13 +686,16 @@ export function computeEklienQuote(cfg: EklienLineConfig, widthCm: number, heigh
 
   const screens = Math.max(0, Math.floor(cfg.screens));
   if (screens && series.screen && !series.screen.included) {
-    const each = series.kind === "casement" ? series.screen[cfg.product] ?? 0 : series.screen.window ?? 0;
+    const quoted = series.kind === "sliding_door" && (cfg.screenUsd ?? 0) > 0;
+    const each = quoted ? cfg.screenUsd! : series.kind === "casement" ? series.screen[cfg.product] ?? 0 : series.screen.window ?? 0;
     if (each) parts.push({ label: `${screens} רשתות × $${each}`, usd: screens * each, name: series.kind === "casement" ? "רשתות" : "רשתות נגררות", count: screens, unitUsd: each });
-    if (each && series.kind === "sliding_door") review("screen:sliding-door");
+    if (each && series.kind === "sliding_door" && !quoted) review("screen:sliding-door");
   }
+  if (series.kind !== "casement" && screenNeedsSolution(series, cfg)) confirm.push("הזכוכית תופסת את מסילת הרשת — יש לבחור רשת מתקפלת או נגללת, או לוותר על הרשת");
   if (cfg.blinds && EKLIEN_BLINDS.usdPerM2 > 0 && areaM2 > 0) {
     const each = EKLIEN_BLINDS.usdPerM2;
     parts.push({ label: `צילון — ${r2(areaM2)} מ״ר × $${each}`, usd: areaM2 * each, name: "צילון", count: r2(areaM2), unit: "מ״ר", unitUsd: each });
+    confirm.push("צילון — לאשר עם הספק את הזיכוי על הזכוכית הרגילה ואת מרווח הזכוכית לצילון");
     const motors = Math.max(0, Math.floor(cfg.blindsMotors ?? 0));
     if (motors) {
       const m = eklienExtraUsd("blindsMotor");
@@ -626,10 +705,10 @@ export function computeEklienQuote(cfg: EklienLineConfig, widthCm: number, heigh
   }
   if (cfg.extBlind && areaM2 > 0) {
     const each = eklienExtraUsd("extBlind");
-    parts.push({ label: `תריס גלילה חיצוני — ${r2(areaM2)} מ״ר × $${each}`, usd: areaM2 * each, name: "תריס גלילה חיצוני", count: r2(areaM2), unit: "מ״ר", unitUsd: each });
+    parts.push({ label: `מסך גלילה חיצוני — ${r2(areaM2)} מ״ר × $${each}`, usd: areaM2 * each, name: "מסך גלילה חיצוני", count: r2(areaM2), unit: "מ״ר", unitUsd: each });
     if (cfg.extBlindMotor) {
       const m = eklienExtraUsd("extBlindMotor");
-      parts.push({ label: `מנוע לתריס — $${m}`, usd: m, name: "מנוע לתריס הגלילה", count: 1, unitUsd: m });
+      parts.push({ label: `הפעלה חשמלית למסך — $${m}`, usd: m, name: "הפעלה חשמלית למסך החיצוני", count: 1, unitUsd: m });
     }
   }
   if (cfg.foldingMesh && areaM2 > 0) {
@@ -660,7 +739,8 @@ export function computeEklienQuote(cfg: EklienLineConfig, widthCm: number, heigh
       if (!confirm.includes(note)) confirm.push(note);
     }
   }
-  if (cfg.extraUsd > 0) parts.push({ label: "תוספת ספק נוספת", usd: cfg.extraUsd, name: "תוספת", count: 1, unitUsd: cfg.extraUsd });
+  if (cfg.uv && !(cfg.extraUsd > 0)) confirm.push("הגנת UV — אין לה מחיר במחירון; יש להזין את התוספת לפי הצעת הספק");
+  if (cfg.extraUsd > 0) parts.push({ label: cfg.extraNote || "תוספת ספק נוספת", usd: cfg.extraUsd, name: cfg.extraNote || "תוספת", count: 1, unitUsd: cfg.extraUsd });
 
   const unitUsd = r2(parts.reduce((s, p) => s + p.usd, 0));
   const unitCostIls = roundMoney(unitUsd * Math.max(0, cfg.usdToIls));
@@ -675,6 +755,7 @@ export function computeEklienQuote(cfg: EklienLineConfig, widthCm: number, heigh
     unitSellIls,
     unitProfitIls: roundMoney(unitSellIls - unitCostIls),
     confirm,
+    ...(eklienSeriesPriced(series) ? {} : { unpriced: true }),
   };
 }
 
@@ -699,8 +780,9 @@ export function eklienDetails(cfg: EklienLineConfig): string {
   if (!series) return "";
   const glass = cfg.glassId === "standard" ? undefined : EKLIEN_GLASS.find((g) => g.id === cfg.glassId);
   const glassText = [
-    `זכוכית ${glass ? glass.name : series.standardGlass}`,
+    `זכוכית ${cfg.blinds && cfg.blindsGlass ? cfg.blindsGlass : glass ? glass.name : series.standardGlass || "בידודית"}`,
     ...cfg.glassOptions.map((id) => EKLIEN_GLASS_OPTIONS.find((o) => o.id === id)?.name ?? ""),
+    cfg.uv ? "הגנת UV" : "",
   ]
     .filter(Boolean)
     .join(", ");
@@ -708,21 +790,23 @@ export function eklienDetails(cfg: EklienLineConfig): string {
     series.kind === "casement"
       ? `${cfg.product === "door" ? "דלת ציר" : cfg.operableSashes === 0 ? "חלון קבוע" : "חלון ציר"} EKLIEN ${series.name} עם נתק תרמי${series.id === "AWR88" ? ", כנף ומשקוף במישור אחד" : ""}`
       : `${series.titleHe} EKLIEN ${series.name}`;
-  const parts = [title, `דופן ${series.specs[0]?.value ?? ""}`, glassText];
+  const wall = series.specs.find((x) => x.label === "דופן פרופיל")?.value;
+  const parts = [title, wall ? `דופן ${wall}` : "", glassText];
   if (series.kind === "casement") {
-    if (cfg.operableSashes > 0) parts.push(`${cfg.operableSashes === 1 ? "כנף נפתחת אחת" : `${cfg.operableSashes} כנפיים נפתחות`}${cfg.product === "window" && cfg.tiltTurn ? " Tilt & Turn" : ""}, ${cfg.product === "door" ? "פרזול CMECH" : "פרזול HOPO"}`);
+    if (cfg.operableSashes > 0) parts.push(`${cfg.operableSashes === 1 ? "כנף נפתחת אחת" : `${cfg.operableSashes} כנפיים נפתחות`}${cfg.product === "window" && cfg.tiltTurn ? " Tilt & Turn" : ""}, ${cfg.product === "door" ? "פרזול CMECH" : series.priceToConfirm ? "פרזול הסדרה" : "פרזול HOPO"}`);
     else parts.push("קבוע");
   } else {
     parts.push(`${cfg.panels} כנפיים`);
-    if (cfg.liftSlide) parts.push("מנגנון הרמה והזזה");
+    if (cfg.liftSlide && !cfg.liftSlideSet) parts.push("מנגנון הרמה והזזה");
   }
-  if (series.screen?.included) parts.push(series.screen.text);
-  else if (cfg.screens > 0 && series.screen) {
+  if (series.screen?.included) {
+    if (hasIncludedScreen(series, cfg)) parts.push(series.screen.text);
+  } else if (cfg.screens > 0 && series.screen) {
     const kind = series.kind === "casement" ? (cfg.product === "door" ? "רשת גלילה נסתרת" : "רשת נירוסטה קבועה") : series.screen.text;
     parts.push(cfg.screens > 1 ? `${cfg.screens} × ${kind}` : kind);
   }
-  if (cfg.blinds) parts.push((cfg.blindsMotors ?? 0) > 0 ? "צילון בין הזכוכיות עם מנוע" : "צילון בין הזכוכיות");
-  if (cfg.extBlind) parts.push(cfg.extBlindMotor ? "תריס גלילה חיצוני חשמלי" : "תריס גלילה חיצוני");
+  if (cfg.blinds) parts.push(`צילון בין הזכוכיות${cfg.blindsColor ? ` בגוון ${cfg.blindsColor}` : ""}${(cfg.blindsMotors ?? 0) > 0 ? " עם מנוע" : ""}`);
+  if (cfg.extBlind) parts.push(cfg.extBlindMotor ? "מסך גלילה חיצוני חשמלי" : "מסך גלילה חיצוני");
   if (cfg.foldingMesh) parts.push("רשת מתקפלת");
   if (cfg.retractableScreen) parts.push("רשת נגללת");
   if (cfg.cmech) parts.push("פרזול CMECH");
@@ -732,7 +816,8 @@ export function eklienDetails(cfg: EklienLineConfig): string {
   }
   if (cfg.liftSlide && cfg.liftSlideSet) {
     const set = EKLIEN_LIFT_SLIDE_SETS.find((x) => x.id === cfg.liftSlideSet);
-    if (set) parts.push(`הרמה והזזה ${set.name.split(" — ")[0]}`);
+    const n = Math.max(1, Math.floor(cfg.liftSlideCount ?? 1));
+    if (set) parts.push(set.id === "yihuijia-electric" ? `הזזה חשמלית${n > 1 ? ` ל-${n} כנפיים` : " לכנף אחת"}` : `הרמה והזזה ${set.name.split(" — ")[0]}${n > 1 ? `, ${n} ערכות` : ""}`);
   }
   return parts.filter((p) => p.trim()).join(" · ");
 }
@@ -764,6 +849,9 @@ export function applyEklienToLine<L extends {
     details,
     eklien: { ...cfg, autoDetails: auto },
   };
-  if (quote && quote.areaM2 > 0) next.manualUnitPrice = String(quote.unitSellIls);
+  if (quote?.unpriced) {
+    // No confirmed price: never keep the price of the series chosen before; one typed for this series stays.
+    if (line.eklien?.seriesId !== cfg.seriesId) next.manualUnitPrice = "";
+  } else if (quote && quote.areaM2 > 0) next.manualUnitPrice = String(quote.unitSellIls);
   return next;
 }

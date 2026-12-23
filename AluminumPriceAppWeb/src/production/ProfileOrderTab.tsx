@@ -1,5 +1,5 @@
 // הזמנת פרופילים (order page) — whole bars per makat for the job, split by supplier (קליל / אלומיל),
-// editable before export; PDF per supplier (with or without prices) and Excel.
+// editable before export; PDF per supplier (with or without prices).
 import { OrderActionBar } from "./OrderActionBar";
 import { JobWindowList } from "./JobWindow";
 import { JobBottomBar } from "./JobBottomBar";
@@ -22,7 +22,6 @@ export function ProfileOrderTab({
   settings,
   updateProject,
   onExportPdf,
-  onExportCsv,
   onPrintPdf,
   onSendWhatsapp,
   phoneFor,
@@ -33,7 +32,6 @@ export function ProfileOrderTab({
   settings: CostingSettings;
   updateProject: (fn: (p: ProjectRecord) => ProjectRecord) => void;
   onExportPdf: (supplier: string, withPrices: boolean) => void;
-  onExportCsv: (supplier: string | null) => void;
   onPrintPdf: (supplier: string) => void;
   /** Sends one supplier's PDF to them on WhatsApp. */
   onSendWhatsapp: (supplier: string) => void;
@@ -74,7 +72,6 @@ export function ProfileOrderTab({
     <OrderActionBar
       title="הזמנת חומר"
       settings={onOpenSettings && { onClick: onOpenSettings, title: "הגדרות פרופילים" }}
-      excel={{ onClick: () => onExportCsv(only || null), disabled: !rows.length }}
       pricedPdf={{ ...perSupplier((k) => onExportPdf(k, true)), disabled: !rows.length }}
       print={{ ...perSupplier(onPrintPdf), disabled: !rows.length }}
       pdf={{ ...perSupplier((k) => onExportPdf(k, false)), disabled: !rows.length }}

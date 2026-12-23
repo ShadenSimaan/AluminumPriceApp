@@ -167,7 +167,7 @@ export function normalizeState(obj: unknown): AppState {
   const eklienCatalogVersion = EKLIEN_CATALOG_VERSION;
   const profiles =
     (Number((o as any).eklienCatalogVersion) || 0) < EKLIEN_CATALOG_VERSION
-      ? [...linked, ...missingEklienProfiles(linked, eklienDefaults)]
+      ? [...linked, ...missingEklienProfiles(linked, eklienDefaults, Number((o as any).eklienCatalogVersion) || 0)]
       : linked;
   const profilesOrganizedAt = firstOrganize ? Date.now() : (o as any).profilesOrganizedAt;
   const addons =
@@ -200,6 +200,7 @@ export function normalizeState(obj: unknown): AppState {
     discountPercentText: String(currentRaw.discountPercentText ?? ""),
     discountMode: normalizeDiscountMode(currentRaw.discountMode),
     discountFinalText: String(currentRaw.discountFinalText ?? ""),
+    ...(currentRaw.agreedPriceText ? { agreedPriceText: String(currentRaw.agreedPriceText) } : {}),
     validityText: String(currentRaw.validityText ?? ""),
     paymentTerms: String(currentRaw.paymentTerms ?? ""),
     installationTerms: String(currentRaw.installationTerms ?? ""),

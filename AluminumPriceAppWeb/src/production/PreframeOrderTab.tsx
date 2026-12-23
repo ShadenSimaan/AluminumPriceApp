@@ -2,7 +2,7 @@
 // one job's pre-frames (fixed in the opening before the window / door is installed): width × height and with or
 // without a bottom sill (without = a door), drawn with its sizes. (A shutter box belongs to a blind frame: an older
 // pre-frame typed with one can be moved to the blind frames in one click.) The user types the sizes (quick-add form), or copies the window sizes from the job's
-// items and adjusts them; PDF / Excel for the supplier. Rows are cards, so the page works the same on a phone and on
+// items and adjusts them; PDF for the supplier. Rows are cards, so the page works the same on a phone and on
 // the desktop.
 import { useState } from "react";
 import { ClipboardCopy, FileUp, Plus, Trash2 } from "lucide-react";
@@ -34,7 +34,6 @@ export function PreframeOrderTab({
   updateProject,
   onExportPdf,
   onPrintPdf,
-  onExportCsv,
   onSendWhatsapp,
   suppliers,
   onOpenSettings,
@@ -46,7 +45,6 @@ export function PreframeOrderTab({
   onExportPdf: (withPrices: boolean) => void;
   /** Opens the supplier PDF to print. */
   onPrintPdf: () => void;
-  onExportCsv: (withPrices: boolean) => void;
   /** Sends the supplier PDF to the supplier's phone on WhatsApp. */
   onSendWhatsapp: () => void;
   /** Pre-frame suppliers from the settings (ספקים). */
@@ -131,7 +129,6 @@ export function PreframeOrderTab({
     <OrderActionBar
       title="פריקסטים ומשקופי עיוור"
       settings={onOpenSettings && { onClick: onOpenSettings, title: "ספקים — שם, טלפון, איש קשר" }}
-      excel={{ onClick: () => onExportCsv(true), disabled: !anything }}
       pricedPdf={order.pricePerM > 0 || order.blindPricePerM > 0 ? { onClick: () => onExportPdf(true), disabled: !anything } : { disabled: true, title: "מזינים מחיר למטר רץ כדי להפיק עותק עם מחירים" }}
       print={{ onClick: onPrintPdf, disabled: !anything, title: "ה-PDF לספק, להדפסה" }}
       pdf={{ onClick: () => onExportPdf(false), disabled: !anything }}

@@ -11,7 +11,26 @@ export const BASIS_LABELS: Record<HardwareBasis, string> = {
   frame_perimeter_m: "מ״א להיקף משקוף",
   glass_perimeter_m: "מ״א להיקף הזכוכית",
   extra_leaf: "לכנף נוספת (מעבר לראשונה)",
+  frame_width_m: "למטר רוחב",
+  sash_height_m: "למטר גובה כנף",
 };
+
+/** Size limits of a rule in words, e.g. "רוחב כנף 375–554 מ״מ". */
+export function ruleLimits(r: Pick<HardwareRule, "when" | "glassMm">): string {
+  const range = (label: string, v: [number, number] | undefined, unit: string) =>
+    !v ? "" : v[1] >= 9999 ? `${label} מ-${v[0]}${unit}` : v[0] <= 0 ? `${label} עד ${v[1]}${unit}` : v[0] === v[1] ? `${label} ${v[0]}${unit}` : `${label} ${v[0]}–${v[1]}${unit}`;
+  return [
+    range("לזכוכית", r.glassMm, " מ״מ"),
+    range("רוחב כנף", r.when?.sashW, " מ״מ"),
+    range("גובה כנף", r.when?.sashH, " מ״מ"),
+    range("רוחב פתח", r.when?.frameW, " מ״מ"),
+    range("כנפיים:", r.when?.leaves, ""),
+    r.when?.screen == null ? "" : r.when.screen ? "רק עם רשת" : "רק בלי רשת",
+    r.when?.divided == null ? "" : r.when.divided ? "רק עם חלוקה" : "רק בלי חלוקה",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 /** Series value of items that fit every series. */
 export const GENERAL_SERIES = "*";

@@ -1,10 +1,10 @@
-// The actions of a job section (settings, Excel, PDF, print, WhatsApp), pinned to the top while the page scrolls. Every
-// section uses this one bar, so the same action is always in the same place: settings at the start; then Excel, PDF with
+// The actions of a job section (settings, PDF, print, WhatsApp), pinned to the top while the page scrolls. Every
+// section uses this one bar, so the same action is always in the same place: settings at the start; then PDF with
 // prices, print, PDF and WhatsApp at the end. Where the bar is narrow (phones) the lesser ones move into "⋯".
 // Adding a piece is not here: it is the + of the bar at the bottom (JobBottomBar).
 // Render it as the first child of a tall flex column: a sticky element only stays within its parent.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { ChevronDown, FileDown, FileSpreadsheet, MessageCircle, MoreHorizontal, Plus, Printer, Settings2 } from "lucide-react";
+import { ChevronDown, FileDown, MessageCircle, MoreHorizontal, Plus, Printer, Settings2 } from "lucide-react";
 
 /** `choices`: the action asks which one first (e.g. which supplier) in a small menu. */
 export type BarAction = {
@@ -25,7 +25,6 @@ export type OrderActionBarProps = {
   add?: BarAction;
   /** One more main action next to add (save, refresh…). */
   extra?: BarAction;
-  excel?: BarAction;
   pricedPdf?: BarAction;
   print?: BarAction;
   pdf?: BarAction;
@@ -35,11 +34,10 @@ export type OrderActionBarProps = {
 
 const WHATSAPP_CLASS = "bg-emerald-600 text-white hover:bg-emerald-700";
 
-export function OrderActionBar({ title, settings, add, extra, excel, pricedPdf, print, pdf, whatsapp }: OrderActionBarProps) {
+export function OrderActionBar({ title, settings, add, extra, pricedPdf, print, pdf, whatsapp }: OrderActionBarProps) {
   const icon = "w-4 h-4 shrink-0";
   const gear: BarAction[] = settings ? [{ label: "הגדרות", icon: <Settings2 className={icon} aria-hidden />, ...settings }] : [];
   const secondary: BarAction[] = [
-    ...(excel ? [{ label: "Excel", icon: <FileSpreadsheet className={icon} aria-hidden />, ...excel }] : []),
     ...(pricedPdf ? [{ label: "PDF עם מחירים", icon: <FileDown className={icon} aria-hidden />, title: "עותק פנימי עם מחירים", ...pricedPdf }] : []),
     ...(print ? [{ label: "הדפסה", icon: <Printer className={icon} aria-hidden />, ...print }] : []),
   ];

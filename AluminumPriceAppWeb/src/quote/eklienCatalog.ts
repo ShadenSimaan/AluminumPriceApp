@@ -8,7 +8,9 @@ import type { ProfileSpec } from "./profileSpec";
 import {
   CASEMENT_MIN_M2,
   defaultEklienConfig,
+  defaultPanels,
   EKLIEN_SERIES,
+  eklienSeriesPriced,
   findEklienSeries,
   type EklienDefaults,
   type EklienLineConfig,
@@ -16,7 +18,9 @@ import {
 } from "./eklienPricing";
 
 /** Bumped when new price-list series must be added to saved catalogs. */
-export const EKLIEN_CATALOG_VERSION = 1;
+export const EKLIEN_CATALOG_VERSION = 2;
+/** Series added to the price list after the first version: saved catalogs get only these. */
+const ADDED_LATER: Record<number, string[]> = { 2: ["SERIES86"] };
 
 /** The price-list series named in the text ("EKLIEN SLM2-118", "awr 75", "SWR110-3 חלון"). */
 export function eklienSeriesInText(text: string | undefined): EklienSeries | undefined {
@@ -43,6 +47,7 @@ export function eklienCatalogPricePerM2(series: EklienSeries, defaults: EklienDe
 
 /** One-line summary of the price-list rules for the catalog row. */
 export function eklienPriceListSummary(series: EklienSeries): string {
+  if (!eklienSeriesPriced(series)) return "המחיר והמינימום לא אושרו על ידי הספק";
   const parts = [`$${series.usdPerM2}/מ״ר`];
   if (series.kind === "casement") {
     parts.push(`מינ׳ ${CASEMENT_MIN_M2.window} מ״ר לחלון, ${CASEMENT_MIN_M2.door} לדלת`);
@@ -56,7 +61,7 @@ export function eklienPriceListSummary(series: EklienSeries): string {
     const s = series.screen;
     parts.push(series.kind === "casement" ? `רשת $${s.window} חלון / $${s.door} דלת` : `רשת $${s.window}`);
   }
-  parts.push(`זכוכית ${series.standardGlass} כלולה`);
+  if (series.standardGlass) parts.push(`זכוכית ${series.standardGlass} כלולה`);
   return parts.join(" · ");
 }
 
@@ -65,12 +70,12 @@ function seriesSpec(series: EklienSeries): ProfileSpec {
   return {
     category: casement ? "window_door" : series.kind === "sliding_door" ? "door" : "window",
     series: series.name,
-    opening: casement ? "casement" : "sliding",
+    opening: series.id === "SERIES86" ? "tilt_turn" : casement ? "casement" : "sliding",
     glass: true,
     screen: Boolean(series.screen?.included),
     shutter: "none",
     shutterBox: false,
-    glazing: `בידודית ${series.standardGlass}`,
+    glazing: `בידודית ${series.standardGlass}`.trim(),
     extras: ["תרמי", ...(series.tracks ? [`${series.tracks} נתיבים`] : [])],
     production: { templateIds: [] },
     notes: [`מחירון EKLIEN: ${eklienPriceListSummary(series)}. המחיר בשורה מחושב במחשבון EKLIEN (מינימום שטח, כנפיים, זכוכית ורשתות).`],
@@ -84,9 +89,10 @@ export function eklienCatalogProfileName(series: EklienSeries): string {
 }
 
 /** Catalog profiles for the price-list series not in the catalog yet. */
-export function missingEklienProfiles(profiles: Profile[], defaults: EklienDefaults): Profile[] {
+export function missingEklienProfiles(profiles: Profile[], defaults: EklienDefaults, savedVersion = 0): Profile[] {
+  const wanted = savedVersion > 0 ? new Set(Object.entries(ADDED_LATER).flatMap(([v, ids]) => (Number(v) > savedVersion ? ids : []))) : undefined;
   const have = new Set(profiles.map((p) => eklienSeriesForProfile(p)?.id).filter(Boolean));
-  return EKLIEN_SERIES.filter((s) => !have.has(s.id)).map((s) => ({
+  return EKLIEN_SERIES.filter((s) => !have.has(s.id) && (!wanted || wanted.has(s.id))).map((s) => ({
     // Fixed id: every copy of the app (desktop, phone) adds the same record, so cloud sync never doubles it.
     id: `eklien-${s.id}`,
     name: eklienCatalogProfileName(s),
@@ -128,7 +134,10 @@ export function eklienConfigForSeries(
     ...base,
     seriesId: series.id,
     product: series.kind === "casement" ? (current ? base.product : door ? "door" : base.product) : base.product,
-    panels: series.kind === "casement" || current?.seriesId === series.id ? base.panels : series.tracks ?? base.panels,
+    panels: series.kind === "casement" || current?.seriesId === series.id ? base.panels : defaultPanels(series),
+    glassTracks: current?.seriesId === series.id ? base.glassTracks : undefined,
+    noScreen: current?.seriesId === series.id ? base.noScreen : undefined,
+    screenUsd: current?.seriesId === series.id ? base.screenUsd : undefined,
     screens: series.screen && !series.screen.included ? base.screens : 0,
     liftSlide: series.liftSlideAvailable ? base.liftSlide : false,
   };

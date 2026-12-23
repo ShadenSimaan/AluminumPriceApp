@@ -31,7 +31,8 @@ export function eklienSeriesOfLine(line: LineItem, profiles: Profile[]): EklienS
  */
 export function needsEklienPricing(line: LineItem, profiles: Profile[]): boolean {
   if (!eklienSeriesOfLine(line, profiles)) return false;
-  return !line.eklien || (Boolean(line.supplierCost) && (line.eklien.extraUsd ?? 0) > 0);
+  // An addition with a note was typed or completed on purpose (supplierGap.ts): it stays.
+  return !line.eklien || (Boolean(line.supplierCost) && (line.eklien.extraUsd ?? 0) > 0 && !line.eklien.extraNote);
 }
 
 /** Calculator settings for the line: its series, the drawn shape, and the screens and glass the window asks for. */

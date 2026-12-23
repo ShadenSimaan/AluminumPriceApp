@@ -5,7 +5,7 @@ import type { SupplierLineCost } from "../rfq/types";
 import { lineQuantity, lineTotal, parseLooseNumber } from "./pricing";
 import { eklienSeriesInText } from "./eklienCatalog";
 import { isEklienSupplierName } from "./eklienLogo";
-import { computeEklienQuote, DEFAULT_EKLIEN_DEFAULTS, defaultEklienConfig } from "./eklienPricing";
+import { computeEklienQuote, defaultPanels, DEFAULT_EKLIEN_DEFAULTS, defaultEklienConfig } from "./eklienPricing";
 import type { RfqOpeningType } from "../rfq/types";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -30,18 +30,27 @@ export function supplierPerM2(s: SupplierLineCost): number | null {
   return area > 0 && unit > 0 ? r2(unit / area) : null;
 }
 
+/** The line was changed to another EKLIEN series after the supplier quoted it. */
+export function supplierQuoteOutdated(line: Pick<LineItem, "supplierCost" | "eklien">): boolean {
+  if (!line.supplierCost || !line.eklien) return false;
+  const quoted = eklienSeriesInText(line.supplierCost.profileSeries) ?? eklienSeriesInText(line.supplierCost.remarks);
+  return Boolean(quoted) && quoted!.id !== line.eklien.seriesId;
+}
+
 /**
  * The purchase price of a ready-made line: the supplier's quotation kept on the line, or for a line priced in the
  * EKLIEN calculator, the price-list cost before the markup.
  */
 export function lineSupplierCost(line: LineItem): SupplierLineCost | undefined {
-  if (line.supplierCost) return line.supplierCost;
+  // Priced for another series: the supplier has not quoted what the line is now, so the price list is the cost.
+  if (line.supplierCost && !supplierQuoteOutdated(line)) return line.supplierCost;
   const cfg = line.eklien;
   if (!cfg) return undefined;
   const widthCm = parseLooseNumber(line.widthCm);
   const heightCm = parseLooseNumber(line.heightCm);
   const q = computeEklienQuote(cfg, widthCm, heightCm);
-  if (!q || !(q.unitUsd > 0)) return undefined;
+  // A series without a confirmed price is still a bought product: its cost is unknown, never a cut window.
+  if (!q || (!(q.unitUsd > 0) && !q.unpriced)) return undefined;
   const qty = Math.max(1, lineQuantity(line));
   return {
     supplierName: "EKLIEN",
@@ -58,7 +67,7 @@ export function lineSupplierCost(line: LineItem): SupplierLineCost | undefined {
     heightCm,
     quantity: qty,
     profileSeries: q.series.name,
-    remarks: "לפי מחירון EKLIEN",
+    remarks: q.unpriced ? "מחיר הספק לא אושר" : "לפי מחירון EKLIEN",
     convertedAt: 0,
     source: "price_list",
   };
@@ -132,6 +141,6 @@ export function priceListUnitUsd(s: SupplierLineCost, openingType?: RfqOpeningTy
   if (!series || !(s.widthCm > 0) || !(s.heightCm > 0)) return null;
   const cfg = { ...defaultEklienConfig(openingType, DEFAULT_EKLIEN_DEFAULTS), seriesId: series.id };
   // Sliding: the window's own panel count (from its drawing), else the series' tracks.
-  if (series.kind !== "casement") cfg.panels = panelCount && panelCount > 0 ? panelCount : series.tracks ?? cfg.panels;
+  if (series.kind !== "casement") cfg.panels = panelCount && panelCount > 0 ? panelCount : defaultPanels(series);
   return computeEklienQuote(cfg, s.widthCm, s.heightCm)?.unitUsd ?? null;
 }

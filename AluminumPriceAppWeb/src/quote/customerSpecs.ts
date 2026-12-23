@@ -26,6 +26,8 @@ export function customerPdfGeneralNotes(): string[] {
 export function essentialProductSpecRows(item: RfqItem): SpecRow[] {
   const d = dict("he");
   const labels = new Set(Object.values(d.availability));
+  /** "הספק יציע/יאשר: …" is a question to the supplier, not part of the specification. */
+  const supplierQuestion = d.glass.missing.split("{")[0].trim();
   const stripAvailability = (value: string) =>
     value
       .split(" · ")
@@ -47,7 +49,7 @@ export function essentialProductSpecRows(item: RfqItem): SpecRow[] {
 
   const glassParts = describeGlass("he", item.glassSpec)
     .map(stripAvailability)
-    .filter((v) => v && v !== d.glass.supplierConfirm);
+    .filter((v) => v && v !== d.glass.supplierConfirm && !v.startsWith(supplierQuestion));
   if (item.glass.trim()) glassParts.push(item.glass.trim());
   const glass = glassParts.filter(Boolean).join(" · ");
   if (glass) rows.push({ label: "זכוכית", value: glass, user: Boolean(item.glass.trim()) });

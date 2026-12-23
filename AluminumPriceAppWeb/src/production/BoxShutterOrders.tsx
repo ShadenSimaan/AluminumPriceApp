@@ -30,7 +30,6 @@ export function BoxShutterOrders({
   unit,
   updateProject,
   onExportPdf,
-  onExportCsv,
   onPrintPdf,
   onSendWhatsapp,
   phone,
@@ -45,7 +44,6 @@ export function BoxShutterOrders({
   unit: "cm" | "mm";
   updateProject: (fn: (p: ProjectRecord) => ProjectRecord) => void;
   onExportPdf: (kind: "boxes" | "shutters", withPrices: boolean) => void;
-  onExportCsv: (kind: "boxes" | "shutters") => void;
   onPrintPdf: (kind: "boxes" | "shutters") => void;
   /** Sends the supplier PDF on WhatsApp. */
   onSendWhatsapp: (kind: "boxes" | "shutters") => void;
@@ -72,7 +70,6 @@ export function BoxShutterOrders({
       <OrderActionBar
         title={isBoxes ? "הזמנת ארגזים" : "הזמנת תריסים"}
         settings={onOpenSettings && { onClick: onOpenSettings, title: isBoxes ? "מחירי ארגזים" : "מחירי תריסים" }}
-        excel={{ onClick: () => onExportCsv(only), disabled: none }}
         pricedPdf={{ onClick: () => onExportPdf(only, true), disabled: none }}
         print={{ onClick: () => onPrintPdf(only), disabled: none }}
         pdf={{ onClick: () => onExportPdf(only, false), disabled: none }}

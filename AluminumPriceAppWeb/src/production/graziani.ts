@@ -249,8 +249,8 @@ export const GRAZIANI_RULES: HardwareRule[] = SEEDS.flatMap(([id, series, openin
   ];
 });
 
-/** Version of the bundled accessory rules; saved settings below it get the Graziani set merged in. */
-export const HARDWARE_RULES_VERSION = 2;
+/** Version of the bundled accessory rules; saved settings below it get the newer sets merged in (2 Graziani, 3 catalogRules.ts). */
+export const HARDWARE_RULES_VERSION = 3;
 
 /** Ids of the first, Alumin-Packer-based default rules (replaced by the Graziani set when untouched). */
 export const LEGACY_RULE_ID = /^r(7300|1700|4300)-/;

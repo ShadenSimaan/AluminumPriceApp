@@ -300,6 +300,10 @@ export type RfqItem = {
   frameFinish: string;
   /** Derived from the insect-screen accessory when present (kept for import/compatibility) */
   insectScreen: Requirement;
+  /** How the screen is drawn; absent = by the opening type (sliding panel, or fixed over the sash). */
+  screenStyle?: "sliding" | "fixed" | "folding" | "roller";
+  /** Sliding screens beside each other (default 1). */
+  screenCount?: number;
   /** General shutter requirement (legacy field; blinds/shading entries are separate) */
   shutter: Requirement;
   shading: ShadingEntry[];

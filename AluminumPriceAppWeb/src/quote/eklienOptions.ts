@@ -12,6 +12,7 @@ import {
   CASEMENT_MIN_M2,
   EKLIEN_BLINDS,
   EKLIEN_CUSTOM_OPTIONS,
+  EKLIEN_BLIND_COLORS,
   EKLIEN_GLASS,
   EKLIEN_GLASS_OPTIONS,
   EKLIEN_LIFT_SLIDE_SETS,
@@ -19,9 +20,13 @@ import {
   eklienExtraUsd,
   eklienReviewNote,
   eklienSellIls,
+  eklienSeriesPriced,
   findEklienSeries,
+  glassTracksOf,
+  hasIncludedScreen,
   standardGlassPrice,
   type EklienDefaults,
+  type EklienGlassOptionId,
   type EklienLineConfig,
   type EklienPriceUnit,
   type EklienSeries,
@@ -105,6 +110,7 @@ const SERIES_PHOTO: Record<string, string> = {
   "SWR110-3": "/series/eklien/SW/photo.jpg",
   AWR75: "/series/eklien/CS/photo.jpg",
   AWR88: "/series/eklien/CS/photo.jpg",
+  SERIES86: "/series/eklien/TT/photo.jpg",
 };
 
 const SERIES_TEXT: Record<string, { description: string; benefit: string }> = {
@@ -131,6 +137,10 @@ const SERIES_TEXT: Record<string, { description: string; benefit: string }> = {
   AWR88: {
     description: "חלון או דלת ציר עם נתק תרמי של 44 מ״מ; הכנף והמשקוף במישור אחד למראה נקי וזכוכית בידודית 5+16A+5.",
     benefit: "בידוד גבוה ומראה שטוח ומודרני",
+  },
+  SERIES86: {
+    description: "חלון הנפתח פנימה או נטוי לאוורור (Tilt & Turn), במשקוף צר שמשאיר יותר זכוכית.",
+    benefit: "יותר אור ומראה דק",
   },
 };
 
@@ -211,7 +221,7 @@ const ICONS = {
   folding: svgUrl(`${FRAME()}<polyline points="${Array.from({ length: 11 }, (_, i) => `${27 + i * 6.6},${i % 2 ? 10 : 80}`).join(" ")}" stroke="#64748b" stroke-width="1.2" fill="none"/>`),
   roller: svgUrl(`<rect x="25" y="4" width="70" height="12" rx="3" fill="#94a3b8" stroke="#334155" stroke-width="2"/>${FRAME(25, 16, 70, 66)}${Array.from({ length: 6 }, (_, i) => `<line x1="25" y1="${22 + i * 6}" x2="95" y2="${22 + i * 6}" stroke="#64748b" stroke-width="0.7"/>`).join("")}`),
   blinds: svgUrl(`${FRAME()}${Array.from({ length: 10 }, (_, i) => `<line x1="30" y1="${14 + i * 7}" x2="90" y2="${14 + i * 7}" stroke="#a16207" stroke-width="3" stroke-linecap="round"/>`).join("")}`),
-  extBlind: svgUrl(`<rect x="22" y="4" width="76" height="16" rx="3" fill="#475569"/>${Array.from({ length: 8 }, (_, i) => `<rect x="24" y="${22 + i * 7.5}" width="72" height="6" fill="#cbd5e1" stroke="#475569" stroke-width="0.8"/>`).join("")}`),
+  extBlind: svgUrl(`<rect x="22" y="4" width="76" height="12" rx="3" fill="#475569"/><rect x="24" y="16" width="4" height="66" fill="#475569"/><rect x="92" y="16" width="4" height="66" fill="#475569"/><rect x="28" y="16" width="64" height="52" fill="#d6d3d1"/>${Array.from({ length: 12 }, (_, i) => `<line x1="28" y1="${20 + i * 4}" x2="92" y2="${20 + i * 4}" stroke="#a8a29e" stroke-width="0.6"/>`).join("")}<rect x="27" y="67" width="66" height="4" rx="2" fill="#475569"/>`),
   motor: svgUrl(`<rect x="18" y="32" width="76" height="26" rx="13" fill="#e2e8f0" stroke="#334155" stroke-width="2.5"/><rect x="94" y="40" width="10" height="10" fill="#334155"/><polygon points="54,26 42,46 52,46 46,64 66,40 56,40 62,26" fill="#f59e0b" stroke="#92400e" stroke-width="1"/>`),
   handle: svgUrl(`<rect x="52" y="16" width="16" height="30" rx="4" fill="#cbd5e1" stroke="#334155" stroke-width="2"/><rect x="56" y="40" width="8" height="40" rx="4" fill="#475569"/>`),
   extra: svgUrl(`<circle cx="60" cy="45" r="28" fill="#f1f5f9" stroke="#334155" stroke-width="2.5"/><line x1="60" y1="31" x2="60" y2="59" stroke="#334155" stroke-width="4"/><line x1="46" y1="45" x2="74" y2="45" stroke="#334155" stroke-width="4"/>`),
@@ -244,11 +254,11 @@ export function eklienOptions(defaults?: Pick<EklienDefaults, "images">): Eklien
       model: `EKLIEN ${s.name}`,
       descriptionHe: SERIES_TEXT[s.id]?.description ?? s.titleHe,
       benefitHe: SERIES_TEXT[s.id]?.benefit ?? "",
-      usd: s.usdPerM2,
+      usd: eklienSeriesPriced(s) ? s.usdPerM2 : null,
       unit: "m2",
       series: [s.id],
       status: "required",
-      source: "price_list",
+      ...(s.priceToConfirm ? { source: "unconfirmed" as const, review: "המחיר והמינימום לא אושרו על ידי הספק" } : { source: "price_list" as const }),
       image: SERIES_PHOTO[s.id],
       imageKind: "photo",
     });
@@ -269,7 +279,7 @@ export function eklienOptions(defaults?: Pick<EklienDefaults, "images">): Eklien
     image: openingDiagram("sliding"),
     imageKind: "diagram",
   });
-  for (const s of EKLIEN_SERIES.filter((x) => x.operableSash)) {
+  for (const s of EKLIEN_SERIES.filter((x) => x.operableSash && !x.priceToConfirm)) {
     add({
       id: `mech:hopo-${s.id}`,
       category: "mechanism",
@@ -375,7 +385,7 @@ export function eklienOptions(defaults?: Pick<EklienDefaults, "images">): Eklien
   }
 
   // Glass
-  const stdCompositions = [...new Set(EKLIEN_SERIES.map((s) => s.standardGlass))];
+  const stdCompositions = [...new Set(EKLIEN_SERIES.map((s) => s.standardGlass).filter(Boolean))];
   for (const c of stdCompositions) {
     add({
       id: `glass:std-${c}`,
@@ -557,7 +567,7 @@ export function eklienOptions(defaults?: Pick<EklienDefaults, "images">): Eklien
     id: "blinds:integrated",
     category: "blinds",
     nameHe: "צילון משולב בין הזכוכיות",
-    descriptionHe: "תריס רפפות דק בתוך הזכוכית הבידודית, מופעל בשליטה מגנטית או בשלט. לא דורש ניקוי.",
+    descriptionHe: "תריס רפפות דק בתוך הזכוכית הבידודית, מופעל בשליטה מגנטית או בשלט. לא דורש ניקוי. גוונים: לבן, אפור, חום, זהב, כסף ושחור.",
     benefitHe: "הצללה ופרטיות בלי אבק ובלי וילונות",
     usd: EKLIEN_BLINDS.usdPerM2,
     unit: "m2",
@@ -584,9 +594,9 @@ export function eklienOptions(defaults?: Pick<EklienDefaults, "images">): Eklien
   add({
     id: "shade:ext-blind",
     category: "shading",
-    nameHe: "תריס גלילה חיצוני עמיד ברוח",
-    descriptionHe: "תריס גלילה חיצוני שהשלבים שלו מוחזקים במסילות ועומדים ברוח חזקה.",
-    benefitHe: "הצללה מלאה, הגנה ובידוד נוסף",
+    nameHe: "מסך גלילה חיצוני עמיד ברוח",
+    descriptionHe: "מסך מבד פוליאסטר בצד החיצוני של החלון, מוחזק במסילות צד ועומד ברוח.",
+    benefitHe: "חוסם את השמש לפני שהיא מגיעה לזכוכית",
     usd: eklienExtraUsd("extBlind"),
     unit: "m2",
     series: ALL,
@@ -598,9 +608,9 @@ export function eklienOptions(defaults?: Pick<EklienDefaults, "images">): Eklien
   add({
     id: "motor:ext-blind",
     category: "motor",
-    nameHe: "מנוע לתריס הגלילה החיצוני",
-    descriptionHe: "מנוע חשמלי לתריס הגלילה החיצוני.",
-    benefitHe: "תריס שנפתח ונסגר בלחיצה",
+    nameHe: "הפעלה חשמלית למסך החיצוני",
+    descriptionHe: "מנוע חשמלי למסך הגלילה החיצוני.",
+    benefitHe: "המסך נפתח ונסגר בלחיצת כפתור",
     usd: eklienExtraUsd("extBlindMotor"),
     unit: "unit",
     series: ALL,
@@ -669,7 +679,9 @@ export function eklienSelectedOptionIds(cfg: EklienLineConfig): string[] {
   ids.push(cfg.glassId === "standard" ? `glass:std-${series.standardGlass}` : `glass:${cfg.glassId}`);
   for (const o of cfg.glassOptions) ids.push(`gopt:${o}`);
   if (cfg.handleId) ids.push(cfg.handleId);
-  if (series.screen?.included) ids.push(`screen:${series.id}`);
+  if (series.screen?.included) {
+    if (hasIncludedScreen(series, cfg)) ids.push(`screen:${series.id}`);
+  }
   else if (cfg.screens > 0 && series.screen) ids.push(series.kind === "casement" ? (cfg.product === "door" ? "screen:awr-door-roller" : "screen:awr-fixed") : `screen:${series.id}`);
   if (cfg.foldingMesh) ids.push("screen:folding");
   if (cfg.retractableScreen) ids.push(cfg.retractableScreen === "m2" ? "screen:retract-m2" : "screen:retract-unit");
@@ -688,6 +700,24 @@ export function eklienSelectedOptionIds(cfg: EklienLineConfig): string[] {
 /** "W-13", or "פריט 3" when the window has no number. */
 export function windowLabel(item: Pick<LineItem, "configuration">, index: number): string {
   return item.configuration?.reference?.trim() || `פריט ${index + 1}`;
+}
+
+/** "W-04, W-05, W-06, W-09" as "W-04 – W-06, W-09": a long quotation stays readable. */
+export function compactLabels(labels: string[]): string {
+  const parse = (l: string) => /^(.*?)(\d+)$/.exec(l);
+  const out: string[] = [];
+  for (let i = 0; i < labels.length; ) {
+    let j = i;
+    for (; j + 1 < labels.length; j++) {
+      const a = parse(labels[j]);
+      const b = parse(labels[j + 1]);
+      if (!a || !b || a[1] !== b[1] || Number(b[2]) !== Number(a[2]) + 1) break;
+    }
+    if (j - i >= 2) out.push(`${labels[i]} – ${labels[j]}`);
+    else out.push(...labels.slice(i, j + 1));
+    i = j + 1;
+  }
+  return out.join(", ");
 }
 
 // ---------- Customer catalog ----------
@@ -797,10 +827,82 @@ export function eklienCustomerCatalog(
   return { entries: entries.sort((a, b) => sortKey(a) - sortKey(b)), upgrades: upgrades.sort((a, b) => sortKey(a) - sortKey(b)) };
 }
 
+/** One explanation of the customer's guide ("המערכות שבחרתם"): only about what this quotation has, and no prices. */
+export type CustomerGuideBlock = { title: string; text: string; image?: string; facts: { label: string; value: string }[] };
+
+/** The customer catalog's explanations of the systems, glass, screens and blinds that are in the quotation. */
+export function eklienCustomerGuide(items: Pick<LineItem, "eklien" | "configuration">[]): CustomerGuideBlock[] {
+  const cfgs = items.flatMap((item, index) => (item.eklien && findEklienSeries(item.eklien.seriesId) ? [{ cfg: item.eklien, series: findEklienSeries(item.eklien.seriesId)!, label: windowLabel(item, index) }] : []));
+  const photo = (name: string) => `/series/eklien/gallery/${name}.jpg`;
+  const out: CustomerGuideBlock[] = [];
+  const seriesFacts = (kind: EklienSeries["kind"]) =>
+    [...new Set(cfgs.filter((c) => c.series.kind === kind).map((c) => c.series))].map((s) => {
+      const own = cfgs.filter((c) => c.series === s);
+      return {
+        label: s.name,
+        value: [
+          s.tracks ? `${s.tracks} מסילות` : "",
+          s.standardGlass ? `זיגוג רגיל ${s.standardGlass}` : "",
+          s.id === "AWR75" ? "נתק תרמי 34 מ״מ" : s.id === "AWR88" ? "נתק תרמי 44 מ״מ, כנף ומסגרת באותו מישור" : "",
+          s.screen?.included && own.some((c) => hasIncludedScreen(s, c.cfg)) ? "רשת על המסילה השלישית, כלולה במחיר" : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      };
+    });
+  const has = (kind: EklienSeries["kind"]) => cfgs.some((c) => c.series.kind === kind);
+  if (has("sliding_window"))
+    out.push({ title: "חלונות הזזה", image: photo("living-sliding"), text: "הכנפיים נעות הצידה לאורך המסילות, והשטח מול החלון נשאר פנוי. רוחב המעבר הפנוי תלוי במספר הכנפיים ובאופן שבו הן נאספות זו לצד זו.", facts: seriesFacts("sliding_window") });
+  if (has("sliding_door")) {
+    const lift = cfgs.some((c) => c.series.kind === "sliding_door" && c.cfg.liftSlide);
+    out.push({
+      title: lift ? "דלתות הזזה והרם־הזז" : "דלתות הזזה",
+      image: photo(lift ? "panorama-lift" : "patio-sliding"),
+      text: `דלת הזזה פותחת יציאה רחבה לגינה או למרפסת בלי כנף שנפתחת אל החדר.${lift ? " בהרם־הזז סיבוב הידית מרים את הכנף מעל האטמים והיא נעה על המסילה. הפתרון מתאים במיוחד לכנפיים כבדות." : ""}`,
+      facts: seriesFacts("sliding_door"),
+    });
+  }
+  if (has("casement")) {
+    const tilt = cfgs.some((c) => c.series.kind === "casement" && c.cfg.product === "window" && c.cfg.operableSashes > 0 && c.cfg.tiltTurn);
+    out.push({
+      title: "חלונות ציר, דריי קיפ וקבועים",
+      image: photo("bedroom-window"),
+      text: `באותה מסגרת אפשר לשלב אזורים קבועים וכנפיים נפתחות.${tilt ? " בדריי קיפ אותה כנף נפתחת לרווחה, או נוטה מעט בחלק העליון לאוורור." : " בפתיחת ציר הכנף נפתחת הצידה אל החדר."}`,
+      facts: seriesFacts("casement"),
+    });
+  }
+  if (cfgs.length) {
+    const used = (id: EklienGlassOptionId) => cfgs.some((c) => c.cfg.glassOptions.includes(id));
+    const laminated = cfgs.some((c) => /PVB/i.test(c.cfg.glassId === "standard" ? c.series.standardGlass : EKLIEN_GLASS.find((g) => g.id === c.cfg.glassId)?.name ?? ""));
+    out.push({
+      title: "הזכוכית",
+      text: "הסימון 5+16A+5 מתאר שני לוחות זכוכית בעובי 5 מ״מ כל אחד, וביניהם מרווח של 16 מ״מ. הרכב הזכוכית משפיע על מעבר החום, על הפרטיות ועל המראה.",
+      facts: [
+        ...(used("lowE") ? [{ label: "ציפוי Low-E", value: "מצמצם מעבר חום דרך הזכוכית" }] : []),
+        ...(used("argon") ? [{ label: "מילוי ארגון", value: "משפר את הבידוד שבין הלוחות" }] : []),
+        ...(used("frosted") ? [{ label: "זכוכית חלבית", value: "שומרת על פרטיות ומכניסה אור" }] : []),
+        ...(laminated ? [{ label: "זכוכית רבודה", value: "שכבת PVB מחברת בין הלוחות ומסייעת להחזיק את שברי הזכוכית במקרה של שבר" }] : []),
+      ],
+    });
+  }
+  const blinds = cfgs.filter((c) => c.cfg.blinds);
+  if (blinds.length) {
+    const motor = blinds.some((c) => (c.cfg.blindsMotors ?? 0) > 0);
+    const colors = [...new Set(blinds.map((c) => c.cfg.blindsColor).filter((x): x is string => Boolean(x)))];
+    out.push({
+      title: "צילון בין לוחות הזכוכית",
+      text: `הרפפות נמצאות בתוך הזכוכית הבידודית ומאפשרות לווסת אור ופרטיות.${motor ? " כל יחידת זכוכית ממונעת מצוידת במנוע משלה ומופעלת בשלט. סוללת 12V נטענת בחיבור USB-C. לפי היצרן, טעינה מספיקה לכחצי שנה, בהתאם לשימוש." : ""}`,
+      facts: [{ label: "גוון הרפפות", value: colors.length ? colors.join(", ") : `לבחירה: ${EKLIEN_BLIND_COLORS.join(", ")}` }],
+    });
+  }
+  if (cfgs.some((c) => c.cfg.extBlind)) out.push({ title: "מסך גלילה חיצוני", text: "המסך עשוי בד פוליאסטר עמיד לרוח ומותקן מחוץ לזכוכית. אפשר להוסיף לו הפעלה חשמלית.", facts: [] });
+  return out;
+}
+
 /** Compatible upgrades for a line (things that make sense to offer on top of what it has). */
 function upgradeCandidates(cfg: EklienLineConfig): string[] {
   const series = findEklienSeries(cfg.seriesId);
-  if (!series) return [];
+  if (!series || series.priceToConfirm) return [];
   const out: string[] = ["gopt:lowE", "gopt:argon", "glass:triple"];
   if (series.kind === "casement") {
     if (cfg.product === "window" && cfg.operableSashes > 0) {
@@ -831,6 +933,7 @@ export function glassUpgradeUsd(series: EklienSeries, glassId: string): number {
 
 // ---------- Supplier specification (approved selections, for the supplier request) ----------
 
+const BLIND_COLOR_EN: Record<string, string> = { לבן: "white", אפור: "grey", חום: "brown", זהב: "gold", כסף: "silver", שחור: "black" };
 const GLASS_OPTION_EN: Record<string, string> = { lowE: "Low-E", argon: "Argon 95%", frosted: "Frosted (one side)" };
 
 /**
@@ -850,24 +953,26 @@ export function eklienSupplierSpec(cfg: EklienLineConfig): string {
     }
   } else {
     parts.push(`${series.kind === "sliding_door" ? "Sliding door" : "Sliding window"}, ${cfg.panels} panels`);
+    const liftCount = Math.max(1, Math.floor(cfg.liftSlideCount ?? 1));
+    if (series.tracks) parts.push(`${series.tracks} tracks, glass on ${glassTracksOf(series, cfg)}`);
     if (cfg.liftSlide) {
       const set = EKLIEN_LIFT_SLIDE_SETS.find((x) => x.id === cfg.liftSlideSet);
-      if (set?.id === "yihuijia-electric") parts.push("Electric sliding system Yihuijia (1 sash)");
-      else if (set) parts.push(`Lift & Slide ${set.id.split("-")[0].toUpperCase()} — ${set.id.endsWith("-2") ? "double-sided locking handle" : "one-sided handle + pull handle"}`);
+      if (set?.id === "yihuijia-electric") parts.push(`Electric sliding system Yihuijia (${liftCount} sash${liftCount > 1 ? "es" : ""})`);
+      else if (set) parts.push(`Lift & Slide ${set.id.split("-")[0].toUpperCase()} — ${set.id.endsWith("-2") ? "double-sided locking handle" : "one-sided handle + pull handle"}${liftCount > 1 ? ` × ${liftCount} sets` : ""}`);
       else parts.push("Lift & Slide (set to confirm)");
     } else parts.push("Standard sliding hardware");
     if (cfg.cmech && series.kind === "sliding_door") parts.push("CMECH sliding hardware upgrade");
   }
-  const glass = cfg.glassId === "standard" ? series.standardGlass : EKLIEN_GLASS.find((g) => g.id === cfg.glassId)?.name ?? series.standardGlass;
-  parts.push(`Glass ${glass}${cfg.glassOptions.length ? ` + ${cfg.glassOptions.map((o) => GLASS_OPTION_EN[o] ?? o).join(" + ")}` : ""}`);
+  const glass = cfg.blinds && cfg.blindsGlass ? `${cfg.blindsGlass} (blinds)` : cfg.glassId === "standard" ? series.standardGlass || "to confirm" : EKLIEN_GLASS.find((g) => g.id === cfg.glassId)?.name ?? series.standardGlass;
+  parts.push(`Glass ${glass}${cfg.glassOptions.length ? ` + ${cfg.glassOptions.map((o) => GLASS_OPTION_EN[o] ?? o).join(" + ")}` : ""}${cfg.uv ? " + UV protection (confirm price)" : ""}`);
   const handle = cfg.handleId ? EKLIEN_CUSTOM_OPTIONS.find((o) => o.id === cfg.handleId) : undefined;
   parts.push(handle ? `Handle: ${handle.model || handle.nameHe}` : "Standard handle");
-  if (series.screen?.included) parts.push("Insect screen included");
+  if (series.screen?.included) parts.push(hasIncludedScreen(series, cfg) ? "Insect screen on the free track (included)" : "No sliding insect screen");
   else if (cfg.screens > 0) parts.push(`${cfg.screens} × ${series.kind === "casement" ? (cfg.product === "door" ? "concealed roller door screen" : "fixed stainless screen") : series.kind === "sliding_door" ? "sliding insect screen (confirm price for this door size)" : "sliding stainless screen"}`);
   if (cfg.foldingMesh) parts.push("Folding (pleated) mesh");
   if (cfg.retractableScreen) parts.push(`Retractable screen (${cfg.retractableScreen === "m2" ? "per-m² model" : "per-unit model"} — confirm model)`);
-  if (cfg.blinds) parts.push(`Integrated blinds${(cfg.blindsMotors ?? 0) > 0 ? ` with ${cfg.blindsMotors} rechargeable motor${(cfg.blindsMotors ?? 0) > 1 ? "s" : ""}` : " (manual)"}`);
-  if (cfg.extBlind) parts.push(`External windproof roller blind${cfg.extBlindMotor ? " with motor" : ""}`);
+  if (cfg.blinds) parts.push(`Integrated blinds${cfg.blindsColor ? ` (${BLIND_COLOR_EN[cfg.blindsColor] ?? cfg.blindsColor})` : ""}${(cfg.blindsMotors ?? 0) > 0 ? ` with ${cfg.blindsMotors} rechargeable motor${(cfg.blindsMotors ?? 0) > 1 ? "s" : ""}` : " (manual)"}`);
+  if (cfg.extBlind) parts.push(`External windproof roller screen (polyester fabric)${cfg.extBlindMotor ? " with motor" : ""}`);
   for (const [id, n] of Object.entries(cfg.custom ?? {})) {
     const o = EKLIEN_CUSTOM_OPTIONS.find((x) => x.id === id);
     if (o && n > 0 && id !== cfg.handleId) parts.push(`${o.model || o.nameHe}${n > 1 ? ` × ${n}` : ""}`);

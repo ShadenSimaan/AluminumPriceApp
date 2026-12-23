@@ -6,7 +6,7 @@ import type { AppState, LineItem, Quote } from "../types";
 import { customerName, quoteDisplayNumber } from "../quote/status";
 import { lineQuantity, parseLooseNumber } from "../quote/pricing";
 import { RfqModal } from "../rfq/ui";
-import { printProductionPdf, productionFilename, saveCsv, saveProductionPdf } from "./exports";
+import { printProductionPdf, productionFilename, saveProductionPdf } from "./exports";
 import { ils, num1 } from "./format";
 import { itemShapes } from "./itemShapes";
 import { jobItems, windowSections } from "./jobItems";
@@ -74,12 +74,6 @@ export default function SiteMeasurePage({ state, quote, onUpdateProduction, show
       <div className="flex w-full min-w-0 flex-col gap-3">
         <OrderActionBar
           title="מדידה בשטח"
-          excel={{
-            onClick: async () => {
-              const m = await import("./pdf/siteMeasurePdf");
-              if (await saveCsv(m.siteMeasureCsv(m.measureRows(quote, project), unit), file("csv"))) showToast("קובץ Excel (CSV) נשמר", "success");
-            },
-          }}
           print={{ onClick: () => run(async () => printProductionPdf(await build(), file("pdf")), false) }}
           pdf={{ label: "דף מדידה PDF", shortLabel: "PDF", onClick: () => run(async () => saveProductionPdf(await build(), "site_measure", file("pdf"), state.pdfSaveFolder), true) }}
         />

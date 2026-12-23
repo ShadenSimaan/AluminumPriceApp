@@ -39,6 +39,8 @@ const BASIS_UNIT: Record<HardwareNeed["basis"], string> = {
   frame_perimeter_m: "מ״א",
   glass_perimeter_m: "מ״א",
   extra_leaf: "יח׳",
+  frame_width_m: "מ״א",
+  sash_height_m: "מ״א",
 };
 
 /** Item photos for the order PDF; missing or unreadable photos are skipped. */

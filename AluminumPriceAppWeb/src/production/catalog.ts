@@ -16,6 +16,7 @@ import type {
   SupplierKind,
   GlassType,
   HardwareRule,
+  HardwareWhen,
   KlilCatalog,
   ProductionState,
   ProfileDef,
@@ -31,16 +32,18 @@ import { templateKind } from "./matching";
 import { setUploadedMakatImages } from "./profileImages";
 import { KLIL_WEIGHT_CORRECTIONS, withKlilSystem } from "./klilSystem";
 import { withAlumilSystem } from "./alumilSystem";
+import { withCatalogTemplates } from "./catalogTemplates";
 import { withPriceLists } from "./priceLists";
 import type { LinkCatalog } from "../quote/profileSpec";
 import { GRAZIANI_ACCESSORIES, GRAZIANI_RULES, HARDWARE_RULES_VERSION, LEGACY_RULE_ID } from "./graziani";
+import { CATALOG_RULES } from "./catalogRules";
 import { BUNDLED_GLASS_CONFIGS, DEFAULT_GLASS_PRICES, GLASS_CONFIGS_VERSION, findGlassConfig, glassConfigCode, normalizeBuild } from "./glassRules";
 
 /**
  * Alumin-Packer export with the Klil professional-centre layer (klilSystem.ts), the Alumil catalogues (alumilSystem.ts)
  * and the accessories of the suppliers' price lists (priceLists.ts).
  */
-export const KLIL_CATALOG = withPriceLists(withAlumilSystem(withKlilSystem(seed as KlilCatalog)));
+export const KLIL_CATALOG = withPriceLists(withCatalogTemplates(withAlumilSystem(withKlilSystem(seed as KlilCatalog))));
 
 /**
  * Corrections of errors in the Alumin-Packer data, applied under the user's own overrides. Only values the
@@ -185,6 +188,7 @@ const LEGACY_HARDWARE_RULES: HardwareRule[] = [
 export const DEFAULT_HARDWARE_RULES: HardwareRule[] = [
   ...LEGACY_HARDWARE_RULES.filter((r) => !LEGACY_RULE_ID.test(r.id)),
   ...GRAZIANI_RULES,
+  ...CATALOG_RULES,
 ];
 
 export const DEFAULT_COSTING_SETTINGS: CostingSettings = {
@@ -225,6 +229,17 @@ const arr = <T>(v: unknown, map: (x: any) => T | null): T[] =>
   Array.isArray(v) ? v.map(map).filter((x): x is T => x !== null) : [];
 const rec = (v: unknown): Record<string, any> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, any>) : {});
 
+const range = (v: unknown): [number, number] | undefined =>
+  Array.isArray(v) && v.length === 2 && v.every((x) => isFinite(Number(x))) ? [Number(v[0]), Number(v[1])] : undefined;
+
+function normalizeWhen(v: unknown): HardwareWhen | undefined {
+  const w = rec(v);
+  const out: HardwareWhen = {};
+  for (const k of ["sashW", "sashH", "frameW", "leaves"] as const) if (range(w[k])) out[k] = range(w[k]);
+  for (const k of ["screen", "divided"] as const) if (typeof w[k] === "boolean") out[k] = w[k];
+  return Object.keys(out).length ? out : undefined;
+}
+
 function normalizeCutOverride(v: unknown): CutOverride | undefined {
   const c = rec(v);
   const out: CutOverride = {};
@@ -250,6 +265,7 @@ function normalizeTemplate(t: any): TemplateDef | null {
             qty: num(p.qty),
             ...(str(p.angle) ? { angle: str(p.angle) } : {}),
             ...(normalizeCutOverride(p.cut) ? { cut: normalizeCutOverride(p.cut) } : {}),
+            ...(range(p.when?.L) || range(p.when?.H) ? { when: { ...(range(p.when?.L) ? { L: range(p.when.L) } : {}), ...(range(p.when?.H) ? { H: range(p.when.H) } : {}) } } : {}),
           }
         : null
     ),
@@ -261,12 +277,24 @@ const extraCost = (c: any): ExtraCost | null => (c && str(c.id) ? { id: str(c.id
 
 /**
  * Saved rules from before the Graziani set: the untouched first defaults (unverified, by id) are replaced
- * by the Graziani rules; the user's own and verified rules stay. Later loads keep the list as saved.
+ * by the Graziani rules; the user's own and verified rules stay. Version 3 adds the catalogue rules of the series
+ * that have none. Later loads keep the list as saved.
  */
 function mergeBundledRules(saved: HardwareRule[], version: number): HardwareRule[] {
   if (version >= HARDWARE_RULES_VERSION) return saved;
-  const kept = saved.filter((h) => !(LEGACY_RULE_ID.test(h.id) && !h.verified));
-  return [...kept, ...GRAZIANI_RULES.filter((g) => !kept.some((k) => k.id === g.id)).map((g) => ({ ...g }))];
+  let out = saved;
+  if (version < 2) {
+    const kept = saved.filter((h) => !(LEGACY_RULE_ID.test(h.id) && !h.verified));
+    out = [...kept, ...GRAZIANI_RULES.filter((g) => !kept.some((k) => k.id === g.id)).map((g) => ({ ...g }))];
+  }
+  // Version 2 saved the Graziani rules without their glass thickness: every gasket size was counted.
+  out = out.map((h) => {
+    const g = h.glassMm ? undefined : GRAZIANI_RULES.find((x) => x.id === h.id && x.makat === h.makat && x.glassMm);
+    return g ? { ...h, glassMm: g.glassMm } : h;
+  });
+  // Version 3: the series of the manufacturers' catalogues, only where the user has no rules of their own.
+  const own = new Set(out.flatMap((h) => (h.opening === "any" ? OPENING_KINDS.map((o) => `${h.series}|${o}`) : [`${h.series}|${h.opening}`])));
+  return [...out, ...CATALOG_RULES.filter((r) => !own.has(`${r.series}|${r.opening}`)).map((r) => ({ ...r }))];
 }
 
 /**
@@ -333,10 +361,13 @@ export function normalizeCostingSettings(raw: unknown): CostingSettings {
           makat: str(h.makat),
           name: str(h.name),
           supplier: str(h.supplier),
-          basis: ["item", "sash", "sash_perimeter_m", "frame_perimeter_m", "glass_perimeter_m", "extra_leaf"].includes(h.basis) ? h.basis : "item",
+          basis: ["item", "sash", "sash_perimeter_m", "frame_perimeter_m", "glass_perimeter_m", "extra_leaf", "frame_width_m", "sash_height_m"].includes(h.basis) ? h.basis : "item",
           qty: num(h.qty),
           verified: h.verified === true,
           note: str(h.note) || undefined,
+          ...(range(h.glassMm) ? { glassMm: range(h.glassMm) } : {}),
+          ...(normalizeWhen(h.when) ? { when: normalizeWhen(h.when) } : {}),
+          ...(h.whole === true ? { whole: true } : {}),
         }
       : null
   );

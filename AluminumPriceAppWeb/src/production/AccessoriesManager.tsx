@@ -9,6 +9,7 @@ import { bundledMakatImageUrl } from "./profileImages";
 import {
   ACCESSORY_CATEGORIES,
   BASIS_LABELS,
+  ruleLimits,
   GENERAL_SERIES,
   OPENING_OR_ANY,
   OTHER_ACCESSORY_CATEGORY,
@@ -726,7 +727,7 @@ function AccessoryEditor({
                                 </option>
                               ))}
                             </select>
-                            {r.glassMm && <div className="text-[11px] text-slate-500">לזכוכית {r.glassMm[0]}–{r.glassMm[1]} מ״מ</div>}
+                            {ruleLimits(r) && <div className="text-[11px] text-slate-500">{ruleLimits(r)}</div>}
                           </td>
                           <td className="py-1 px-2 text-xs text-slate-600 max-w-[14rem]" title={ts.map((t) => t.name).join("\n")}>
                             {ts.length ? `${ts.length} חלונות/דלתות` : r.series === GENERAL_SERIES ? "כל פריט מתאים" : "אין תבניות מתאימות"}
