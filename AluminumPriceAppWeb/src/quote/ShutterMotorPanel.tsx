@@ -2,7 +2,7 @@
 // motor for the customer, automatic motor on roller-shutter lines and a quick size check. Motor add-ons on a
 // quotation line and the motor order are priced from here.
 import { useState } from "react";
-import { DEFAULT_SHUTTER_MOTORS, OPEN_ART_CAPACITIES, sizedMotor, type MotorCapacity, type MotorSupplier, type ShutterMotorSettings } from "./shutterMotors";
+import { boxShutterPhone, DEFAULT_SHUTTER_MOTORS, OPEN_ART_CAPACITIES, sizedMotor, type MotorCapacity, type MotorSupplier, type ShutterMotorSettings } from "./shutterMotors";
 
 const n = (v: string) => (v.trim() === "" || !isFinite(Number(v)) ? null : Number(v));
 const ils = (v: number) => `₪${v.toLocaleString("he-IL")}`;
@@ -256,6 +256,10 @@ export function BoxShutterPrices({ value, onChange, only }: { value: ShutterMoto
             <input className="w-32 rounded-md border border-slate-300 px-2 py-0.5" defaultValue={b.supplier} onBlur={(e) => e.target.value.trim() && e.target.value !== b.supplier && setB({ supplier: e.target.value.trim() })} />
           </label>
           <label className={field}>
+            <span className="text-xs text-slate-500">טלפון / וואטסאפ</span>
+            <input className="w-32 rounded-md border border-slate-300 px-2 py-0.5" dir="ltr" defaultValue={b.phone ?? ""} placeholder={boxShutterPhone(value, "boxes")} aria-label="טלפון הספק" onBlur={(e) => e.target.value.trim() !== (b.phone ?? "") && setB({ phone: e.target.value.trim() || undefined })} />
+          </label>
+          <label className={field}>
             <span className="text-xs text-slate-500">₪ למטר רץ</span>
             <Num value={b.pricePerM} label="מחיר למטר" onChange={(v) => setB({ pricePerM: v })} />
           </label>
@@ -279,6 +283,10 @@ export function BoxShutterPrices({ value, onChange, only }: { value: ShutterMoto
           <label className={field}>
             <span className="text-xs text-slate-500">ספק</span>
             <input className="w-32 rounded-md border border-slate-300 px-2 py-0.5" defaultValue={r.supplier} onBlur={(e) => e.target.value.trim() && e.target.value !== r.supplier && setR({ supplier: e.target.value.trim() })} />
+          </label>
+          <label className={field}>
+            <span className="text-xs text-slate-500">טלפון / וואטסאפ</span>
+            <input className="w-32 rounded-md border border-slate-300 px-2 py-0.5" dir="ltr" defaultValue={r.phone ?? ""} placeholder={boxShutterPhone(value, "shutters")} aria-label="טלפון הספק" onBlur={(e) => e.target.value.trim() !== (r.phone ?? "") && setR({ phone: e.target.value.trim() || undefined })} />
           </label>
           <label className={field}>
             <span className="text-xs text-slate-500">₪ למ״ר</span>

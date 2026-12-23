@@ -9,7 +9,7 @@ import { AppCurrentState, AppState, Customer, LineItem, Profile, FreeFormAdditio
 import { readStateFromFile, writeStateToFile, isTauri, getDataFilePath, SAVED_AT_KEY, chooseStartupSource, stateHasData, logDataEvent } from "./storage";
 import QuotePage from "./QuotePage";
 import AppSidebar, { PROJECT_TABS, type AddAction, type AppTab } from "./shell/AppSidebar";
-import HomePage from "./pages/HomePage";
+import HomePage, { homeTiles } from "./pages/HomePage";
 import ProfileDuplicatesCard from "./quote/ProfileDuplicatesCard";
 import { ensureSupplierRequest, hasEklienLines, isProjectQuote, projectRequests, supplierRequestFromQuote } from "./projects/projects";
 import ProjectHeader from "./projects/ProjectHeader";
@@ -28,24 +28,23 @@ import { withAutoMotor } from "./quote/shutterMotors";
 import type { OrderKind } from "./production/ProductionPage";
 import { toCustomerPdfPayload } from "./quote/customerPayload";
 import { defaultSeriesAppendix, normalizeSeriesAppendix } from "./quote/series/settings";
-import { groupProfilesByManufacturer, logoFileToPngDataUrl } from "./quote/manufacturers";
+import { logoFileToPngDataUrl } from "./quote/manufacturers";
 import ManufacturerBadge from "./quote/ManufacturerBadge";
 import { CompanySelect } from "./quote/ProfileOptions";
-import { ProfileAnalysisPanel, ProfileSpecEditor, ProfileSpecSummary } from "./quote/ProfileSpecPanel";
+import { ProfileAnalysisPanel } from "./quote/ProfileSpecPanel";
 import { organizeProfiles } from "./quote/profileSpec";
 import { effectiveCatalog, linkCatalog } from "./production/catalog";
 import { profileUnitCosts } from "./production/profileUnitCost";
-import { ProfileUnitCostCell, ProfileUnitCostDetails } from "./production/ProfileUnitCostCell";
+import { ProfilePriceList, type ProfileDetailTab } from "./pages/ProfilePriceList";
 import { createGlassOrder } from "./production/glassOrders";
 import type { SupplierRequest } from "./rfq/types";
 import { buildCustomerQuoteFromRfq, type ConvertToQuoteOptions } from "./rfq/toCustomerQuote";
 import { dict, fmt } from "./rfq/i18n";
-import { ProfileMarketCell, ProfileMarketDetails, ProfileMarketToolbar, useProfileMarket } from "./market/ProfileMarket";
-import { profileMarketStats } from "./market/profileCheck";
+import { ProfileMarketToolbar, useProfileMarket } from "./market/ProfileMarket";
 import { useCloudSync } from "./cloud/useCloudSync";
 import CloudDialog from "./cloud/CloudDialog";
 import { EklienPriceListCard } from "./quote/EklienPriceListCard";
-import { eklienPriceListSummary, eklienSeriesForProfile, repriceEklienProfiles } from "./quote/eklienCatalog";
+import { repriceEklienProfiles } from "./quote/eklienCatalog";
 import { eklienSeriesOfLine, priceLineByEklienList } from "./quote/eklienLink";
 import { normalizeEklienCatalogSettings } from "./quote/eklienOptions";
 import { applyEklienSettings, DEFAULT_EKLIEN_DEFAULTS, type EklienDefaults } from "./quote/eklienPricing";
@@ -1479,7 +1478,6 @@ export default function App() {
   }
 
   /** ======= Settings dialog: profiles CRUD ======= */
-  const profileFormRef = useRef<HTMLDivElement>(null);
   const [profileDialogOpen, setProfileDialogOpen] = useState(false);
   const addonFormRef = useRef<HTMLDivElement>(null);
 
@@ -1492,16 +1490,12 @@ export default function App() {
   const [companyDraft, setCompanyDraft] = useState<{ name: string; logoUrl?: string }>({ name: "" });
   const companyLogoInputRef = useRef<HTMLInputElement>(null);
 
-  /** Inline edit in profiles table: which cell (profile id + field) and draft value */
-  const [editingProfileCell, setEditingProfileCell] = useState<{ id: string; field: "name" | "unitPrice" } | null>(null);
-  const [editingProfileValue, setEditingProfileValue] = useState("");
-
   /** בדיקת מחירי שוק per profile (profiles settings) */
   const profileMarket = useProfileMarket(state, setState);
-  const [expandedMarketProfile, setExpandedMarketProfile] = useState<string | null>(null);
-  const [expandedSpecProfile, setExpandedSpecProfile] = useState<string | null>(null);
+  /** The catalog page's part, and the product open in its price list. */
+  const [catalogTab, setCatalogTab] = useState<"profiles" | "addons" | "setup" | "checks">("profiles");
+  const [openProfile, setOpenProfile] = useState<{ id: string; detail: ProfileDetailTab } | null>(null);
   /** עלות למ״ר: expense of a 1 m² sample of each profile, from the production price list. */
-  const [expandedCostProfile, setExpandedCostProfile] = useState<string | null>(null);
   const profileCosts = useMemo(
     () => profileUnitCosts(state.profiles, state.production.settings, effectiveCatalog(state.production.settings), state.shutterMotors, state.addons),
     [state.profiles, state.production.settings, state.shutterMotors, state.addons]
@@ -1659,33 +1653,7 @@ export default function App() {
     navigateTo(returnTabRef.current);
     setProfileDraft({ name: "", unitPrice: "" });
     setAddonDraft({ name: "", price: "" });
-    setEditingProfileCell(null);
     setEditingAddonCell(null);
-  }
-
-  function startProfileCellEdit(id: string, field: "name" | "unitPrice", currentValue: string | number) {
-    setEditingProfileCell({ id, field });
-    setEditingProfileValue(field === "unitPrice" ? String(currentValue) : String(currentValue));
-  }
-
-  function commitProfileCellEdit() {
-    if (!editingProfileCell) return;
-    const { id, field } = editingProfileCell;
-    setState((s) => ({
-      ...s,
-      profiles: s.profiles.map((p) =>
-        p.id !== id
-          ? p
-          : field === "name"
-            ? { ...p, name: editingProfileValue.trim() || p.name }
-            : { ...p, unitPrice: parseLooseNumber(editingProfileValue) ?? p.unitPrice }
-      ),
-    }));
-    setEditingProfileCell(null);
-  }
-
-  function cancelProfileCellEdit() {
-    setEditingProfileCell(null);
   }
 
   function startAddonCellEdit(id: string, field: "name" | "price", currentValue: string) {
@@ -1723,7 +1691,8 @@ export default function App() {
   }
 
   function openProfileSpec(id: string) {
-    setExpandedSpecProfile(id);
+    setCatalogTab("profiles");
+    setOpenProfile({ id, detail: "spec" });
     setTimeout(() => document.getElementById(`profile-row-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
   }
 
@@ -1736,13 +1705,6 @@ export default function App() {
       profiles: [...s.profiles, analyzedProfile(s, { id: uuid(), name, unitPrice, manufacturerId })],
     }));
     setProfileDraft({ name: "", unitPrice: "", manufacturerId });
-  }
-
-  function setProfileManufacturer(id: string, manufacturerId: string | undefined) {
-    setState((s) => ({
-      ...s,
-      profiles: s.profiles.map((p) => (p.id === id ? { ...p, manufacturerId } : p)),
-    }));
   }
 
   async function pickCompanyLogo(file: File | undefined) {
@@ -2040,6 +2002,7 @@ export default function App() {
         tab={state.ui.tab}
         onNavigate={navigateTo}
         addAction={addAction}
+        details={Object.fromEntries(homeTiles(state).map((t) => [t.key, t.detail]))}
         customer={activeCustomer ? { id: activeCustomer.id, name: activeCustomer.name } : undefined}
         onOpenCustomer={openCustomer}
         project={projectQuote ? { id: projectQuote.id, label: `${customerName(state.customers, projectQuote.customerId)} · ${quoteDisplayNumber(projectQuote)}` } : undefined}
@@ -2416,11 +2379,92 @@ export default function App() {
             title={
               <>
                 <Settings className="w-5 h-5 shrink-0 text-sky-600" aria-hidden />
-                קטלוג — חברות, פרופילים ותוספות
+                קטלוג ומחירון
               </>
             }
           >
             <div className="modal-body p-3 sm:p-4 space-y-3 sm:space-y-4 overflow-y-auto max-h-[80vh]">
+              {(profileDialogOpen || profileDraft.id) && (
+                <div className="fixed inset-0 z-[60] bg-slate-900/50 flex items-center justify-center p-4" onClick={closeProfileDialog}>
+                  <div role="dialog" aria-modal="true" aria-label={profileDraft.id ? "עריכת פרופיל" : "פרופיל חדש"} className="center-panel w-full max-w-lg rounded-2xl bg-white shadow-2xl p-4 sm:p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-lg font-semibold">{profileDraft.id ? "עריכת פרופיל" : "פרופיל חדש"}</h2>
+                      <button type="button" className="btn btn-ghost px-2" onClick={closeProfileDialog} aria-label="סגירה">
+                        ✕
+                      </button>
+                    </div>
+                    <label className="grid gap-1.5">
+                      <span className="text-sm text-slate-700">חברה</span>
+                      <CompanySelect value={profileDraft.manufacturerId} manufacturers={state.manufacturers} onChange={(id) => setProfileDraft({ ...profileDraft, manufacturerId: id })} />
+                    </label>
+                    <SettingsInput label="שם פרופיל" value={profileDraft.name} onChange={(v) => setProfileDraft({ ...profileDraft, name: v })} />
+                    <SettingsInput label="מחיר למ״ר" value={profileDraft.unitPrice} onChange={(v) => setProfileDraft({ ...profileDraft, unitPrice: v })} inputMode="numeric" />
+                    <p className="text-xs text-slate-500">הסדרה, סוג הפתיחה, התוספות ונוסחאות החיתוך מקטלוג קליל / אלומיל מזוהים מהשם — ואפשר לתקן אותם ברשימה.</p>
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button type="button" className="btn btn-secondary" onClick={closeProfileDialog}>
+                        ביטול
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => {
+                          if (profileDraft.id) saveProfileEdit();
+                          else addProfile();
+                          setProfileDialogOpen(false);
+                        }}
+                      >
+                        {profileDraft.id ? "שמירה" : "הוספת פרופיל"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex gap-1 overflow-x-auto no-scrollbar border-b border-slate-200" role="tablist" aria-label="חלקי הקטלוג">
+                {(
+                  [
+                    ["profiles", "מחירון מוצרים", state.profiles.length],
+                    ["addons", "תוספות ומנועים", state.addons.length],
+                    ["setup", "חברות והגדרות", undefined],
+                    ["checks", "בדיקות ומחירי שוק", undefined],
+                  ] as const
+                ).map(([key, label, n]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={catalogTab === key}
+                    onClick={() => setCatalogTab(key)}
+                    className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 sm:px-4 py-2 text-sm ${catalogTab === key ? "border-sky-600 font-semibold text-sky-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}
+                  >
+                    {label}
+                    {n != null && <span className="ms-1.5 rounded-full bg-slate-100 px-1.5 text-xs font-normal text-slate-600">{n}</span>}
+                  </button>
+                ))}
+              </div>
+
+              {catalogTab === "profiles" && (
+                <>
+              <ProfileDuplicatesCard state={state} setState={setState} />
+
+              <ProfilePriceList
+                state={state}
+                costs={profileCosts}
+                marketRunning={profileMarket.running}
+                openId={openProfile?.id ?? null}
+                detail={openProfile?.detail ?? "spec"}
+                onOpen={(id, detail = "spec") => setOpenProfile(id ? { id, detail } : null)}
+                onNew={() => (setProfileDraft({ name: "", unitPrice: "", manufacturerId: profileDraft.manufacturerId }), setProfileDialogOpen(true))}
+                onUpdate={updateProfile}
+                onDelete={(id) => void deleteProfile(id)}
+                onCheckMarket={(id) => void profileMarket.check([id])}
+                onUpdateProduction={updateProduction}
+              />
+                </>
+              )}
+
+              {catalogTab === "setup" && (
+                <>
               {/* Aluminium system companies (logo shown per profile, in the quote and in the PDF) */}
               <div className="border rounded-lg p-3 sm:p-4 bg-slate-50 border-slate-200 space-y-3">
                 <div>
@@ -2484,51 +2528,11 @@ export default function App() {
 
               <EklienPriceListCard defaults={state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS} onChange={saveEklienDefaults} />
 
-              <div ref={profileFormRef} className="flex flex-wrap items-center justify-between gap-2 text-sm sm:text-base text-slate-600">
-                <span>פרופילים (למשל 4300, 7300) עם מחיר למ״ר.</span>
-                <button type="button" className="btn btn-primary" onClick={() => (setProfileDraft({ name: "", unitPrice: "", manufacturerId: profileDraft.manufacturerId }), setProfileDialogOpen(true))}>
-                  + פרופיל חדש
-                </button>
-              </div>
-
-              {(profileDialogOpen || profileDraft.id) && (
-                <div className="fixed inset-0 z-[60] bg-slate-900/50 flex items-center justify-center p-4" onClick={closeProfileDialog}>
-                  <div role="dialog" aria-modal="true" aria-label={profileDraft.id ? "עריכת פרופיל" : "פרופיל חדש"} className="center-panel w-full max-w-lg rounded-2xl bg-white shadow-2xl p-4 sm:p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-lg font-semibold">{profileDraft.id ? "עריכת פרופיל" : "פרופיל חדש"}</h2>
-                      <button type="button" className="btn btn-ghost px-2" onClick={closeProfileDialog} aria-label="סגירה">
-                        ✕
-                      </button>
-                    </div>
-                    <label className="grid gap-1.5">
-                      <span className="text-sm text-slate-700">חברה</span>
-                      <CompanySelect value={profileDraft.manufacturerId} manufacturers={state.manufacturers} onChange={(id) => setProfileDraft({ ...profileDraft, manufacturerId: id })} />
-                    </label>
-                    <SettingsInput label="שם פרופיל" value={profileDraft.name} onChange={(v) => setProfileDraft({ ...profileDraft, name: v })} />
-                    <SettingsInput label="מחיר למ״ר" value={profileDraft.unitPrice} onChange={(v) => setProfileDraft({ ...profileDraft, unitPrice: v })} inputMode="numeric" />
-                    <p className="text-xs text-slate-500">הסדרה, סוג הפתיחה, התוספות ונוסחאות החיתוך מקטלוג קליל / אלומיל מזוהים מהשם — ואפשר לתקן אותם ברשימה.</p>
-                    <div className="flex justify-end gap-2 pt-1">
-                      <button type="button" className="btn btn-secondary" onClick={closeProfileDialog}>
-                        ביטול
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        onClick={() => {
-                          if (profileDraft.id) saveProfileEdit();
-                          else addProfile();
-                          setProfileDialogOpen(false);
-                        }}
-                      >
-                        {profileDraft.id ? "שמירה" : "הוספת פרופיל"}
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                </>
               )}
 
-              <ProfileDuplicatesCard state={state} setState={setState} />
-
+              {catalogTab === "checks" && (
+                <>
               <ProfileMarketToolbar
                 state={state}
                 setState={setState}
@@ -2546,225 +2550,11 @@ export default function App() {
                 onOpenProfile={openProfileSpec}
               />
 
-              <div className="border rounded-lg overflow-x-auto">
-                <table className="w-full min-w-[1040px] text-sm table-fixed">
-                  <colgroup>
-                    <col className="w-[28%]" />
-                    <col className="w-[11rem]" />
-                    <col className="w-[7.5rem]" />
-                    <col className="w-[9.5rem]" />
-                    <col className="w-[11rem]" />
-                    <col className="w-[8.5rem]" />
-                    <col className="w-[4.5rem]" />
-                  </colgroup>
-                  <thead className="bg-slate-50">
-                    <tr>
-                      <ThSettings>שם</ThSettings>
-                      <ThSettings>מפרט וחיתוך</ThSettings>
-                      <ThSettings>מחיר למ״ר</ThSettings>
-                      <ThSettings>עלות למ״ר</ThSettings>
-                      <ThSettings>מחיר שוק למ״ר</ThSettings>
-                      <ThSettings>חברה</ThSettings>
-                      <ThSettings>פעולות</ThSettings>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {state.profiles.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={7}
-                          className="py-6 text-center text-slate-500"
-                        >
-                          אין פרופילים
-                        </td>
-                      </tr>
-                    ) : (
-                      groupProfilesByManufacturer(state.profiles, state.manufacturers).flatMap((group) => [
-                        <tr key={`group-${group.manufacturer?.id ?? "none"}`} className="border-t bg-slate-100/70">
-                          <td colSpan={7} className="px-3 py-2">
-                            <div className="flex items-center gap-2">
-                              {group.manufacturer ? (
-                                <>
-                                  <ManufacturerBadge manufacturer={group.manufacturer} className="h-6" />
-                                  <span className="font-semibold text-slate-800">{group.manufacturer.name}</span>
-                                </>
-                              ) : (
-                                <span className="font-semibold text-slate-600">ללא חברה</span>
-                              )}
-                              <span className="text-xs text-slate-500">({group.profiles.length})</span>
-                            </div>
-                          </td>
-                        </tr>,
-                        ...group.profiles.flatMap((p) => {
-                        const marketStats = profileMarketStats(p, state.manufacturers, state.profileMarket[p.id]);
-                        const marketSnap = state.profileMarket[p.id];
-                        const marketOpen = expandedMarketProfile === p.id && Boolean(marketSnap);
-                        return [
-                        <tr key={p.id} id={`profile-row-${p.id}`} className="border-t">
-                          <TdSettings className="whitespace-normal">
-                            {editingProfileCell?.id === p.id && editingProfileCell?.field === "name" ? (
-                              <input
-                                type="text"
-                                className="w-full min-w-[80px] px-2 py-1 border rounded text-sm bg-white text-right"
-                                value={editingProfileValue}
-                                onChange={(e) => setEditingProfileValue(e.target.value)}
-                                onBlur={commitProfileCellEdit}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") commitProfileCellEdit();
-                                  if (e.key === "Escape") cancelProfileCellEdit();
-                                }}
-                                autoFocus
-                              />
-                            ) : (
-                              <button
-                                type="button"
-                                className="w-full text-right min-h-[28px] px-2 py-1 rounded hover:bg-slate-100"
-                                onClick={() => startProfileCellEdit(p.id, "name", p.name)}
-                              >
-                                {p.name}
-                                {p.originalName && p.originalName !== p.name && (
-                                  <span className="block text-[11px] text-slate-400 leading-tight" title="השם לפני הסידור">
-                                    {p.originalName}
-                                  </span>
-                                )}
-                                {(() => {
-                                  const series = eklienSeriesForProfile(p);
-                                  return series ? (
-                                    <span className="block text-[11px] text-sky-700 leading-tight mt-0.5" title="בשורה בהצעה המחיר מחושב במחשבון EKLIEN">
-                                      מחירון EKLIEN: {eklienPriceListSummary(series)}
-                                    </span>
-                                  ) : null;
-                                })()}
-                              </button>
-                            )}
-                          </TdSettings>
-                          <TdSettings className="whitespace-normal">
-                            <ProfileSpecSummary
-                              profile={p}
-                              expanded={expandedSpecProfile === p.id}
-                              onToggle={() => setExpandedSpecProfile((cur) => (cur === p.id ? null : p.id))}
-                            />
-                          </TdSettings>
-                          <TdSettings>
-                            {editingProfileCell?.id === p.id && editingProfileCell?.field === "unitPrice" ? (
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                className="w-full min-w-[80px] px-2 py-1 border rounded text-sm bg-white text-right"
-                                value={editingProfileValue}
-                                onChange={(e) => setEditingProfileValue(e.target.value)}
-                                onBlur={commitProfileCellEdit}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") commitProfileCellEdit();
-                                  if (e.key === "Escape") cancelProfileCellEdit();
-                                }}
-                                autoFocus
-                              />
-                            ) : (
-                              <button
-                                type="button"
-                                className="w-full text-right min-h-[28px] px-2 py-1 rounded hover:bg-slate-100"
-                                onClick={() => startProfileCellEdit(p.id, "unitPrice", p.unitPrice)}
-                              >
-                                {fmtCurrency.format(p.unitPrice)}
-                              </button>
-                            )}
-                          </TdSettings>
-                          <TdSettings className="whitespace-normal">
-                            {(() => {
-                              // EKLIEN arrives ready-made: the cost is the supplier's price-list rate, not a production estimate.
-                              const series = eklienSeriesForProfile(p);
-                              if (!series) {
-                                return (
-                                  <ProfileUnitCostCell
-                                    cost={profileCosts.get(p.id)}
-                                    expanded={expandedCostProfile === p.id}
-                                    onToggle={() => setExpandedCostProfile((cur) => (cur === p.id ? null : p.id))}
-                                  />
-                                );
-                              }
-                              const rate = (state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS).usdToIls;
-                              const cost = Math.round(series.usdPerM2 * rate);
-                              const profit = p.unitPrice - cost;
-                              return (
-                                <span className="grid gap-0.5 px-1.5 py-1" title="עלות בסיס לפי מחירון EKLIEN, בלי מינימום שטח ותוספות">
-                                  <span className="font-medium text-slate-800">{fmtCurrency.format(cost)}</span>
-                                  <span className="text-[11px] leading-tight text-slate-500">
-                                    עלות ספק ${series.usdPerM2} × {rate}
-                                    {p.unitPrice > 0 && (
-                                      <span className={profit >= 0 ? "text-emerald-700" : "text-red-600"}>
-                                        {" "}· {profit >= 0 ? "רווח" : "הפסד"} {fmtCurrency.format(Math.abs(profit))}
-                                      </span>
-                                    )}
-                                  </span>
-                                </span>
-                              );
-                            })()}
-                          </TdSettings>
-                          <TdSettings className="whitespace-normal">
-                            <ProfileMarketCell
-                              stats={marketStats}
-                              running={profileMarket.running.has(p.id)}
-                              expanded={marketOpen}
-                              onCheck={() => {
-                                setExpandedMarketProfile(p.id);
-                                void profileMarket.check([p.id]);
-                              }}
-                              onToggle={() => setExpandedMarketProfile((cur) => (cur === p.id ? null : p.id))}
-                            />
-                          </TdSettings>
-                          <TdSettings>
-                            <CompanySelect
-                              showLogo={false}
-                              value={p.manufacturerId}
-                              manufacturers={state.manufacturers}
-                              onChange={(id) => setProfileManufacturer(p.id, id)}
-                            />
-                          </TdSettings>
-                          <TdSettings>
-                            <button
-                              className="px-2 py-1.5 rounded-md bg-red-600 text-white text-xs"
-                              onClick={() => deleteProfile(p.id)}
-                            >
-                              מחיקה
-                            </button>
-                          </TdSettings>
-                        </tr>,
-                        ...(expandedSpecProfile === p.id
-                          ? [
-                              <tr key={`${p.id}-spec`}>
-                                <td colSpan={7} className="p-0">
-                                  <ProfileSpecEditor profile={p} settings={state.production.settings} onChange={(patch) => updateProfile(p.id, patch)} />
-                                </td>
-                              </tr>,
-                            ]
-                          : []),
-                        ...(expandedCostProfile === p.id && profileCosts.get(p.id)
-                          ? [
-                              <tr key={`${p.id}-cost`} className="border-t border-slate-200">
-                                <td colSpan={7} className="p-0">
-                                  <ProfileUnitCostDetails profile={p} cost={profileCosts.get(p.id)!} settings={state.production.settings} onUpdateProduction={updateProduction} />
-                                </td>
-                              </tr>,
-                            ]
-                          : []),
-                        ...(marketOpen && marketSnap
-                          ? [
-                              <tr key={`${p.id}-market`} className="border-t border-sky-100">
-                                <td colSpan={7} className="p-0">
-                                  <ProfileMarketDetails profile={p} stats={marketStats} snapshot={marketSnap} />
-                                </td>
-                              </tr>,
-                            ]
-                          : []),
-                        ];
-                        }),
-                      ])
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                </>
+              )}
 
+              {catalogTab === "addons" && (
+                <>
               {/* Shutter motors: the price list lives on the motor order page (הזמנת מנועים ← מחירון מנועים) */}
               <div className="border-t pt-4 mt-4 flex flex-wrap items-center gap-3 text-sm">
                 <div className="flex-1 min-w-[16rem]">
@@ -2919,14 +2709,8 @@ export default function App() {
                   </table>
                 </div>
               </div>
-            </div>
-            <div className="p-3 border-t flex flex-wrap gap-2">
-              <button
-                className="px-4 py-2 rounded-lg bg-slate-800 text-white"
-                onClick={closeProfilesSettings}
-              >
-                שמירה ויציאה
-              </button>
+                </>
+              )}
             </div>
           </PageView>
         )}

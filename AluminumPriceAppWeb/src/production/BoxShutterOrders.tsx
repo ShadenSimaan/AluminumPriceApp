@@ -1,10 +1,11 @@
 // הזמנת ארגזים (Open Art) and הזמנת תריסים (אור תריס) — two order sections of the job, sized from its blind frames
 // (משקופי עיוור), so nothing is typed twice. Every row shows the window number of its blind frame.
-import { FileDown } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { RollerShutterSettings, ShutterBoxSettings } from "../quote/shutterMotors";
 import type { BlindFrameRow } from "./blindFrame";
 import { boxOrderRows, orderTotal, shutterOrderRows } from "./boxShutterOrder";
 import { ils, num1 } from "./format";
+import { OrderActionBar } from "./OrderActionBar";
 import { Kpi, Section } from "./ui";
 
 const fmt2 = (n: number) => (Math.round(n * 100) / 100).toLocaleString("he-IL");
@@ -23,6 +24,8 @@ export function BoxShutterOrders({
   boxes,
   shutters,
   onExportPdf,
+  onSendWhatsapp,
+  phone,
   onOpenBlindFrames,
 }: {
   /** Each order has its own page: הזמנת ארגזים or הזמנת תריסים. */
@@ -31,6 +34,10 @@ export function BoxShutterOrders({
   boxes: ShutterBoxSettings;
   shutters: RollerShutterSettings;
   onExportPdf: (kind: "boxes" | "shutters", withPrices: boolean) => void;
+  /** Sends the supplier PDF on WhatsApp. */
+  onSendWhatsapp: (kind: "boxes" | "shutters") => void;
+  /** The supplier's phone (empty = not set). */
+  phone?: string;
   /** Opens the blind frames (where the sizes are typed). */
   onOpenBlindFrames?: () => void;
 }) {
@@ -50,24 +57,20 @@ export function BoxShutterOrders({
     </div>
   );
 
-  return only === "boxes" ? (
+  const none = only === "boxes" ? !boxRows.length : !shutterRows.length;
+  return (
+    <div className="flex flex-col gap-3 min-w-0">
+      <OrderActionBar
+        title={only === "boxes" ? "הזמנת ארגזים" : "הזמנת תריסים"}
+        extra={onOpenBlindFrames && { label: "הוספה במשקופי העיוור", shortLabel: "הוספה", icon: <Plus className="w-4 h-4 shrink-0" aria-hidden />, title: "המידות נלקחות ממשקופי העיוור — שם מוסיפים ועורכים", onClick: onOpenBlindFrames }}
+        pricedPdf={{ onClick: () => onExportPdf(only, true), disabled: none }}
+        pdf={{ onClick: () => onExportPdf(only, false), disabled: none }}
+        whatsapp={{ onClick: () => onSendWhatsapp(only), phone, setupHint: only === "boxes" ? "מחירי ארגזים" : "מחירי תריסים", disabled: none }}
+      />
+      {only === "boxes" ? (
       <Section
         title={`הזמנת ארגזים — ${boxes.supplier}`}
         subtitle={boxRuleText(boxes)}
-        actions={
-          boxRows.length > 0 && (
-            <>
-              <button type="button" className="btn btn-secondary" onClick={() => onExportPdf("boxes", true)}>
-                <FileDown className="w-4 h-4" aria-hidden />
-                PDF עם מחירים
-              </button>
-              <button type="button" className="btn btn-ghost" onClick={() => onExportPdf("boxes", false)}>
-                <FileDown className="w-4 h-4" aria-hidden />
-                PDF לספק
-              </button>
-            </>
-          )
-        }
       >
         {boxRows.length ? (
           <>
@@ -90,20 +93,6 @@ export function BoxShutterOrders({
       <Section
         title={`הזמנת תריסים — ${shutters.supplier}`}
         subtitle={shutterRuleText(shutters)}
-        actions={
-          shutterRows.length > 0 && (
-            <>
-              <button type="button" className="btn btn-secondary" onClick={() => onExportPdf("shutters", true)}>
-                <FileDown className="w-4 h-4" aria-hidden />
-                PDF עם מחירים
-              </button>
-              <button type="button" className="btn btn-ghost" onClick={() => onExportPdf("shutters", false)}>
-                <FileDown className="w-4 h-4" aria-hidden />
-                PDF לספק
-              </button>
-            </>
-          )
-        }
       >
         {shutterRows.length ? (
           <>
@@ -119,6 +108,8 @@ export function BoxShutterOrders({
         )}
         {withoutBox > 0 && shutterRows.length > 0 && <p className="text-xs text-slate-500">{withoutBox} משקופי עיוור בלי ארגז אינם בהזמנה.</p>}
       </Section>
+      )}
+    </div>
   );
 }
 

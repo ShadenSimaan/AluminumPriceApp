@@ -2,10 +2,11 @@
 // the bars drawn to scale (trim, pieces with length and item number, kerf, offcut) and the lengths to cut with their
 // direction (L = width, H = height), position and cutting shape from the Klil catalog; then the same pieces per window.
 import { useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, FileDown, Settings2 } from "lucide-react";
+import { ChevronDown, Settings2 } from "lucide-react";
 import type { ProjectCosting } from "./compute";
 import type { CostingSettings } from "./types";
 import { makatImageUrl } from "./profileImages";
+import { OrderActionBar } from "./OrderActionBar";
 import { ils, num1 } from "./format";
 import { Kpi, Section, VerifyBadge } from "./ui";
 import type { CutInfo } from "./cutShapes";
@@ -49,6 +50,8 @@ export function CuttingView({ costing, settings, onExport, onOpenSettings }: { c
   const unverified = groups.reduce((n, g) => n + g.pieces.filter((p) => p.cut?.status === "unverified").reduce((m, p) => m + p.count, 0), 0);
 
   return (
+    <div className="flex flex-col gap-3 min-w-0">
+    <OrderActionBar title="מידות חיתוך" pdf={{ label: "מידות חיתוך PDF", shortLabel: "PDF", onClick: onExport, disabled: !groups.length }} />
     <Section
       title="מידות חיתוך"
       subtitle={`מוטות ${c.stockLengthMm} מ״מ · מסור ${c.kerfMm} מ״מ · חיתוך קצוות ${c.trimMm} מ״מ מכל צד · שארית לשימוש מ-${c.minReusableMm} מ״מ`}
@@ -60,10 +63,6 @@ export function CuttingView({ costing, settings, onExport, onOpenSettings }: { c
           </button>
           <button type="button" className="btn btn-ghost" onClick={() => setOpen(open.size ? new Set() : new Set(groups.map((g) => g.key)))}>
             {open.size ? "סגירת הכל" : "פתיחת הכל"}
-          </button>
-          <button type="button" className="btn btn-primary" onClick={onExport} disabled={!groups.length}>
-            <FileDown className="w-4 h-4" aria-hidden />
-            מידות חיתוך PDF
           </button>
         </>
       }
@@ -108,6 +107,7 @@ export function CuttingView({ costing, settings, onExport, onOpenSettings }: { c
         </>
       )}
     </Section>
+    </div>
   );
 }
 

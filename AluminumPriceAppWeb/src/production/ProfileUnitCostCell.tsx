@@ -17,31 +17,6 @@ function marginTone(margin: number | null): string {
   return "text-emerald-700";
 }
 
-export function ProfileUnitCostCell({ cost, expanded, onToggle }: { cost: ProfileUnitCost | undefined; expanded: boolean; onToggle: () => void }) {
-  if (!cost || !(cost.total > 0)) {
-    return <span className="text-slate-400 px-2" title="לא ניתן לחשב עלות לפרופיל זה">—</span>;
-  }
-  const estimated = cost.estimatedTotal > 0.5;
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-expanded={expanded}
-      className="w-full text-right rounded px-1.5 py-1 hover:bg-slate-100 grid gap-0.5"
-      title="פירוט העלות למ״ר"
-    >
-      <span className="font-medium text-slate-800">
-        {estimated && <span className="text-amber-600" title="חלק מהעלות משוער">~</span>}
-        {ils.format(cost.total)}
-      </span>
-      <span className={`text-[11px] leading-tight ${marginTone(cost.margin)}`}>
-        {cost.margin == null ? "אין מחיר מכירה" : `${cost.profit >= 0 ? "רווח" : "הפסד"} ${ils.format(Math.abs(cost.profit))} · ${pct(Math.abs(cost.margin))}`}
-        <span className="text-slate-400"> {expanded ? "▲" : "▼"}</span>
-      </span>
-    </button>
-  );
-}
-
 export function ProfileUnitCostDetails({
   profile,
   cost,

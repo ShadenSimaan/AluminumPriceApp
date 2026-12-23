@@ -414,9 +414,10 @@ h3 { font-size: 1.1rem; font-weight: 700; }
   font-weight: 600;
 }
 
-/* An order's pinned actions (add / print / WhatsApp): above the phone tab bar and clear of its raised ＋ */
-.order-action-bar { bottom: calc(var(--tabbar-h) + 24px); }
-@media (min-width: 1024px) { .order-action-bar { bottom: 0; } }
+/* A job section's actions (OrderActionBar): pinned under the phone's top bar, or under the title bar of a job opened
+   on its own. Both heights are measured (useHeightVar). */
+.order-action-bar { top: var(--topbar-h, 0px); }
+@media (min-width: 1024px) { .order-action-bar { top: var(--order-toolbar-h, 0px); } }
 
 /* Totals bar of the open document: above the phone tab bar */
 .quote-totals-bar { bottom: var(--tabbar-h); }

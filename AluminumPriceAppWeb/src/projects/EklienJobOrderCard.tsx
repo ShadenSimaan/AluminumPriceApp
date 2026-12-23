@@ -1,12 +1,13 @@
 // "שליחת כל העבודה ל-EKLIEN" — on the supplier-request section of a confirmed EKLIEN job: every window as agreed
 // with the customer, the amount we pay EKLIEN (supplier prices, never the customer's), one PDF to save or send.
 import { useMemo, useState } from "react";
-import { FileDown, RefreshCw, Send } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import type { AppState, Quote } from "../types";
 import type { SupplierRequest } from "../rfq/types";
 import { DEFAULT_EKLIEN_DEFAULTS } from "../quote/eklienPricing";
 import { customerName, quoteDisplayNumber } from "../quote/status";
 import { formatRfqNumber } from "../rfq/rfqState";
+import { OrderActionBar } from "../production/OrderActionBar";
 import { supplierOrderMessage } from "../production/supplierContacts";
 import { DEFAULT_COMPANY_NAME, normalizeWhatsappPhone, sendPdfOnWhatsapp, whatsappSentMessage } from "../share/whatsapp";
 import { eklienPaymentRows, eklienPaymentTotals, refreshedEklienRequest } from "./eklienOrder";
@@ -101,6 +102,13 @@ export default function EklienJobOrderCard({
     });
 
   return (
+    <div className="flex flex-col gap-3 min-w-0" dir="rtl">
+    <OrderActionBar
+      title="הזמנת העבודה מ-EKLIEN"
+      extra={{ label: existing ? "עדכון מההצעה שאושרה" : "הכנת הבקשה מההצעה", shortLabel: existing ? "עדכון" : "הכנה", icon: <RefreshCw className="w-4 h-4 shrink-0" aria-hidden />, onClick: refresh, disabled: busy }}
+      pdf={{ label: "PDF ל-EKLIEN", onClick: savePdf, disabled: busy || !rows.length }}
+      whatsapp={{ onClick: send, phone: existing?.supplier?.phone, setupHint: "פרטי הספק בבקשה", disabled: busy || !rows.length }}
+    />
     <section className="card p-4 grid gap-3 border-2 border-sky-200" data-testid="eklien-job-order" dir="rtl">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -109,20 +117,6 @@ export default function EklienJobOrderCard({
             כל מה שסוכם עם הלקוח — מידות, כמויות, מיקום, שרטוט הפתיחה, זכוכית, גוון, פרזול, רשתות וצילונים — בקובץ אחד. בסופו דף{" "}
             <b>״סכום לתשלום ל-EKLIEN״</b> לפי מחירי הספק שחישבנו (לא המחיר ללקוח).
           </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn btn-secondary" disabled={busy} onClick={refresh}>
-            <RefreshCw className="w-4 h-4" aria-hidden />
-            {existing ? "עדכון מההצעה שאושרה" : "הכנת הבקשה מההצעה"}
-          </button>
-          <button type="button" className="btn btn-secondary" disabled={busy || !rows.length} onClick={savePdf}>
-            <FileDown className="w-4 h-4" aria-hidden />
-            PDF ל-EKLIEN
-          </button>
-          <button type="button" className="btn btn-primary" disabled={busy || !rows.length} onClick={send}>
-            <Send className="w-4 h-4" aria-hidden />
-            שליחה בוואטסאפ
-          </button>
         </div>
       </div>
 
@@ -195,6 +189,7 @@ export default function EklienJobOrderCard({
         </div>
       )}
     </section>
+    </div>
   );
 }
 

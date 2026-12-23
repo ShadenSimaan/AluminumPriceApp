@@ -33,6 +33,8 @@ import QuestionsCard from "./QuestionsCard";
 import { exportRfqPdf, openRfqPdfFolder, printRfqPdf, saveGeneratedFile } from "./rfqExport";
 import { sumSupplierCostsIls } from "./import/quotationImport";
 import type { ConvertToQuoteOptions } from "./toCustomerQuote";
+import { Save } from "lucide-react";
+import { OrderActionBar } from "../production/OrderActionBar";
 import DocumentHeader from "../brand/DocumentHeader";
 import { Btn, Card, Field, Segmented, TextArea, TextInput } from "./ui";
 import { confirmDestructive } from "../confirmDialog";
@@ -251,7 +253,7 @@ export default function RfqPage({
   const pricedCount = draft ? draft.items.filter((it) => it.supplierPrice).length : 0;
 
   return (
-    <div dir={dir} lang={lang} className="grid gap-4 w-full">
+    <div dir={dir} lang={lang} className="flex flex-col gap-4 w-full min-w-0">
       {view === "list" || !draft || !draftHere ? (
         <>
         {/* Header */}
@@ -352,8 +354,14 @@ export default function RfqPage({
         </>
       ) : (
         <>
-          {/* Actions */}
-          <section className="card p-3 sm:p-4 w-full grid gap-2 lg:sticky lg:top-0 z-30 shadow-sm">
+          <OrderActionBar
+            title={draft.projectName || d.ui.untitled}
+            add={{ label: d.ui.addItem, onClick: addItem }}
+            extra={{ label: d.ui.save, icon: <Save className="w-4 h-4 shrink-0" aria-hidden />, onClick: save }}
+            print={{ label: d.ui.printPdf, onClick: () => void runPdf("print"), disabled: busy }}
+            pdf={{ label: d.ui.exportPdf, shortLabel: "PDF", onClick: () => void runPdf("export"), disabled: busy }}
+          />
+          <section className="card p-3 sm:p-4 w-full grid gap-2 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="text-sm flex flex-wrap items-center gap-2">
                 <button type="button" className="btn btn-ghost px-2" onClick={() => setView("list")}>
@@ -375,9 +383,6 @@ export default function RfqPage({
                 </span>
               </div>
               <div className="flex flex-wrap items-end gap-2">
-                <Btn variant="primary" onClick={save}>
-                  {d.ui.save}
-                </Btn>
                 {savedVersion && (
                   <>
                     <Btn onClick={() => void duplicate(draft.id)}>{d.ui.duplicate}</Btn>
@@ -392,12 +397,6 @@ export default function RfqPage({
               <Field group label={d.ui.pdfLanguage} hint={d.ui.exportHint}>
                 <Segmented<RfqLanguage> value={pdfLang} onChange={(v) => setSettings({ pdfLanguage: v })} options={[{ value: "en", label: "English PDF" }, { value: "he", label: "PDF בעברית" }]} />
               </Field>
-              <Btn variant="success" disabled={busy} onClick={() => void runPdf("export")}>
-                {d.ui.exportPdf}
-              </Btn>
-              <Btn disabled={busy} onClick={() => void runPdf("print")}>
-                {d.ui.printPdf}
-              </Btn>
               {isTauri() && (
                 <Btn
                   onClick={async () => {
@@ -561,9 +560,6 @@ export default function RfqPage({
                 }
                 actions={
                   <>
-                    <Btn variant="primary" onClick={addItem}>
-                      + {d.ui.addItem}
-                    </Btn>
                     <Btn onClick={() => setImporting(true)}>{d.ui.importFile}</Btn>
                     <Btn onClick={() => void exportItems()}>{d.ui.exportItems}</Btn>
                   </>

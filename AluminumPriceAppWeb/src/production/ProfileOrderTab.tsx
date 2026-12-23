@@ -1,8 +1,9 @@
 // הזמנת פרופילים (order page) — whole bars per makat for the job, split by supplier (קליל / אלומיל),
 // editable before export; PDF per supplier (with or without prices) and Excel.
+import { OrderActionBar } from "./OrderActionBar";
 import { WhatsappButton } from "./WhatsappButton";
 import { useMemo, useState } from "react";
-import { FileDown, FileSpreadsheet, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { FileDown, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import type { ProjectCosting } from "./compute";
 import { bySupplier, profileOrderRows, rowCost, rowKg } from "./profileOrder";
 import type { CostingSettings, ExtraProfileRow, ProjectRecord } from "./types";
@@ -53,7 +54,21 @@ export function ProfileOrderTab({
       return { ...p, profileEdits: { ...p.profileEdits, [key]: { ...p.profileEdits[key], ...patch } } };
     });
 
+  // One order per supplier: with several (and none chosen in the filter) the bar asks which one.
+  const targets = shown.map(([k]) => k);
+  const perSupplier = (run: (supplier: string) => void) =>
+    targets.length > 1 ? { choices: targets.map((k) => ({ label: k, onClick: () => run(k) })) } : { onClick: () => targets[0] != null && run(targets[0]) };
+
   return (
+    <div className="flex flex-col gap-3 min-w-0">
+    <OrderActionBar
+      title="הזמנת חומר"
+      add={{ label: "הוספת מוטות", shortLabel: "הוספה", onClick: () => setDialog({}) }}
+      excel={{ onClick: () => onExportCsv(only || null), disabled: !rows.length }}
+      pricedPdf={{ ...perSupplier((k) => onExportPdf(k, true)), disabled: !rows.length }}
+      pdf={{ ...perSupplier((k) => onExportPdf(k, false)), disabled: !rows.length }}
+      whatsapp={{ ...perSupplier(onSendWhatsapp), phone: targets.length === 1 ? phoneFor(targets[0]) : undefined, setupHint: "הגדרות פרופילים ← ספקים", disabled: !rows.length }}
+    />
     <Section
       title="הזמנת חומר"
       subtitle={`מוטות שלמים לכל מק״ט לפי מיטוב החיתוך (מוט ${num1.format(settings.cutting.stockLengthMm / 1000)} מ׳, אלא אם הוגדר אחרת לפרופיל). העלות בפרויקט מחושבת מאותם מוטות — לא מק״ג נטו.`}
@@ -67,14 +82,6 @@ export function ProfileOrderTab({
               </option>
             ))}
           </select>
-          <button type="button" className="btn btn-secondary" onClick={() => setDialog({})}>
-            <Plus className="w-4 h-4" aria-hidden />
-            הוספת מוטות
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={() => onExportCsv(only || null)} disabled={!rows.length}>
-            <FileSpreadsheet className="w-4 h-4" aria-hidden />
-            Excel
-          </button>
         </>
       }
     >
@@ -243,5 +250,6 @@ export function ProfileOrderTab({
         />
       )}
     </Section>
+    </div>
   );
 }

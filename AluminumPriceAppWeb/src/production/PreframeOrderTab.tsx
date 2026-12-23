@@ -5,14 +5,14 @@
 // items and adjusts them; PDF / Excel for the supplier. Rows are cards, so the page works the same on a phone and on
 // the desktop.
 import { useState } from "react";
-import { ClipboardCopy, FileDown, FileSpreadsheet, FileUp, Plus, Printer, Settings2, Trash2 } from "lucide-react";
+import { ClipboardCopy, FileUp, Plus, Settings2, Trash2 } from "lucide-react";
 import { RfqModal } from "../rfq/ui";
 import type { LineItem } from "../types";
 import type { ProjectRecord } from "./types";
 import { hasShutter, newPreframeRow, preframeTotals, rowMeters, rowsFromItems, type PreframeOrder, type PreframeRow, type PreframeSides } from "./preframeOrder";
 import { PreframeShape } from "./PreframeShape";
 import { PreframeImportDialog } from "./PreframeImportDialog";
-import { WhatsappButton } from "./WhatsappButton";
+import { OrderActionBar } from "./OrderActionBar";
 import { BlindFramesSection } from "./BlindFramesSection";
 import { blindTotals, newBlindFrameRow } from "./blindFrame";
 import type { OrderSupplier } from "./types";
@@ -121,30 +121,22 @@ export function PreframeOrderTab({
   const input = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm";
 
   return (
+    <div className="flex flex-col gap-3 min-w-0">
+    <OrderActionBar
+      title="פריקסטים ומשקופי עיוור"
+      add={{ label: view === "blind" ? "הוספת משקוף עיוור" : "הוספת פריקסט", shortLabel: "הוספה", onClick: openAdd }}
+      excel={{ onClick: () => onExportCsv(true), disabled: !anything }}
+      pricedPdf={order.pricePerM > 0 || order.blindPricePerM > 0 ? { onClick: () => onExportPdf(true), disabled: !anything } : undefined}
+      print={{ onClick: onPrintPdf, disabled: !anything, title: "ה-PDF לספק, להדפסה" }}
+      pdf={{ onClick: () => onExportPdf(false), disabled: !anything }}
+      whatsapp={{ onClick: onSendWhatsapp, phone, setupHint: "ספקים (בתחתית ההזמנה)", disabled: !anything }}
+    />
     <Section
       title="הזמנת פריקסטים ומשקופי עיוור"
       subtitle={
         view === "preframes"
           ? "מסגרות שמותקנות בפתח לפני הכנסת החלון או הדלת. לכל פריקסט: רוחב, גובה, ועם סף תחתון או בלי (בלי סף = דלת)."
           : "משקופי עיוור: מידות החלון, ועם ארגז — גם רוחב וגובה הארגז (למעלה); מחובר או לא, סף תחתון וסוג העוגן. מידות הפרופילים (U, מרחק, שפה וסף) מוזנות פעם אחת לכל ההזמנה."
-      }
-      actions={
-        <>
-          <button type="button" className="btn btn-ghost" onClick={() => onExportCsv(true)} disabled={!anything}>
-            <FileSpreadsheet className="w-4 h-4" aria-hidden />
-            Excel
-          </button>
-          {(order.pricePerM > 0 || order.blindPricePerM > 0) && (
-            <button type="button" className="btn btn-secondary" onClick={() => onExportPdf(true)} disabled={!anything}>
-              <FileDown className="w-4 h-4" aria-hidden />
-              PDF עם מחירים
-            </button>
-          )}
-          <button type="button" className="btn btn-ghost" onClick={() => onExportPdf(false)} disabled={!anything}>
-            <FileDown className="w-4 h-4" aria-hidden />
-            שמירת PDF
-          </button>
-        </>
       }
     >
       {/* Which kind to order: both go on the same order and PDF */}
@@ -173,7 +165,7 @@ export function PreframeOrderTab({
         <BlindFramesSection order={order} set={set} unit={unit} adding={adding} onAddClose={() => setAdding(false)} items={items} />
       ) : (
       <>
-      {/* Adding a pre-frame: a window over the page (the button is in the bar pinned to the bottom) */}
+      {/* Adding a pre-frame: a window over the page (the button is in the bar pinned to the top) */}
       {adding && (
       <RfqModal
         dir="rtl"
@@ -263,7 +255,7 @@ export function PreframeOrderTab({
       )}
 
       {order.rows.length === 0 ? (
-        <div className="text-sm text-slate-500 text-center py-6">עדיין אין פריקסטים. מוסיפים בלחיצה על ״הוספת פריקסט״ למטה.</div>
+        <div className="text-sm text-slate-500 text-center py-6">עדיין אין פריקסטים. מוסיפים בלחיצה על ״הוספת פריקסט״ למעלה.</div>
       ) : (
         <ul className="grid gap-2">
           {order.rows.map((r, i) => (
@@ -369,23 +361,8 @@ export function PreframeOrderTab({
           <TextField value={order.notes} onCommit={(v) => set((o) => ({ ...o, notes: v }))} placeholder="מועד אספקה, צבע…" className={input} />
         </label>
       </div>
-
-      {/* Pinned to the bottom of the screen while the order scrolls: add, print, send */}
-      <div className="order-action-bar sticky z-20 -mx-4 -mb-4 mt-1 flex items-center gap-2 rounded-b-2xl border-t border-slate-200 bg-white/95 px-3 sm:px-4 py-2.5 shadow-[0_-6px_14px_rgba(15,23,42,0.07)] backdrop-blur">
-        <button type="button" className="btn btn-primary" onClick={openAdd} aria-label={view === "blind" ? "הוספת משקוף עיוור" : "הוספת פריקסט"}>
-          <Plus className="w-4 h-4" aria-hidden />
-          {/* short on a phone, so the three buttons fit on one line */}
-          <span className="sm:hidden">הוספה</span>
-          <span className="hidden sm:inline">{view === "blind" ? "הוספת משקוף עיוור" : "הוספת פריקסט"}</span>
-        </button>
-        <span className="flex-1" />
-        <button type="button" className="btn btn-secondary" onClick={onPrintPdf} disabled={!anything} title="ה-PDF לספק, להדפסה">
-          <Printer className="w-4 h-4" aria-hidden />
-          הדפסה
-        </button>
-        <WhatsappButton onClick={onSendWhatsapp} phone={phone} setupHint="ספקים (בתחתית ההזמנה)" disabled={!anything} />
-      </div>
     </Section>
+    </div>
   );
 }
 

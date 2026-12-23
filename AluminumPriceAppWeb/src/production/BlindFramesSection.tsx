@@ -207,7 +207,7 @@ export function BlindFramesSection({
         )}
       </div>
 
-      {/* Adding a frame: a window over the page (the button is in the bar pinned to the bottom) */}
+      {/* Adding a frame: a window over the page (the button is in the bar pinned to the top) */}
       {adding && (
       <RfqModal
         dir="rtl"
@@ -325,7 +325,7 @@ export function BlindFramesSection({
       )}
 
       {rows.length === 0 ? (
-        <div className="text-sm text-slate-500 text-center py-6">עדיין אין משקופי עיוור. בוחרים את האפשרויות, מזינים מידות חלון (ועם ארגז — גם את מידות הארגז) בלחיצה על ״הוספת משקוף עיוור״ למטה.</div>
+        <div className="text-sm text-slate-500 text-center py-6">עדיין אין משקופי עיוור. בוחרים את האפשרויות, מזינים מידות חלון (ועם ארגז — גם את מידות הארגז) בלחיצה על ״הוספת משקוף עיוור״ למעלה.</div>
       ) : (
         <>
         {rows.length > 1 && (

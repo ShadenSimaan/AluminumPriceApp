@@ -40,30 +40,6 @@ const TONE: Record<"ok" | "warn" | "none", string> = {
   none: "bg-slate-50 text-slate-500 border-slate-200",
 };
 
-export function ProfileSpecSummary({ profile, expanded, onToggle }: { profile: Profile; expanded: boolean; onToggle: () => void }) {
-  const spec = profile.spec;
-  const status = productionStatus(spec);
-  const facts = spec
-    ? [
-        CATEGORY_LABELS[spec.category],
-        spec.series ? [spec.series, spec.altSeries].filter(Boolean).join("/") : "",
-        spec.opening && spec.category !== "fixed" ? OPENING_LABELS[spec.opening] : "",
-      ].filter(Boolean)
-    : [];
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-expanded={expanded}
-      className="w-full text-right rounded px-1.5 py-1 hover:bg-slate-100 grid gap-1"
-      title="עריכת מפרט וקישור לחיתוך"
-    >
-      <span className="text-xs text-slate-600 leading-tight">{facts.join(" · ") || "—"}</span>
-      <span className={`inline-block w-fit rounded border px-1.5 py-0.5 text-[11px] leading-none ${TONE[status.tone]}`}>{status.text}</span>
-    </button>
-  );
-}
-
 type PanelProps = {
   profiles: Profile[];
   manufacturers: Manufacturer[];

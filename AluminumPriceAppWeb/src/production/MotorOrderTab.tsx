@@ -1,7 +1,7 @@
 // הזמנת מנועים — one job's motors for the shutter-motor factory: per opening the shutter size and weight, the
 // motor capacity (sized, or chosen by hand), cable side, control and notes; PDF / Excel for the factory.
-import { WhatsappButton } from "./WhatsappButton";
-import { FileDown, FileSpreadsheet, RotateCcw, Settings2, Trash2 } from "lucide-react";
+import { OrderActionBar } from "./OrderActionBar";
+import { RotateCcw, Settings2, Trash2 } from "lucide-react";
 import type { Quote } from "../types";
 import type { ShutterMotorSettings } from "../quote/shutterMotors";
 import { MOTOR_CONTROL_LABELS, MOTOR_SIDE_LABELS, motorOrderRows, motorOrderTotal, motorsByCapacity, type MotorControl, type MotorEdit, type MotorSide } from "./motorOrder";
@@ -46,6 +46,14 @@ export function MotorOrderTab({
     });
 
   return (
+    <div className="flex flex-col gap-3 min-w-0">
+    <OrderActionBar
+      title="הזמנת מנועים"
+      excel={{ onClick: () => onExportCsv(true), disabled: !rows.length }}
+      pricedPdf={{ onClick: () => onExportPdf(true), disabled: !rows.length }}
+      pdf={{ onClick: () => onExportPdf(false), disabled: !rows.length }}
+      whatsapp={{ onClick: onSendWhatsapp, phone: motors.supplierPhone, setupHint: "מחירון מנועים (טלפון הספק)", disabled: !rows.length }}
+    />
     <Section
       title={`הזמנת מנועים — ${motors.supplier}`}
       subtitle={`מנוע לכל פתח שסומנה בו תוספת מנוע בהצעה · משקל = רוחב × גובה × ${motors.kgPerM2} ק״ג/מ״ר · המנוע הקטן שמרים אותו`}
@@ -55,19 +63,6 @@ export function MotorOrderTab({
             <Settings2 className="w-4 h-4" aria-hidden />
             מחירון מנועים ותריסים
           </button>
-          <button type="button" className="btn btn-ghost" onClick={() => onExportCsv(true)} disabled={!rows.length}>
-            <FileSpreadsheet className="w-4 h-4" aria-hidden />
-            Excel
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={() => onExportPdf(true)} disabled={!rows.length}>
-            <FileDown className="w-4 h-4" aria-hidden />
-            PDF עם מחירים
-          </button>
-          <button type="button" className="btn btn-primary" onClick={() => onExportPdf(false)} disabled={!rows.length}>
-            <FileDown className="w-4 h-4" aria-hidden />
-            PDF למפעל
-          </button>
-          <WhatsappButton onClick={onSendWhatsapp} phone={motors.supplierPhone} setupHint="מחירון מנועים (טלפון הספק)" disabled={!rows.length} label="וואטסאפ למפעל" />
         </>
       }
     >
@@ -237,5 +232,6 @@ export function MotorOrderTab({
         </>
       )}
     </Section>
+    </div>
   );
 }

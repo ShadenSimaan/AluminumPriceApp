@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach } from "vitest";
 import { eklienDetails, applyEklienSettings, computeEklienQuote, defaultEklienConfig, DEFAULT_EKLIEN_DEFAULTS, type EklienLineConfig } from "../eklienPricing";
 import { eklienCustomerCatalog, eklienOptions, eklienOptionsForSeries, eklienSelectedOptionIds, eklienSupplierSpec } from "../eklienOptions";
 import { boxOrderRows, shutterOrderRows, blindRowsFromItems } from "../../production/boxShutterOrder";
-import { DEFAULT_ROLLER_SHUTTERS, DEFAULT_SHUTTER_BOXES, motorsForSupplier, normalizeShutterMotors } from "../shutterMotors";
+import { DEFAULT_ROLLER_SHUTTERS, DEFAULT_SHUTTER_BOXES, boxShutterPhone, motorsForSupplier, normalizeShutterMotors } from "../shutterMotors";
 import { newBlindFrameRow } from "../../production/blindFrame";
 import type { LineItem } from "../../types";
 
@@ -116,5 +116,15 @@ describe("boxes and shutters from the blind frames", () => {
     expect(motorsForSupplier(s, "g")).toMatchObject({ supplier: "Graziani", capacities: [{ maxKg: 30, price: 410, model: "G30" }] });
     expect(motorsForSupplier(s, undefined).capacities[0].price).toBe(500);
     expect(s.boxes.pricePerM).toBe(237);
+  });
+
+  it("box / shutter orders go to the supplier's own phone, else to the motor supplier of the same name", () => {
+    const base = normalizeShutterMotors({ capacities: [{ maxKg: 20, price: 500 }], supplier: "אור תריס", supplierPhone: "050-0000001" });
+    expect(boxShutterPhone(base, "shutters")).toBe("050-0000001");
+    expect(boxShutterPhone(base, "boxes")).toBe(""); // Open Art is not the motor supplier
+    expect(base.rollerShutters).not.toHaveProperty("phone"); // saved settings stay as they were until a phone is typed
+    const own = normalizeShutterMotors({ ...base, rollerShutters: { ...base.rollerShutters, phone: "050-0000002" }, boxes: { ...base.boxes, phone: "050-0000003" } });
+    expect(boxShutterPhone(own, "shutters")).toBe("050-0000002");
+    expect(boxShutterPhone(own, "boxes")).toBe("050-0000003");
   });
 });

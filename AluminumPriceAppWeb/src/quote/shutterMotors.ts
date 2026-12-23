@@ -50,10 +50,10 @@ export type ShutterMotorSettings = {
 export type MotorSupplier = { id: string; name: string; capacities: MotorCapacity[]; phone: string; email: string };
 
 /** Shutter boxes: width = blind-frame width − widthDeductCm, height = blind-frame height − heightDeductCm; priced per running metre of the width (at least minM per box). */
-export type ShutterBoxSettings = { supplier: string; pricePerM: number; minM: number; widthDeductCm: number; heightDeductCm: number };
+export type ShutterBoxSettings = { supplier: string; pricePerM: number; minM: number; widthDeductCm: number; heightDeductCm: number; phone?: string };
 
 /** Roller shutters: width = blind-frame width − widthDeductMm, height = blind-frame (side) height + heightAddCm; priced per m². */
-export type RollerShutterSettings = { supplier: string; pricePerM2: number; widthDeductMm: number; heightAddCm: number };
+export type RollerShutterSettings = { supplier: string; pricePerM2: number; widthDeductMm: number; heightAddCm: number; phone?: string };
 
 export const DEFAULT_MOTOR_SUPPLIERS: MotorSupplier[] = [
   { id: "graziani", name: "גריציאני (Graziani)", capacities: [], phone: "", email: "" },
@@ -62,6 +62,14 @@ export const DEFAULT_MOTOR_SUPPLIERS: MotorSupplier[] = [
 
 export const DEFAULT_SHUTTER_BOXES: ShutterBoxSettings = { supplier: "Open Art", pricePerM: 237, minM: 1, widthDeductCm: 4.3, heightDeductCm: 7 };
 export const DEFAULT_ROLLER_SHUTTERS: RollerShutterSettings = { supplier: "אור תריס", pricePerM2: 460, widthDeductMm: 17, heightAddCm: 3 };
+
+/** WhatsApp phone of the box / shutter supplier: its own, else the phone of the motor supplier with the same name (אור תריס). */
+export function boxShutterPhone(s: ShutterMotorSettings, which: "boxes" | "shutters"): string {
+  const { supplier, phone } = which === "boxes" ? s.boxes : s.rollerShutters;
+  if (phone?.trim()) return phone.trim();
+  const key = (x: string) => x.trim().toLocaleLowerCase("he");
+  return [{ name: s.supplier, phone: s.supplierPhone }, ...s.suppliers].find((x) => key(x.name) === key(supplier) && x.phone.trim())?.phone.trim() ?? "";
+}
 
 /** The motor settings a job orders with: the main list, or one of the other suppliers' (id from the job). */
 export function motorsForSupplier(s: ShutterMotorSettings, supplierId: string | undefined): ShutterMotorSettings {
@@ -217,12 +225,14 @@ export function normalizeShutterMotors(raw: unknown): ShutterMotorSettings {
       minM: num(b.minM, db.minM),
       widthDeductCm: num(b.widthDeductCm, db.widthDeductCm),
       heightDeductCm: num(b.heightDeductCm, db.heightDeductCm),
+      ...(str(b.phone) ? { phone: str(b.phone) } : {}),
     },
     rollerShutters: {
       supplier: str(rs.supplier, dr.supplier) || dr.supplier,
       pricePerM2: num(rs.pricePerM2, dr.pricePerM2),
       widthDeductMm: num(rs.widthDeductMm, dr.widthDeductMm),
       heightAddCm: num(rs.heightAddCm, dr.heightAddCm),
+      ...(str(rs.phone) ? { phone: str(rs.phone) } : {}),
     },
   };
 }

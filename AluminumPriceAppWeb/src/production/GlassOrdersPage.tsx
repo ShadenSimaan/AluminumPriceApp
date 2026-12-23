@@ -2,8 +2,8 @@
 // here: one order per job (or a stand-alone order), with the factory's details, the supply date, the finished
 // glass sizes and build-ups from the production calculation, prices for checking the factory's quote, and the
 // order as PDF / Excel / WhatsApp. Internal only.
-import { useMemo, useState } from "react";
-import { ArrowRight, Check, ClipboardCopy, FileDown, FileSpreadsheet, MessageCircle, Plus, RefreshCw, Settings2, Trash2, Truck } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { ArrowRight, Check, ClipboardCopy, Plus, RefreshCw, Settings2, Trash2, Truck } from "lucide-react";
 import { CustomerPicker } from "./CustomerPicker";
 import type { OrderKind } from "./ProductionPage";
 import { jobsFor, useCustomerJobs } from "./customerJobs";
@@ -28,6 +28,7 @@ import {
   orderTotals,
 } from "./glassOrders";
 import { productionFilename, saveCsv, saveProductionPdf } from "./exports";
+import { OrderActionBar, scrollToLast, useHeightVar } from "./OrderActionBar";
 import { ils, num2 } from "./format";
 import type { CostingSettings, GlassOrder, GlassOrderLine, GlassOrderStatus, GlassSupplierContact, ProductionState } from "./types";
 import { effectiveCatalog, newProject } from "./catalog";
@@ -353,6 +354,8 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
     },
   });
   const locked = order.status !== "draft";
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  useHeightVar(toolbarRef, "--order-toolbar-h");
 
   const patch = (fn: (o: GlassOrder) => GlassOrder) =>
     onUpdateProduction((p) => ({ ...p, glassOrders: p.glassOrders.map((o) => (o.id === order.id ? { ...fn(o), updatedAt: Date.now() } : o)) }));
@@ -424,6 +427,28 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
     }
   }
 
+  const addLine = () => {
+    patch((o) => ({
+      ...o,
+      lines: [
+        ...o.lines,
+        {
+          id: newId(),
+          reference: String(o.lines.length + 1),
+          location: "",
+          series: "",
+          openingLabel: "",
+          widthMm: 0,
+          heightMm: 0,
+          qty: 1,
+          build: o.lines[o.lines.length - 1]?.build ?? { outer: { thickness: "4", typeId: settings.defaultGlassTypeId } },
+          notes: "",
+        },
+      ],
+    }));
+    scrollToLast("[data-glass-line]");
+  };
+
   const byBuild = orderByBuild(order, types);
   const supplierOptions = prod.glassSuppliers.filter((s) => s.name.trim());
 
@@ -451,7 +476,7 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
           </button>
         </div>
       ) : (
-      <div className="quote-toolbar lg:sticky lg:top-0 z-30 px-3 sm:px-4 py-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-sm flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div ref={toolbarRef} className="quote-toolbar lg:sticky lg:top-0 z-30 px-3 sm:px-4 py-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-sm flex flex-wrap items-center gap-x-3 gap-y-2">
         <button type="button" className="btn btn-ghost px-2" onClick={onBack} aria-label="חזרה לרשימת ההזמנות">
           <ArrowRight className="w-4 h-4" />
         </button>
@@ -471,6 +496,15 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
       {missing.bar}
       {missing.dialog}
 
+      <div className="flex flex-col gap-4 min-w-0">
+      <OrderActionBar
+        title={`הזמנת זכוכית ${orderNumberText(order)}`}
+        add={{ label: "הוספת שורת זכוכית", shortLabel: "הוספה", onClick: addLine }}
+        excel={{ onClick: exportCsv }}
+        pricedPdf={{ onClick: () => exportPdf(true), title: "עותק פנימי עם מחיר למ״ר לבדיקת הצעת המפעל" }}
+        pdf={{ onClick: () => exportPdf(false) }}
+        whatsapp={{ onClick: sendWhatsapp, phone: supplier?.phone, setupHint: "הגדרות זכוכית ← מפעלי זכוכית" }}
+      />
       <Section
         title={`הזמנה ${orderNumberText(order)}`}
         subtitle="מידות הזכוכית לכל פריט לפי כללי הסדרה. שורות, כמויות ומחירים ניתנים לעריכה."
@@ -488,21 +522,6 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
                 </option>
               ))}
             </select>
-            <button type="button" className="btn btn-secondary" onClick={exportCsv}>
-              <FileSpreadsheet className="w-4 h-4" aria-hidden />
-              Excel
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => exportPdf(true)} title="עותק פנימי עם מחיר למ״ר לבדיקת הצעת המפעל">
-              PDF פנימי עם מחירים
-            </button>
-            <button type="button" className="btn btn-primary" onClick={() => exportPdf(false)}>
-              <FileDown className="w-4 h-4" aria-hidden />
-              הזמנה למפעל PDF
-            </button>
-            <button type="button" className="btn btn-primary bg-emerald-600 hover:bg-emerald-700 border-emerald-600" onClick={sendWhatsapp} title={normalizeWhatsappPhone(supplier?.phone) ? `שליחת ההזמנה בוואטסאפ למפעל הזכוכית (${supplier?.phone})` : "שיתוף ה-PDF (וואטסאפ או כל אפליקציה). לשליחה ישר למפעל — מוסיפים טלפון בהגדרות זכוכית ← מפעלי זכוכית"}>
-              <MessageCircle className="w-4 h-4" aria-hidden />
-              וואטסאפ
-            </button>
           </>
         }
       >
@@ -644,7 +663,7 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
                 const issue = glazingIssue(l.series || undefined, l.build);
                 const review = l.needsReview || !area;
                 return [
-                  <tr key={l.id} className={`border-b border-slate-100 ${review ? "bg-amber-50/60" : ""}`}>
+                  <tr key={l.id} data-glass-line className={`border-b border-slate-100 ${review ? "bg-amber-50/60" : ""}`}>
                     <td className="py-1 px-1">
                       <TextField className="w-16" value={l.reference} onCommit={(reference) => setLine(l.id, { reference })} />
                     </td>
@@ -725,35 +744,6 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
             </tbody>
           </table>
         </div>
-        <div>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() =>
-              patch((o) => ({
-                ...o,
-                lines: [
-                  ...o.lines,
-                  {
-                    id: newId(),
-                    reference: String(o.lines.length + 1),
-                    location: "",
-                    series: "",
-                    openingLabel: "",
-                    widthMm: 0,
-                    heightMm: 0,
-                    qty: 1,
-                    build: o.lines[o.lines.length - 1]?.build ?? { outer: { thickness: "4", typeId: settings.defaultGlassTypeId } },
-                    notes: "",
-                  },
-                ],
-              }))
-            }
-          >
-            <Plus className="w-4 h-4" aria-hidden />
-            שורת זכוכית
-          </button>
-        </div>
       </Section>
 
       <Section title="סיכום לפי הרכב" subtitle="כך המפעל רואה כל סוג זכוכית פעם אחת">
@@ -804,6 +794,7 @@ function OrderEditor({ state, order, onBack, onUpdateProduction, onSettingsOpen,
           </button>
         </div>
       </Section>
+      </div>
     </div>
   );
 }

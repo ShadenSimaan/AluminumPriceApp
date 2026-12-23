@@ -303,3 +303,9 @@ glass split), the line is built from the drawing instead of only from the templa
 - Every production PDF is A4 portrait with large print (`pdf/docKit.ts`: sizes are enlarged by `TEXT_SCALE`; tables keep
   words and numbers whole and shrink only when the columns cannot fit). `__tests__/portraitPdfs.test.ts` builds them all;
   run it with `PDF_SAMPLES=<folder>` to write samples to look at.
+
+## Actions at the top of every job section
+
+- `OrderActionBar.tsx` is the pinned bar of every order section (add, export, PDF, WhatsApp), always in the same order. Give a
+  new section its actions through it instead of placing buttons in the page. On narrow screens the lesser actions go to "⋯".
+- The bar must sit directly in a `flex flex-col` parent that holds the whole section, otherwise it scrolls away with its parent.

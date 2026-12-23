@@ -1,7 +1,7 @@
 // הזמנת פרזול ואביזרים — the hardware a job needs (from the hardware rules: series + opening type, per sash /
 // item / metre), grouped for the supplier, with photos; quantities and prices editable per job.
-import { WhatsappButton } from "./WhatsappButton";
-import { FileDown, FileSpreadsheet, RotateCcw, Settings2, Trash2 } from "lucide-react";
+import { OrderActionBar } from "./OrderActionBar";
+import { RotateCcw, Settings2, Trash2 } from "lucide-react";
 import type { ProjectCosting } from "./compute";
 import type { ProjectRecord } from "./types";
 import { Section, NumberField, TextField, VerifyBadge } from "./ui";
@@ -35,26 +35,19 @@ export function HardwareOrderTab({
     updateProject((p) => ({ ...p, hardwareEdits: { ...p.hardwareEdits, [key]: { ...p.hardwareEdits[key], ...patch } } }));
   const removed = Object.values(project.hardwareEdits).filter((e) => e.removed).length;
   const total = costing.hardware.reduce((s, h) => s + h.qty * h.unitPrice, 0);
+  const none = !costing.hardware.length;
   return (
+    <div className="flex flex-col gap-3 min-w-0">
+    <OrderActionBar
+      title="הזמנת פרזול ואביזרים"
+      excel={{ onClick: () => onExportCsv(false), disabled: none }}
+      pricedPdf={{ onClick: () => onExportPdf(true), disabled: none, title: "כולל מחירי קנייה — לשימוש פנימי" }}
+      pdf={{ onClick: () => onExportPdf(false), disabled: none }}
+      whatsapp={{ onClick: onSendWhatsapp, phone: supplierPhone, setupHint: "הגדרות פרזול ← ספקים", disabled: none }}
+    />
     <Section
       title="הזמנת פרזול ואביזרים מרוכזת"
       subtitle="מחושב לפי כללי הפרזול (סדרה + סוג פתיחה) ומספר הכנפיים בכל פריט. כמויות ומחירים ניתנים לעריכה."
-      actions={
-        <>
-          <button type="button" className="btn btn-secondary" onClick={() => onExportCsv(false)}>
-            <FileSpreadsheet className="w-4 h-4" aria-hidden />
-            Excel
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={() => onExportPdf(true)} title="כולל מחירי קנייה — לשימוש פנימי">
-            PDF פנימי עם מחירים
-          </button>
-          <button type="button" className="btn btn-primary" onClick={() => onExportPdf(false)}>
-            <FileDown className="w-4 h-4" aria-hidden />
-            הזמנה לספק PDF
-          </button>
-          <WhatsappButton onClick={onSendWhatsapp} phone={supplierPhone} setupHint="הגדרות פרזול ← ספקים" disabled={!costing.hardware.length} />
-        </>
-      }
     >
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <label className="flex items-center gap-2">
@@ -145,6 +138,7 @@ export function HardwareOrderTab({
         מחיר שנערך כאן חל על הפרויקט הזה בלבד. מחיר קבוע לכל הפרויקטים מגדירים בהגדרות הפרזול. ההזמנה לספק לא כוללת מחירים.
       </div>
     </Section>
+    </div>
   );
 }
 

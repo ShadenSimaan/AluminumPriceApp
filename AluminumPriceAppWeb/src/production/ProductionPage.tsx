@@ -1,13 +1,12 @@
 // פרויקט — ייצור ועלויות: per-quotation costing, profitability, glass order, hardware order and
 // profile cutting optimisation. Internal only; nothing here reaches customer documents.
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
   Calculator,
   ChevronDown,
   ChevronLeft,
-  FileDown,
   Hammer,
   Layers,
   PanelsTopLeft,
@@ -34,6 +33,7 @@ import { useMissingData } from "./useMissingData";
 import type { ProductionState, ProjectRecord, TemplateDef } from "./types";
 import { GLASS_ORDER_STATUS_LABELS, orderNumberText } from "./glassOrders";
 import { Kpi, NumberField, Section, TextField } from "./ui";
+import { OrderActionBar, scrollToLast, useHeightVar } from "./OrderActionBar";
 import { ils, num1, num2 } from "./format";
 import { jobFolderName, productionFilename, saveProductionPdf } from "./exports";
 import { itemShapes } from "./itemShapes";
@@ -250,6 +250,13 @@ function ProjectView({
     }
   }
 
+  const addExtraCost = () => {
+    updateProject((p) => ({ ...p, extraCosts: [...p.extraCosts, { id: crypto.randomUUID(), name: "הוצאה נוספת", amount: 0 }] }));
+    scrollToLast("[data-extra-cost]");
+  };
+
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  useHeightVar(toolbarRef, "--order-toolbar-h");
   const status = quoteStatus(quote);
   // Imported ready-made job: the page may be shown to the customer, so profit and real costs stay in the hidden part.
   const readyMade = isReadyMadeJob(costing, isEklienJob(quote, state.quotes, state.profiles, state.manufacturers));
@@ -258,7 +265,7 @@ function ProjectView({
     <div className="grid gap-4 w-full min-w-0">
       {/* Header (inside a job, the job's own header is above) */}
       {!embedded && (
-      <div className="quote-toolbar lg:sticky lg:top-0 z-30 px-3 sm:px-4 py-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-sm flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div ref={toolbarRef} className="quote-toolbar lg:sticky lg:top-0 z-30 px-3 sm:px-4 py-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-sm flex flex-wrap items-center gap-x-3 gap-y-2">
         <button type="button" className="btn btn-ghost px-2" onClick={onBack} aria-label="חזרה להצעות הלקוח" title="חזרה להצעות הלקוח">
           <ArrowRight className="w-4 h-4" />
         </button>
@@ -345,17 +352,26 @@ function ProjectView({
 
       {tab === "items" && <ItemsTab costing={costing} project={project} catalog={catalog.templates} settings={settings} updateProject={updateProject} needs={needs} onComplete={missing.open} />}
       {(tab === "costs" || (tab === "internal" && readyMade)) && (
+        <div className="flex flex-col gap-4 min-w-0">
+        <OrderActionBar
+          title={tab === "internal" ? "עלויות ורווחיות פנימי" : "עלויות ורווחיות"}
+          add={tab === "internal" ? undefined : { label: "הוספת הוצאה", shortLabel: "הוספה", onClick: addExtraCost }}
+          pdf={
+            readyMade && tab === "costs"
+              ? { label: "הדפסה ללקוח PDF", shortLabel: "PDF ללקוח", onClick: () => exportPdf("customer_costs") }
+              : { label: readyMade ? "דוח פנימי PDF" : "דוח עלויות PDF", shortLabel: "PDF", onClick: () => exportPdf("cost_report") }
+          }
+        />
         <CostsTab
           key={tab}
           internal={tab === "internal"}
           costing={costing}
           project={project}
           updateProject={updateProject}
-          onExport={() => exportPdf("cost_report")}
-          onExportCustomer={() => exportPdf("customer_costs")}
           readyMade={readyMade}
           eklienMatch={readyMade ? eklienMatchRows(quote.items, state.profiles, state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS) : []}
         />
+        </div>
       )}
     </div>
   );
@@ -686,8 +702,6 @@ function CostsTab({
   costing,
   project,
   updateProject,
-  onExport,
-  onExportCustomer,
   readyMade,
   internal,
   eklienMatch,
@@ -695,8 +709,6 @@ function CostsTab({
   costing: ProjectCosting;
   project: ProjectRecord;
   updateProject: (fn: (p: ProjectRecord) => ProjectRecord) => void;
-  onExport: () => void;
-  onExportCustomer: () => void;
   readyMade: boolean;
   /** Imported job, internal tab: the real supplier prices, cost and profit. */
   internal: boolean;
@@ -739,12 +751,6 @@ function CostsTab({
           readyMade
             ? "מוצרים מוכנים מיובאים: העלות היא מחיר הספק לפני התוספת שלך, הובלה ויבוא, והתקנה — בלי אלומיניום, זכוכית ופרזול. לפני מע״מ."
             : "מחירי קנייה לפני מע״מ. ההכנסה היא סכום ההצעה אחרי הנחה ולפני מע״מ."
-        }
-        actions={
-          <button type="button" className="btn btn-primary" onClick={onExport}>
-            <FileDown className="w-4 h-4" aria-hidden />
-            {readyMade ? "דוח פנימי PDF" : "דוח עלויות PDF"}
-          </button>
         }
       >
         <div className="grid gap-1.5">
@@ -813,7 +819,7 @@ function CostsTab({
             </div>
           )}
           {project.extraCosts.map((x) => (
-            <div key={x.id} className="flex items-center gap-2">
+            <div key={x.id} data-extra-cost className="flex items-center gap-2">
               <TextField
                 className="flex-1"
                 value={x.name}
@@ -838,25 +844,15 @@ function CostsTab({
               </button>
             </div>
           ))}
-          <div>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => updateProject((p) => ({ ...p, extraCosts: [...p.extraCosts, { id: crypto.randomUUID(), name: "הוצאה נוספת", amount: 0 }] }))}
-            >
-              <Plus className="w-4 h-4" aria-hidden />
-              הוספת הוצאה
-            </button>
-          </div>
         </div>
       </Section>
   );
   if (readyMade && internal)
-    return <InternalLedger costing={costing} project={project} updateProject={updateProject} eklienMatch={eklienMatch} onExport={onExport} />;
+    return <InternalLedger costing={costing} project={project} updateProject={updateProject} eklienMatch={eklienMatch} />;
   if (readyMade)
     return (
       <div className="grid gap-4">
-        <CustomerCostsSection costing={costing} project={project} onExportCustomer={onExportCustomer} />
+        <CustomerCostsSection costing={costing} project={project} />
         {extrasSection}
       </div>
     );
@@ -945,13 +941,11 @@ function InternalLedger({
   project,
   updateProject,
   eklienMatch,
-  onExport,
 }: {
   costing: ProjectCosting;
   project: ProjectRecord;
   updateProject: (fn: (p: ProjectRecord) => ProjectRecord) => void;
   eklienMatch: EklienMatchRow[];
-  onExport: () => void;
 }) {
   const c = costing.costs;
   const match = new Map(eklienMatch.map((r) => [r.lineId, r]));
@@ -992,12 +986,6 @@ function InternalLedger({
       ]
         .filter(Boolean)
         .join(" · ")}
-      actions={
-        <button type="button" className="btn btn-primary" onClick={onExport}>
-          <FileDown className="w-4 h-4" aria-hidden />
-          דוח פנימי PDF
-        </button>
-      }
     >
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         <Kpi label="מחיר הספק (₪)" value={ils.format(c.purchased)} />
@@ -1150,7 +1138,7 @@ function CustomerMarkupSection({
 }
 
 /** The job's expenses as the customer may see them: windows at "מחיר הספק", packing, import costs, installation. */
-function CustomerCostsSection({ costing, project, onExportCustomer }: { costing: ProjectCosting; project: ProjectRecord; onExportCustomer: () => void }) {
+function CustomerCostsSection({ costing, project }: { costing: ProjectCosting; project: ProjectRecord }) {
   const view = customerCostView(costing, project);
   const rows: [string, number][] = [
     ["מחיר הספק", view.windows],
@@ -1164,12 +1152,6 @@ function CustomerCostsSection({ costing, project, onExportCustomer }: { costing:
     <Section
       title="חישוב עלויות"
       subtitle="לפני מע״מ."
-      actions={
-        <button type="button" className="btn btn-primary" onClick={onExportCustomer}>
-          <FileDown className="w-4 h-4" aria-hidden />
-          הדפסה ללקוח PDF
-        </button>
-      }
     >
       <div className="grid gap-1.5 mb-4">
         {rows.map(([label, v]) => (
