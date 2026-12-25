@@ -1,7 +1,7 @@
 // FILE: src/QuotePage.tsx
 import React, { useMemo } from "react";
 import { normalizeWhatsappPhone } from "./share/whatsapp";
-import { Calculator, FileDown, FolderOpen, Pencil, Plus, Printer, Save, Settings, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { Calculator, FileDown, FolderOpen, Mail, Pencil, Plus, Printer, Save, Settings, SlidersHorizontal, Trash2, X } from "lucide-react";
 import {
   AppState,
   LineItem,
@@ -157,6 +157,8 @@ type QuotePageProps = {
   onPrintPdf?: () => void;
   /** Opens the customer's WhatsApp chat with the PDF; shown only when the customer has a phone number. */
   onSendWhatsapp?: () => void;
+  /** Sends the PDF to the customer by email. */
+  onSendEmail?: () => void;
   /** Phone used for WhatsApp: the quote's, or the customer card's. */
   whatsappPhone?: string;
   /** When true, show PDF save folder control beside export button (Tauri only) */
@@ -425,6 +427,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
   onExportPdf,
   onPrintPdf,
   onSendWhatsapp,
+  onSendEmail,
   whatsappPhone: whatsappPhoneRaw,
   showPdfFolderControl,
   pdfSaveFolder,
@@ -1238,6 +1241,12 @@ const QuotePage: React.FC<QuotePageProps> = ({
             <WhatsappIcon className="w-4 h-4 shrink-0" />
             <span className="hidden @[860px]:inline">שליחה בוואטסאפ</span>
             <span className="hidden @[400px]:inline @[860px]:hidden">וואטסאפ</span>
+          </button>
+        )}
+        {onSendEmail && (
+          <button type="button" className="btn btn-secondary" onClick={onSendEmail} aria-label="שליחה במייל" title="שליחת ה-PDF ללקוח במייל">
+            <Mail className="w-4 h-4 shrink-0" aria-hidden />
+            <span className="hidden @[500px]:inline">מייל</span>
           </button>
         )}
         {showPdfFolderControl && onOpenPdfFolder && (

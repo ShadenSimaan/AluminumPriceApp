@@ -3,7 +3,8 @@ import MissingDataSetup from "./production/MissingDataSetup";
 import { withAutoAddons } from "./quote/productConfig";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildQuotePdfForSharing, exportQuotePdf, getPdfFilename, openPdfSaveFolder, pdfCompanyNames, printQuotePdf } from "./pdfExporter";
-import { buildWhatsappMessage, normalizeWhatsappPhone, sendPdfOnWhatsapp, whatsappSentMessage } from "./share/whatsapp";
+import { buildWhatsappMessage, DEFAULT_COMPANY_NAME } from "./share/whatsapp";
+import SendQuoteDialog, { type PreparedPdf, type SendChannel } from "./share/SendQuoteDialog";
 import { AppCurrentState, AppState, Customer, LineItem, Profile, FreeFormAddition, Addon, Quote, documentTypeLabel, normalizeDocumentType } from "./types";
 import { readStateFromFile, writeStateToFile, isTauri, getDataFilePath, SAVED_AT_KEY, chooseStartupSource, stateHasData, logDataEvent } from "./storage";
 import QuotePage from "./QuotePage";
@@ -72,15 +73,15 @@ const JOB_PAGE_TAB = { profiles: "profileOrders", hardware: "hardwareOrders", mo
 const JOB_PAGE_KIND = { profileOrders: "profiles", hardwareOrders: "hardware", motorOrders: "motors", boxOrders: "boxes", shutterOrders: "shutters", preframeOrders: "preframes", cuttingJobs: "cutting" } as const;
 
 /** The quote's phone, or the phone saved on the customer's card when the quote has none. */
-function customerPhoneFor(state: AppState): string {
-  const own = (state.current.customerPhone ?? "").trim();
+function customerContactFor(state: AppState, kind: "phone" | "email"): string {
+  const own = ((kind === "phone" ? state.current.customerPhone : state.current.customerEmail) ?? "").trim();
   if (own) return own;
   const quote = state.quotes.find((q) => q.id === state.current.quoteId);
   const name = state.current.customerName.trim();
   const customer =
     (quote && state.customers.find((c) => c.id === quote.customerId)) ||
     (name ? state.customers.find((c) => c.name.trim() === name) : undefined);
-  return (customer?.phone ?? "").trim();
+  return (customer?.[kind] ?? "").trim();
 }
 
 function parseLooseNumber(s: string): number {
@@ -1384,83 +1385,77 @@ export default function App() {
     }
   };
 
-  /**
-   * Saves the quote, exports the PDF exactly like יצוא PDF (same folder and file), and opens the customer's WhatsApp
-   * chat with that file; with no phone for the customer, shares the PDF instead.
-   */
-  const handleSendWhatsapp = async () => {
-    const phone = normalizeWhatsappPhone(customerPhoneFor(state));
-    if (!state.current.customerName.trim()) {
-      showToast("אנא הזן/י שם לקוח לפני שליחה", "error");
-      return;
-    }
-    if (!state.current.items.length && !state.current.freeFormAdditions.length) {
-      showToast("ההצעה ריקה. הוסף/י פריטים לפני שליחה.", "error");
-      return;
-    }
-    try {
-      const { nextState, quote, quoteUnchanged, error: saveError } = saveQuoteToState(state);
-      if (saveError) {
-        showToast(saveError, "error");
-        return;
+  const [sendChannel, setSendChannel] = useState<SendChannel | null>(null);
+
+  /** Sending to the customer: WhatsApp or email, in one dialog. */
+  function openSendDialog(channel: SendChannel) {
+    if (!state.current.customerName.trim()) return showToast("אנא הזן/י שם לקוח לפני שליחה", "error");
+    if (!state.current.items.length && !state.current.freeFormAdditions.length) return showToast("ההצעה ריקה. הוסף/י פריטים לפני שליחה.", "error");
+    setSendChannel(channel);
+  }
+
+  /** Saves the quote and makes its PDF exactly like יצוא PDF (same folder and file), with the text that goes with it. */
+  const preparePdfToSend = async (): Promise<PreparedPdf> => {
+    const { nextState, quote, quoteUnchanged, error: saveError } = saveQuoteToState(state);
+    if (saveError) throw new Error(saveError);
+    setState(nextState);
+    const payload = toCustomerPdfPayload(nextState.current, {
+      pdfSaveFolder: nextState.pdfSaveFolder,
+      dimensionUnit: nextState.dimensionUnit ?? "cm",
+      pdfDateMs: quote?.date,
+      quoteUnchanged: quoteUnchanged === true,
+      profiles: nextState.profiles,
+      manufacturers: nextState.manufacturers,
+      glassTypes: nextState.production.settings.glassTypes,
+      eklienDefaults: nextState.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS,
+    });
+    // Desktop: the same file as יצוא PDF, saved in the PDF folder but not opened in a viewer. Browser / phone: built
+    // in memory, so it can go to the share sheet (or be downloaded once) instead of opening a tab.
+    let savedPath: string | undefined;
+    let bytes: Uint8Array | undefined;
+    if (isTauri()) {
+      const exported = await exportQuotePdf(payload, { openAfterSave: false });
+      if (exported.success === false) {
+        throw new Error(exported.error);
       }
-      setState(nextState);
-      const payload = toCustomerPdfPayload(nextState.current, {
-        pdfSaveFolder: nextState.pdfSaveFolder,
-        dimensionUnit: nextState.dimensionUnit ?? "cm",
-        pdfDateMs: quote?.date,
-        quoteUnchanged: quoteUnchanged === true,
-        profiles: nextState.profiles,
-        manufacturers: nextState.manufacturers,
-        glassTypes: nextState.production.settings.glassTypes,
-        eklienDefaults: nextState.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS,
-      });
-      // Desktop: the same file as יצוא PDF, saved in the PDF folder but not opened in a viewer. Browser / phone: built
-      // in memory, so it can go to the share sheet (or be downloaded once) instead of opening a tab.
-      let savedPath: string | undefined;
-      let bytes: Uint8Array | undefined;
-      if (isTauri()) {
-        const exported = await exportQuotePdf(payload, { openAfterSave: false });
-        if (exported.success === false) {
-          showToast(exported.error, "error");
-          return;
-        }
-        savedPath = exported.savedPath;
-      } else {
-        const built = await buildQuotePdfForSharing(payload);
-        if (built.success === false) {
-          showToast(built.error, "error");
-          return;
-        }
-        bytes = built.bytes;
+      savedPath = exported.savedPath;
+    } else {
+      const built = await buildQuotePdfForSharing(payload);
+      if (built.success === false) {
+        throw new Error(built.error);
       }
-      const filename = getPdfFilename(
-        payload.customerName,
-        payload.pdfDateMs,
-        normalizeDocumentType(payload.documentType),
-        payload.documentNumber,
-        pdfCompanyNames(payload.items)
-      );
-      const documentType = normalizeDocumentType(nextState.current.documentType);
-      const message = buildWhatsappMessage({
-        customerName: nextState.current.customerName,
-        documentLabel: documentTypeLabel(documentType),
-        documentNumber: documentType === "payment_request" ? quote?.documentNumber : quote?.quoteNumber ?? nextState.current.quoteNumber,
-        title: nextState.current.title,
-        grandTotal: quote?.totals?.grand,
-        showTotal: nextState.current.showTotals !== false,
-        companyName: nextState.rfqSettings?.companyDefaults?.name,
-      });
-      const result = await sendPdfOnWhatsapp({ savedPath, bytes, filename, phone, message });
-      if (result.success === false) {
-        showToast(result.error, "error");
-        return;
-      }
-      showToast(whatsappSentMessage(result), "success");
-    } catch (err: any) {
-      showToast(err?.message || String(err) || "שגיאה בשליחה לוואטסאפ", "error");
+      bytes = built.bytes;
     }
+    const filename = getPdfFilename(
+      payload.customerName,
+      payload.pdfDateMs,
+      normalizeDocumentType(payload.documentType),
+      payload.documentNumber,
+      pdfCompanyNames(payload.items)
+    );
+    const documentType = normalizeDocumentType(nextState.current.documentType);
+    const message = buildWhatsappMessage({
+      customerName: nextState.current.customerName,
+      documentLabel: documentTypeLabel(documentType),
+      documentNumber: documentType === "payment_request" ? quote?.documentNumber : quote?.quoteNumber ?? nextState.current.quoteNumber,
+      title: nextState.current.title,
+      grandTotal: quote?.totals?.grand,
+      showTotal: nextState.current.showTotals !== false,
+      companyName: nextState.rfqSettings?.companyDefaults?.name,
+    });
+    const n = documentType === "payment_request" ? quote?.documentNumber : quote?.quoteNumber;
+    const company = nextState.rfqSettings?.companyDefaults?.name?.trim() || DEFAULT_COMPANY_NAME;
+    const subject = `${documentTypeLabel(documentType)}${n ? ` מס׳ ${String(n).padStart(4, "0")}` : ""} – ${company}`;
+    return { savedPath, bytes, filename, subject, message };
   };
+
+  /** A number / address corrected while sending is kept on the document and on the customer's card. */
+  function keepCustomerContact(patch: { customerPhone?: string; customerEmail?: string }) {
+    setState((s) => {
+      const saved = saveQuoteToState({ ...s, current: { ...s.current, ...patch } });
+      return saved.error ? s : saved.nextState;
+    });
+  }
 
   const handleOpenPdfFolder = async () => {
     const result = await openPdfSaveFolder(
@@ -2064,6 +2059,17 @@ export default function App() {
             onUpdateProduction={updateProduction}
           />
         )}
+        {sendChannel && (
+          <SendQuoteDialog
+            channel={sendChannel}
+            customer={state.current.customerName.trim().replace(/^לכבוד\s+/, "")}
+            phone={customerContactFor(state, "phone")}
+            email={customerContactFor(state, "email")}
+            prepare={preparePdfToSend}
+            onContact={keepCustomerContact}
+            onClose={() => setSendChannel(null)}
+          />
+        )}
         {customerForm && (
           <CustomerFormDialog
             title={customerForm.mode === "new" ? "לקוח חדש" : "עריכת פרטי לקוח"}
@@ -2138,8 +2144,9 @@ export default function App() {
             hasUnsavedChanges={hasUnsavedChanges}
             onExportPdf={handleExportPdf}
             onPrintPdf={handlePrintPdf}
-            onSendWhatsapp={handleSendWhatsapp}
-            whatsappPhone={customerPhoneFor(state)}
+            onSendWhatsapp={() => openSendDialog("whatsapp")}
+            whatsappPhone={customerContactFor(state, "phone")}
+            onSendEmail={() => openSendDialog("email")}
             showPdfFolderControl={isTauri()}
             pdfSaveFolder={state.pdfSaveFolder}
             onOpenPdfFolder={handleOpenPdfFolder}

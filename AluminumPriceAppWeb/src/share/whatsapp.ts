@@ -11,7 +11,7 @@
 
 export const DEFAULT_COMPANY_NAME = "אלום סמעאן סאמי";
 
-function isTauri(): boolean {
+export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
@@ -81,7 +81,7 @@ export function powershellEncoded(script: string): string {
   return btoa(bin);
 }
 
-async function copyFileToClipboard(filePath: string): Promise<boolean> {
+export async function copyFileToClipboard(filePath: string): Promise<boolean> {
   try {
     const { Command } = await import("@tauri-apps/plugin-shell");
     const script = `Set-Clipboard -LiteralPath '${filePath.replace(/'/g, "''")}'`;
@@ -98,7 +98,7 @@ export type WhatsappSendResult =
   | { success: false; error: string };
 
 /** A phone or tablet (where the share sheet is the way to hand a file to WhatsApp). */
-function isPhone(): boolean {
+export function isPhone(): boolean {
   return typeof navigator !== "undefined" && navigator.maxTouchPoints > 0 && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 }
 
@@ -113,18 +113,27 @@ export function whatsappSentMessage(res: { via: "desktop" | "web" | "share"; fil
   return res.fileOnClipboard ? "וואטסאפ נפתח בשיחה — ה-PDF בלוח, הדביקו (Ctrl+V) ושלחו" : "וואטסאפ נפתח בשיחה — צרפו את קובץ ה-PDF שירד ושלחו";
 }
 
-async function shareFile(bytes: Uint8Array, filename: string, message: string): Promise<"shared" | "cancelled" | "unavailable"> {
+export async function shareFile(bytes: Uint8Array, filename: string, message: string, title?: string): Promise<"shared" | "cancelled" | "unavailable"> {
   if (typeof navigator === "undefined" || !navigator.share) return "unavailable";
   const file = new File([bytes as BlobPart], filename, { type: "application/pdf" });
   if (!navigator.canShare?.({ files: [file] })) return "unavailable";
   try {
-    await navigator.share({ files: [file], text: message });
+    await navigator.share({ files: [file], text: message, ...(title ? { title } : {}) });
     return "shared";
   } catch (e) {
     if (e instanceof DOMException && e.name === "AbortError") return "cancelled";
     console.warn("Share sheet failed:", e);
     return "unavailable";
   }
+}
+
+export function downloadPdf(bytes: Uint8Array, filename: string): void {
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /**
@@ -152,15 +161,7 @@ export async function sendPdfOnWhatsapp(args: {
 
   if (!isTauri()) {
     // Browser: download the PDF (unless the export already did) and open WhatsApp Web; attach from the downloads folder.
-    if (args.bytes) {
-      const blob = new Blob([args.bytes as BlobPart], { type: "application/pdf" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = args.filename;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    }
+    if (args.bytes) downloadPdf(args.bytes, args.filename);
     window.open(links.web, "_blank", "noopener");
     return { success: true, via: "web", fileOnClipboard: false, direct };
   }
