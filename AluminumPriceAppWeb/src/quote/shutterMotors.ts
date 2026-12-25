@@ -7,6 +7,7 @@
 // Prices are the אור תריס list (Dec 2026), before VAT; all values are editable.
 
 import type { Addon } from "../types";
+import { DEFAULT_BLINDS_RATES, normalizeBlindsRates, type BlindsRates } from "./blinds";
 import type { ProfileSpec } from "./profileSpec";
 
 /** What the motor needs from a price profile. */
@@ -44,6 +45,8 @@ export type ShutterMotorSettings = {
   boxes: ShutterBoxSettings;
   /** תריסי גלילה (אור תריס), sized from the blind frames. */
   rollerShutters: RollerShutterSettings;
+  /** צילון of Klil / Alumil windows, ₪ per m² for the customer. */
+  blinds: BlindsRates;
 };
 
 /** A motor supplier besides the main price list above. Empty `capacities` = no price list yet (priced by hand). */
@@ -105,6 +108,7 @@ export const DEFAULT_SHUTTER_MOTORS: ShutterMotorSettings = {
   suppliers: DEFAULT_MOTOR_SUPPLIERS,
   boxes: DEFAULT_SHUTTER_BOXES,
   rollerShutters: DEFAULT_ROLLER_SHUTTERS,
+  blinds: DEFAULT_BLINDS_RATES,
 };
 
 /** An add-on that stands for a shutter motor ("מנוע חשמלי סומפי/נייס", "מנוע סיני"…). */
@@ -196,7 +200,7 @@ const withoutMain = (list: MotorSupplier[], main: string) => list.filter((x) => 
 export function normalizeShutterMotors(raw: unknown): ShutterMotorSettings {
   const d = DEFAULT_SHUTTER_MOTORS;
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  if (!Array.isArray(r.capacities)) return structuredClone(d);
+  if (!Array.isArray(r.capacities)) return { ...structuredClone(d), blinds: normalizeBlindsRates(r.blinds) };
   const caps = (raw: unknown) =>
     (Array.isArray(raw) ? (raw as Record<string, any>[]) : [])
       .filter((c) => c && num(c.maxKg, 0) > 0)
@@ -233,6 +237,7 @@ export function normalizeShutterMotors(raw: unknown): ShutterMotorSettings {
       heightDeductCm: num(b.heightDeductCm, db.heightDeductCm),
       ...(str(b.phone) ? { phone: str(b.phone) } : {}),
     },
+    blinds: normalizeBlindsRates(r.blinds),
     rollerShutters: {
       supplier: str(rs.supplier, dr.supplier) || dr.supplier,
       pricePerM2: num(rs.pricePerM2, dr.pricePerM2),

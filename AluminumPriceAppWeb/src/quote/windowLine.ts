@@ -1,3 +1,4 @@
+import { withBlindsPriced } from "./blinds";
 import type { Addon, LineItem, Profile } from "../types";
 import type { RfqItem } from "../rfq/types";
 import { reassignIds } from "../rfq/layout";
@@ -43,7 +44,7 @@ export function withSyncedConfiguration(item: LineItem): LineItem {
 }
 
 export function withSubtotal(item: LineItem): LineItem {
-  const synced = withSyncedConfiguration(item);
+  const synced = withBlindsPriced(withSyncedConfiguration(item));
   return { ...synced, subtotal: lineTotal(synced) };
 }
 

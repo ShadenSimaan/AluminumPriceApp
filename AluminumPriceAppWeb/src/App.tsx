@@ -27,6 +27,7 @@ import { normalizeDiscountMode, parseMoneyInput } from "./quote/pricing";
 import { finalMoney } from "./quote/agreedPrice";
 import { duplicateLineItem, lineAfterProfileSync, remapQuoteItems, withSubtotal } from "./quote/windowLine";
 import { withAutoMotor } from "./quote/shutterMotors";
+import { BLINDS_NAMES } from "./quote/blinds";
 import type { OrderKind } from "./production/ProductionPage";
 import { toCustomerPdfPayload } from "./quote/customerPayload";
 import { defaultSeriesAppendix, normalizeSeriesAppendix } from "./quote/series/settings";
@@ -2653,6 +2654,28 @@ export default function App() {
                       ניקוי
                     </button>
                   </div>
+                </div>
+
+                <div className="flex flex-wrap items-end gap-x-4 gap-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm" data-testid="blinds-rates">
+                  <div className="font-semibold text-slate-800 basis-full">צילון לחלונות קליל ו-Alumil — מחיר ללקוח למ״ר, לפני מע״מ</div>
+                  {(["manual", "electric"] as const).map((kind) => (
+                    <label key={kind} className="grid gap-1">
+                      {BLINDS_NAMES[kind]} (₪ למ״ר)
+                      <input
+                        key={state.shutterMotors.blinds[kind]}
+                        className="w-28 rounded-md border border-slate-300 bg-white px-2 py-1 tabular-nums"
+                        dir="ltr"
+                        inputMode="decimal"
+                        defaultValue={state.shutterMotors.blinds[kind]}
+                        onBlur={(e) => {
+                          const rate = parseMoneyInput(e.target.value);
+                          if (!(rate > 0)) e.target.value = String(state.shutterMotors.blinds[kind]);
+                          else if (rate !== state.shutterMotors.blinds[kind]) setState((s) => ({ ...s, shutterMotors: { ...s.shutterMotors, blinds: { ...s.shutterMotors.blinds, [kind]: rate } } }));
+                        }}
+                      />
+                    </label>
+                  ))}
+                  <div className="text-xs text-slate-500 basis-full">מחיר חדש חל על צילון שמוסיפים מעכשיו. פריטים קיימים נשארים במחיר שלהם.</div>
                 </div>
 
                 <div className="border rounded-lg overflow-x-auto">

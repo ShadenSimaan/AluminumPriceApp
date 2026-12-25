@@ -57,6 +57,8 @@ import type { WindowImportResult } from "./quote/windowImport";
 import { importWindowsFromFile, quoteLineFromWindow } from "./quote/windowImport";
 import { useHeightVar } from "./production/OrderActionBar";
 import RfqItemEditor from "./rfq/RfqItemEditor";
+import BlindsPicker from "./quote/BlindsPicker";
+import { lineBlinds, makerHasBlinds, withBlindsPriced } from "./quote/blinds";
 import { sizedMotor, withAutoMotor } from "./quote/shutterMotors";
 import RfqImportDialog from "./rfq/RfqImportDialog";
 import {
@@ -650,6 +652,12 @@ const QuotePage: React.FC<QuotePageProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-price only when the size or the motor table changes
   }, [editorWidthCm, editorHeightCm, state.shutterMotors, itemEditor.addons.length]);
 
+  // The blind (צילון) is priced per m²: its price follows the size too.
+  React.useEffect(() => {
+    setItemEditor((e) => withBlindsPriced(e));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-price only when the size changes
+  }, [editorWidthCm, editorHeightCm]);
+
   function removeCustomAddonFromEditor(id: string) {
     setItemEditor({ ...itemEditor, addons: itemEditor.addons.filter((a) => a.id !== id) });
   }
@@ -791,7 +799,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
       configuration: undefined,
       configurationNeedsReview: undefined,
       addons: itemEditor.addons
-        .filter((a) => !(a.custom && a.autoMotor))
+        .filter((a) => !(a.custom && a.autoMotor) && !a.blinds)
         .map((a) => (a.autoRule ? { ...a, checked: false, autoRule: undefined } : a)),
     });
   }
@@ -802,7 +810,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
     setItemEditor((e) => {
       // EKLIEN windows take their mechanism from the EKLIEN picker, not from the Klil / Alumil add-ons.
       if (e.eklien || activeProfile?.manufacturerId === EKLEIN_ID) {
-        const cleared = e.addons.filter((a) => !a.autoRule);
+        const cleared = e.addons.filter((a) => !a.autoRule && !a.blinds);
         return cleared.length === e.addons.length ? e : { ...e, addons: cleared };
       }
       const addons = withAutoAddons(e.addons, state.addons, e.configuration, activeProfile);
@@ -2686,6 +2694,9 @@ const QuotePage: React.FC<QuotePageProps> = ({
               </ItemStep>
               <ItemStep n={5} title="תוספות" aside="מחוץ לשרטוט · מחיר ליחידה">
               <div>
+                {(makerHasBlinds(activeProfile?.manufacturerId) || lineBlinds(itemEditor.addons)) && (
+                  <BlindsPicker line={itemEditor} rates={state.shutterMotors.blinds} onChange={setItemEditor} newId={uuid} />
+                )}
                 {itemEditor.eklien || activeProfile?.manufacturerId === EKLEIN_ID ? (
                   <p className="text-xs text-slate-500 mb-2" data-testid="eklien-addons-note">
                     המנגנונים, הרשתות, הצילונים והמנועים של EKLIEN נבחרים בחלון EKLIEN למעלה. תוספות קליל ואלומיל אינן חלות על מוצר זה.

@@ -123,6 +123,9 @@ export type Addon = {
   autoMotor?: boolean;
   /** Ticked by a configuration rule (quote/productConfig withAutoAddons); unticked again when the rule no longer holds. */
   autoRule?: "tilt_turn";
+  /** צילון of a Klil / Alumil window (quote/blinds): `price` = ratePerM2 × the window's area. */
+  blinds?: "manual" | "electric";
+  ratePerM2?: number;
   /** Unticked by hand on this line: the configuration rule does not tick it again. */
   manualOff?: boolean;
 };
