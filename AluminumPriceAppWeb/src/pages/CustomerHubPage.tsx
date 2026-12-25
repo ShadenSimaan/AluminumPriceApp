@@ -5,6 +5,7 @@ import { ArrowRight, Copy, Factory, FilePlus2, FolderOpen, Mail, MoreVertical, P
 import type { AppState } from "../types";
 import { documentTypeLabel } from "../types";
 import { quoteDisplayNumber, quoteStatus, type QuoteStatus } from "../quote/status";
+import { QuoteLogo, QuoteNameEdit } from "./QuoteIdentity";
 import QuoteStatusSelect from "./QuoteStatusSelect";
 import { isProjectQuote } from "../projects/projects";
 import { customerInitials, waLink } from "./customerUi";
@@ -22,6 +23,7 @@ export type CustomerHubProps = {
   onDuplicateQuote: (quoteId: string) => void;
   onDeleteQuote: (quoteId: string) => void;
   onSetStatus: (quoteId: string, status: QuoteStatus) => void;
+  onRename: (quoteId: string, name: string) => void;
   onDuplicateCustomer: () => void;
   onDeleteCustomer: () => void;
   onOpenPdfFolder?: () => void;
@@ -138,7 +140,8 @@ export default function CustomerHubPage(props: CustomerHubProps) {
               const isJob = isProjectQuote(q);
               return (
                 <li key={q.id} className="bg-white p-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <button type="button" className="min-w-0 flex-1 text-start" onClick={() => props.onOpenQuote(q.id)}>
+                  <div className="min-w-0 flex-1 basis-[14rem]">
+                  <button type="button" className="block w-full min-w-0 text-start" onClick={() => props.onOpenQuote(q.id)}>
                     <div className="font-semibold">
                       {documentTypeLabel(q.documentType)} <span className="tabular-nums">{quoteDisplayNumber(q)}</span>
                       {q.title?.trim() && q.title.trim() !== documentTypeLabel(q.documentType) && <span className="text-slate-500 font-normal"> · {q.title.trim()}</span>}
@@ -148,6 +151,11 @@ export default function CustomerHubPage(props: CustomerHubProps) {
                       {dateFmt.format(new Date(q.date))} · {(q.items?.length ?? 0) + (q.freeFormAdditions?.length ?? 0)} פריטים · <span className="tabular-nums">{money.format(q.totals?.grand ?? 0)}</span>
                     </div>
                   </button>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <QuoteLogo quote={q} state={state} />
+                    <QuoteNameEdit quote={q} onRename={props.onRename} />
+                  </div>
+                  </div>
                   <QuoteStatusSelect quote={q} onChange={(s) => props.onSetStatus(q.id, s)} />
                   <div className="flex items-center gap-1">
                     {isJob && props.onOpenProject && (

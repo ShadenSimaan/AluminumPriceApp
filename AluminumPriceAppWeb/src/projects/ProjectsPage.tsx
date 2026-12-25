@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { ChevronLeft, Factory, Search, Truck } from "lucide-react";
 import type { AppState } from "../types";
+import { QuoteLogo } from "../pages/QuoteIdentity";
 import { quoteDisplayNumber } from "../quote/status";
 import { customerInitials } from "../pages/customerUi";
 import { approvedAt, paidTotal, projectPayments, projectsByCustomer } from "./projects";
@@ -30,7 +31,7 @@ export default function ProjectsPage({
     return groups.filter(
       (g) =>
         [g.customer.name, g.customer.phone].filter(Boolean).join(" ").toLowerCase().includes(t) ||
-        g.projects.some((q) => quoteDisplayNumber(q).includes(t) || (q.title ?? "").toLowerCase().includes(t) || q.items.some((it) => (it.location ?? "").toLowerCase().includes(t)))
+        g.projects.some((q) => quoteDisplayNumber(q).includes(t) || `${q.title ?? ""} ${q.name ?? ""}`.toLowerCase().includes(t) || q.items.some((it) => (it.location ?? "").toLowerCase().includes(t)))
     );
   }, [groups, query]);
   const looseRequests = state.supplierRequests.filter((r) => !r.projectQuoteId && !state.quotes.some((q) => q.items.some((it) => it.supplierCost?.requestId === r.id))).length;
@@ -101,10 +102,12 @@ export default function ProjectsPage({
                           <span className="block font-medium">
                             הצעה <span className="tabular-nums">{quoteDisplayNumber(q)}</span>
                             {q.title?.trim() && q.title.trim() !== "הצעת מחיר" && <span className="text-slate-500 font-normal"> · {q.title.trim()}</span>}
+                            {q.name && <span> · {q.name}</span>}
                           </span>
                           <span className="block text-xs text-slate-500">
                             אושרה {dateFmt.format(approvedAt(q))} · {q.items.length} פריטים · <span className="tabular-nums">{money.format(value)}</span>
                           </span>
+                          <QuoteLogo quote={q} state={state} />
                           {value > 0 && (
                             <span className="mt-1.5 flex items-center gap-2">
                               <span className="h-1.5 flex-1 max-w-[10rem] rounded-full bg-slate-100 overflow-hidden">

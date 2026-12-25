@@ -82,6 +82,7 @@ export function quoteMatches(quote: Quote, customers: Customer[], query: string)
     customer?.email,
     quote.customerPhone,
     quote.customerEmail,
+    quote.name,
     quoteDisplayNumber(quote),
     String(quote.quoteNumber ?? ""),
     String(quote.documentNumber ?? ""),

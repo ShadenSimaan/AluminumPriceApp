@@ -36,6 +36,7 @@ import { createRfqItem } from "./rfq/presets";
 import type { RfqOpeningType } from "./rfq/types";
 import QuoteProductList from "./quote/QuoteProductList";
 import ManufacturerBadge from "./quote/ManufacturerBadge";
+import { QuoteNameEdit } from "./pages/QuoteIdentity";
 import { CompanySelect, ProfileOptions } from "./quote/ProfileOptions";
 import { EklienPricingPanel } from "./quote/EklienPricingPanel";
 import { EklienCatalogPanel } from "./quote/EklienCatalogPanel";
@@ -172,6 +173,7 @@ type QuotePageProps = {
   onRemapQuoteProfiles?: (mapping: Record<string, string>, opts?: { asCopy?: boolean }) => void;
   /** Saved copy of the open document (for its status). */
   savedQuote?: Quote;
+  onRenameQuote?: (quoteId: string, name: string) => void;
   onSetQuoteStatus?: (quoteId: string, status: QuoteStatus) => void;
   /** Saves the document and opens internal costing / supplier orders / cutting for it. */
   onOpenProduction?: () => void;
@@ -435,6 +437,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
   onRemapQuoteProfiles,
   savedQuote,
   onSetQuoteStatus,
+  onRenameQuote,
   onOpenProduction,
 }) => {
   const whatsappPhone = normalizeWhatsappPhone(whatsappPhoneRaw ?? state.current.customerPhone);
@@ -1180,6 +1183,14 @@ const QuotePage: React.FC<QuotePageProps> = ({
             <button type="button" className="text-lg font-semibold text-amber-700 hover:underline" onClick={() => setSection("customer")}>
               הזן/י שם לקוח
             </button>
+          )}
+          {(usedManufacturers.length > 0 || (savedQuote && onRenameQuote)) && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {usedManufacturers.map((m) => (
+                <ManufacturerBadge key={m.id} manufacturer={m} className="h-4" />
+              ))}
+              {savedQuote && onRenameQuote && <QuoteNameEdit quote={savedQuote} onRename={onRenameQuote} />}
+            </div>
           )}
         </div>
         {savedQuote && onSetQuoteStatus && (

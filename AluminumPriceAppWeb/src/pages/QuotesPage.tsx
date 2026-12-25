@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from "react";
 import { ChevronDown, ChevronLeft, FilePlus2, Phone, PhoneCall, Plus, Search, Upload } from "lucide-react";
-import type { Customer, Quote } from "../types";
+import type { AppState, Customer, Quote } from "../types";
 import { customerName, dashboardStats, FOLLOW_UP_DAYS, quoteDisplayNumber, quoteMatches, quoteStatus, QUOTE_STATUSES, statusLabel, STATUS_STYLES, type QuoteStatus } from "../quote/status";
+import { QuoteLogo, QuoteLogos } from "./QuoteIdentity";
 import QuoteStatusSelect from "./QuoteStatusSelect";
 import { customerInitials } from "./customerUi";
 import type { DraftRow } from "../customers/customerImport";
@@ -30,6 +31,8 @@ type CustomerRow = {
  * Choosing a customer opens their folder, where all their quotations and payment requests are listed.
  */
 type QuotesPageProps = {
+  /** For the company logos. */
+  state: Pick<AppState, "profiles" | "manufacturers">;
   quotes: Quote[];
   customers: Customer[];
   onOpenQuote: (id: string) => void;
@@ -43,7 +46,7 @@ type QuotesPageProps = {
 };
 
 export default function QuotesPage(props: QuotesPageProps) {
-  const { quotes, customers, onOpenQuote, onSetStatus, onOpenCustomer, onImportCustomers, onNewQuoteForCustomer } = props;
+  const { state, quotes, customers, onOpenQuote, onSetStatus, onOpenCustomer, onImportCustomers, onNewQuoteForCustomer } = props;
   const [importOpen, setImportOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<QuoteStatus | "all">("all");
@@ -165,8 +168,9 @@ export default function QuotesPage(props: QuotesPageProps) {
                     <button type="button" className="min-w-0 flex-1 text-start" onClick={() => onOpenQuote(q.id)}>
                       <span className="block font-medium truncate">{customerName(customers, q.customerId)}</span>
                       <span className="block text-xs text-slate-500">
-                        {quoteDisplayNumber(q)} · נשלחה לפני {Math.floor((now - (q.statusChangedAt ?? q.date)) / DAY)} ימים · <span dir="ltr">{money.format(q.totals?.grand ?? 0)}</span>
+                        {quoteDisplayNumber(q)}{q.name ? ` · ${q.name}` : ""} · נשלחה לפני {Math.floor((now - (q.statusChangedAt ?? q.date)) / DAY)} ימים · <span dir="ltr">{money.format(q.totals?.grand ?? 0)}</span>
                       </span>
+                      <QuoteLogo quote={q} state={state} className="h-3.5" />
                     </button>
                     {customer?.phone && (
                       <a href={`tel:${customer.phone}`} className="btn btn-secondary px-2.5 py-1.5" aria-label={`חיוג ל${customer.name}`} title={customer.phone}>
@@ -189,7 +193,7 @@ export default function QuotesPage(props: QuotesPageProps) {
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="חיפוש לפי שם, טלפון, מספר הצעה או מיקום"
+            placeholder="חיפוש לפי שם, טלפון, מספר או שם הצעה, מיקום"
             aria-label="חיפוש לקוח"
             className="w-full rounded-lg border border-slate-300 bg-white ps-9 pe-3 py-2 text-sm"
           />
@@ -251,6 +255,7 @@ export default function QuotesPage(props: QuotesPageProps) {
                         )}
                       </span>
                       {latest && <span className="block text-xs text-slate-400">עודכן {date.format(latest.date)}</span>}
+                      <QuoteLogos quotes={docs} state={state} className="h-3.5" />
                     </span>
                     <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" aria-hidden />
                   </button>

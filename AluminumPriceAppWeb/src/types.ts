@@ -235,6 +235,8 @@ export type Quote = {
   status?: "draft" | "sent" | "approved" | "rejected";
   /** When the status last changed (epoch ms); used for follow-ups and monthly figures. */
   statusChangedAt?: number;
+  /** Name given in the office to tell quotations apart ("אפשרות קליל"); never on the customer's documents. */
+  name?: string;
 };
 
 export type AppUIState = {

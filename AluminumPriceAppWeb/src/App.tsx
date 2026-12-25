@@ -228,6 +228,7 @@ function cloneQuoteForNewCustomer(
     documentNumber:
       documentType === "payment_request" ? opts?.documentNumber : undefined,
     title: documentTypeLabel(documentType),
+    ...(q.name ? { name: `${q.name} (עותק)` } : {}),
     items: q.items.map(cloneLineItemForDuplicate),
     freeFormAdditions: (q.freeFormAdditions ?? []).map((add) => ({ ...add, id: uuid() })),
   };
@@ -473,6 +474,7 @@ function saveQuoteToState(
     totals,
     status: existingQuote?.status,
     statusChangedAt: existingQuote?.statusChangedAt,
+    ...(existingQuote?.name ? { name: existingQuote.name } : {}),
   };
 
   const nextState: AppState = {
@@ -1546,6 +1548,19 @@ export default function App() {
     if (status === "approved" && q?.documentType !== "payment_request") showToast("ההצעה אושרה ונוספה לעבודות ביצוע — בקשה לספק הוכנה לבדיקה", "success");
   }
 
+  /** The office's own name for a quotation; empty removes it. */
+  function renameQuote(quoteId: string, name: string) {
+    setState((s) => ({
+      ...s,
+      quotes: s.quotes.map((q) => {
+        if (q.id !== quoteId) return q;
+        const { name: _old, ...rest } = q;
+        void _old;
+        return name ? { ...rest, name } : rest;
+      }),
+    }));
+  }
+
   /** Opens an approved job under עבודות ביצוע, on its first section (ייצור ועלויות) unless another is given. */
   function openProject(quoteId: string, section: AppTab = "jobHome") {
     const q = state.quotes.find((x) => x.id === quoteId);
@@ -2045,6 +2060,7 @@ export default function App() {
             onBack={() => (state.ui.tab === "jobHome" ? navigateTo("projects") : openSection("jobHome"))}
             onOpenQuote={openQuote}
             onSetStatus={setQuoteStatus}
+            onRename={renameQuote}
             onUpdateProduction={updateProduction}
           />
         )}
@@ -2091,6 +2107,7 @@ export default function App() {
             onNewCustomer={() => setCustomerForm({ mode: "new" })}
             onImportCustomers={importCustomers}
             onNewQuoteForCustomer={newQuoteForCustomer}
+            state={state}
             quotes={state.quotes}
             customers={state.customers}
             onOpenQuote={openQuote}
@@ -2135,6 +2152,7 @@ export default function App() {
             onRemapQuoteProfiles={remapQuoteProfiles}
             savedQuote={state.quotes.find((q) => q.id === state.current.quoteId)}
             onSetQuoteStatus={setQuoteStatus}
+            onRenameQuote={renameQuote}
             onOpenProduction={() => {
               if (state.current.quoteId) openProject(state.current.quoteId);
             }}
@@ -2193,6 +2211,7 @@ export default function App() {
               onDuplicateQuote={duplicateQuote}
               onDeleteQuote={deleteQuote}
               onSetStatus={setQuoteStatus}
+              onRename={renameQuote}
               onOpenProject={(id) => openProject(id)}
               onDuplicateCustomer={() => duplicateCustomer(state.ui.customerId!)}
               onDeleteCustomer={async () => {

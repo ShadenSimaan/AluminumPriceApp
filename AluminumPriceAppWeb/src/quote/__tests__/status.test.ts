@@ -43,6 +43,11 @@ describe("quote status", () => {
     expect(stats.followUps.map((q) => q.id)).toEqual(["sent-old"]);
   });
 
+  it("finds a quote by the name given to it", () => {
+    expect(quoteMatches(quote("a", { name: "אפשרות קליל" }), [], "קליל")).toBe(true);
+    expect(quoteMatches(quote("a"), [], "קליל")).toBe(false);
+  });
+
   it("finds quotes by customer, phone or number", () => {
     const customers: Customer[] = [{ id: "c1", name: "לכבוד משה כהן", phone: "050-1234567", createdAt: 0 }];
     const q = quote("a", { quoteNumber: 42 });

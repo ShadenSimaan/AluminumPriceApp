@@ -6,6 +6,7 @@ import type { AppState, Quote } from "../types";
 import type { AppTab } from "../shell/AppSidebar";
 import type { ProductionState, ProjectPayment } from "../production/types";
 import { newProject } from "../production/catalog";
+import { QuoteLogo, QuoteNameEdit } from "../pages/QuoteIdentity";
 import { customerName, quoteDisplayNumber } from "../quote/status";
 import { EKLIEN_HIDDEN_ORDER_PAGES, isEklienJob } from "../quote/manufacturers";
 import QuoteStatusSelect from "../pages/QuoteStatusSelect";
@@ -47,6 +48,7 @@ export default function ProjectHeader({
   onBack,
   onOpenQuote,
   onSetStatus,
+  onRename,
   onUpdateProduction,
 }: {
   state: AppState;
@@ -56,6 +58,7 @@ export default function ProjectHeader({
   onBack: () => void;
   onOpenQuote: (quoteId: string) => void;
   onSetStatus: (quoteId: string, status: QuoteStatus) => void;
+  onRename: (quoteId: string, name: string) => void;
   onUpdateProduction: (fn: (p: ProductionState) => ProductionState) => void;
 }) {
   const sections = projectSections(state, quote);
@@ -81,6 +84,10 @@ export default function ProjectHeader({
           <div className="text-lg font-bold leading-tight truncate">{customerName(state.customers, quote.customerId)}</div>
           <div className="text-xs text-slate-500 tabular-nums">
             {money.format(value)} · {paid ? <span className="text-emerald-700">התקבל {money.format(paid)}</span> : "טרם התקבל תשלום"}
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <QuoteLogo quote={quote} state={state} />
+            <QuoteNameEdit quote={quote} onRename={onRename} />
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0 ms-auto">
