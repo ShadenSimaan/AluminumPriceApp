@@ -14,7 +14,8 @@ import { PreframeShape } from "./PreframeShape";
 import { PreframeImportDialog } from "./PreframeImportDialog";
 import { OrderActionBar } from "./OrderActionBar";
 import { JobBottomBar } from "./JobBottomBar";
-import { useJobWindows, WindowSelect, WindowThumb } from "./JobWindow";
+import { JobTotals, m2Text, metersText, totalM2 } from "./JobTotals";
+import { useJobWindows, WindowPicker, WindowSelect, WindowThumb, type JobWindowInfo } from "./JobWindow";
 import { linkFrame } from "./siteMeasure";
 import { RowPrice } from "./RowPrice";
 import { BlindFramesSection } from "./BlindFramesSection";
@@ -96,8 +97,28 @@ export function PreframeOrderTab({
   });
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(0);
+  /** A window that has a pre-frame or a blind frame is taken. */
+  const frames = [...order.rows, ...order.blindRows];
+  /** The window the new pre-frame is for; its size, place and quantity fill what was not typed. */
+  const [target, setTarget] = useState<JobWindowInfo | undefined>();
+  const pick = (w: (JobWindowInfo & { left: number }) | undefined) => {
+    const old = target;
+    setTarget(w);
+    const text = (cm: number) => String(fromCm(cm, unit));
+    const next = (now: string, was: string | undefined, to: string | undefined) => (now === "" || now === was ? to ?? "" : now);
+    const item = w && items.find((it) => it.id === w.id);
+    setDraft((d) => ({
+      ...d,
+      w: next(d.w, old && text(old.widthCm), w && text(w.widthCm)),
+      h: next(d.h, old && text(old.heightCm), w && text(w.heightCm)),
+      location: next(d.location, old?.location, w?.location),
+      qty: w ? String(w.left) : "1",
+      ...(item ? { sides: (item.configuration?.category === "door" ? 3 : 4) as PreframeSides } : {}),
+    }));
+  };
   const openAdd = () => {
     setAdded(0);
+    setTarget(undefined);
     setAdding(true);
   };
   const add = () => {
@@ -108,9 +129,11 @@ export function PreframeOrderTab({
       qty: Math.max(1, Math.round(Number(draft.qty) || 1)),
       location: draft.location.trim(),
       sides: draft.sides,
-      reference: `פריקסט ${order.rows.length + 1}`,
+      reference: target ? "" : `פריקסט ${order.rows.length + 1}`,
     });
-    set((o) => ({ ...o, rows: [...o.rows, row] }));
+    const linked = target ? linkFrame(row, items.find((it) => it.id === target.id)) : row;
+    set((o) => ({ ...o, rows: [...o.rows, linked] }));
+    setTarget(undefined);
     // The sill choice is usually the same along a job: keep it for the next one.
     setDraft((d) => ({ ...d, w: "", h: "", qty: "1", location: "" }));
     setAdded((n) => n + 1);
@@ -118,7 +141,7 @@ export function PreframeOrderTab({
   };
 
   const [importOpen, setImportOpen] = useState(false);
-  const fromItems = rowsFromItems(items);
+  const fromItems = rowsFromItems(items, order.rows);
   // Adds rows (never replaces): the sizes are a starting point to adjust; a row can be deleted.
   const copyFromItems = () => set((o) => ({ ...o, rows: [...o.rows, ...fromItems] }));
 
@@ -164,6 +187,26 @@ export function PreframeOrderTab({
         ))}
       </div>
 
+      {(view === "blind" ? blind.pieces : totals.pieces) > 0 && (
+        <JobTotals
+          totals={
+            view === "blind"
+              ? [
+                  { label: "משקופי עיוור", value: String(blind.pieces) },
+                  { label: "סה״כ מ״ר פתחים", value: m2Text(totalM2(order.blindRows)) },
+                  { label: "סה״כ מטר משקוף", value: metersText(blind.meters) },
+                  { label: "סה״כ מטר U", value: metersText(blind.uMeters) },
+                  { label: "סה״כ לפני מע״מ", value: ils.format(blind.cost), note: order.blindPricePerM ? undefined : "חסר מחיר למטר רץ", tone: "price" },
+                ]
+              : [
+                  { label: "פריקסטים", value: String(totals.pieces) },
+                  { label: "סה״כ מ״ר פתחים", value: m2Text(totalM2(order.rows)) },
+                  { label: "סה״כ מטר רץ", value: metersText(totals.meters) },
+                  { label: "סה״כ לפני מע״מ", value: ils.format(totals.cost), note: order.pricePerM ? undefined : "חסר מחיר למטר רץ", tone: "price" },
+                ]
+          }
+        />
+      )}
       {view === "blind" ? (
         <BlindFramesSection order={order} set={set} unit={unit} adding={adding} onAddClose={() => setAdding(false)} items={items} />
       ) : (
@@ -195,6 +238,7 @@ export function PreframeOrderTab({
       <div className="grid gap-3">
         <div className="flex flex-col xl:flex-row gap-3 items-stretch">
           <div className="flex-1 min-w-0 grid gap-2 content-start">
+            <WindowPicker unit={unit} value={target?.id} frames={frames} sizeCm={{ width: draftRow.widthCm, height: draftRow.heightCm }} onChange={pick} />
             <div className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_6rem] gap-2">
               <label className="grid gap-1 text-sm">
                 <span className="text-slate-600">רוחב ({unitLabel})</span>
@@ -259,7 +303,7 @@ export function PreframeOrderTab({
                 <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-100 text-sm font-semibold tabular-nums shrink-0">{i + 1}</span>
                 <WindowThumb window={windows.find((w) => w.id === r.lineId)} />
                 <TextField value={r.reference} onCommit={(v) => patchRow(r.id, { reference: v })} placeholder="שם / מספר פריט" className="w-24 min-w-0 rounded-md border border-transparent hover:border-slate-200 focus:border-slate-300 px-2 py-1 font-semibold" ariaLabel="שם הפריקסט" />
-                <WindowSelect className="min-w-0 flex-1 sm:max-w-xs" value={r.lineId} onChange={(id) => set((o) => ({ ...o, rows: o.rows.map((x) => (x.id === r.id ? linkFrame(x, items.find((it) => it.id === id)) : x)) }))} />
+                <WindowSelect className="min-w-0 flex-1 sm:max-w-xs" value={r.lineId} frameId={r.id} frames={frames} onChange={(id) => set((o) => ({ ...o, rows: o.rows.map((x) => (x.id === r.id ? linkFrame(x, items.find((it) => it.id === id)) : x)) }))} />
                 <span className="hidden flex-1 sm:block" />
                 <RowPrice meters={rowMeters(r)} pricePerM={order.pricePerM} />
                 <button type="button" className="p-2 rounded-lg text-rose-600 hover:bg-rose-50" onClick={() => removeRow(r.id)} aria-label={`מחק פריקסט ${i + 1}`} title="מחק">

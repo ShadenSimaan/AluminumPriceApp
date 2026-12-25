@@ -4,12 +4,13 @@ import { useState } from "react";
 import { OrderActionBar } from "./OrderActionBar";
 import { JobWindowList } from "./JobWindow";
 import { JobBottomBar } from "./JobBottomBar";
+import { JobTotals, metersText } from "./JobTotals";
 import { AddHardwareDialog } from "./JobAddDialogs";
 import { RotateCcw, Trash2 } from "lucide-react";
 import type { HardwareNeed, ProjectCosting } from "./compute";
 import type { CostingSettings, ProjectRecord } from "./types";
 import { Section, NumberField, TextField, VerifyBadge } from "./ui";
-import { ils, ils2 } from "./format";
+import { ils, ils2, num2 } from "./format";
 import { makatImageUrl } from "./profileImages";
 
 export function HardwareOrderTab({
@@ -54,6 +55,11 @@ export function HardwareOrderTab({
   const removed = Object.values(project.hardwareEdits).filter((e) => e.removed).length;
   const total = costing.hardware.reduce((s, h) => s + h.qty * h.unitPrice, 0);
   const none = !costing.hardware.length;
+  // Seals and the like are counted in metres, everything else in pieces.
+  const byMetre = (h: HardwareNeed) => h.basis.endsWith("_m");
+  const pieces = (list: HardwareNeed[]) => list.reduce((s, h) => s + (byMetre(h) ? 0 : h.qty), 0);
+  const metres = (list: HardwareNeed[]) => list.reduce((s, h) => s + (byMetre(h) ? h.qty : 0), 0);
+  const suppliers = [...new Set(costing.hardware.map((h) => h.supplier || "ללא ספק"))].map((name) => ({ name, list: costing.hardware.filter((h) => (h.supplier || "ללא ספק") === name) }));
   const unpriced = costing.hardware.filter((h) => !h.unitPrice).length;
   return (
     <div className="flex flex-col gap-3 min-w-0">
@@ -87,6 +93,20 @@ export function HardwareOrderTab({
           </button>
         )}
       </div>
+      {!none && (
+        <JobTotals
+          totals={[
+            { label: "סוגי פריטים", value: String(costing.hardware.length) },
+            { label: "סה״כ יחידות", value: num2.format(pieces(costing.hardware)) },
+            ...(metres(costing.hardware) ? [{ label: "סה״כ מטרים", value: metersText(metres(costing.hardware)), note: "אטמים ופריטים לפי מטר" }] : []),
+            { label: "סה״כ לפני מע״מ", value: ils.format(total), note: unpriced ? `בלי ${unpriced} פריטים שחסר להם מחיר` : undefined, tone: "price" },
+          ]}
+          parts={suppliers.map((s) => ({
+            label: s.name,
+            value: [pieces(s.list) ? `${num2.format(pieces(s.list))} יח׳` : "", metres(s.list) ? metersText(metres(s.list)) : "", ils.format(s.list.reduce((n, h) => n + h.qty * h.unitPrice, 0))].filter(Boolean).join(" · "),
+          }))}
+        />
+      )}
       {costing.hardware.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-600">
           אין כללי פרזול שמתאימים לפריטי ההצעה. כללי גרציאני מוגדרים לסדרות 1700, 4300, 4500, 4900, 5500, 7000, 7300 ו-9000/9200; לסדרות
@@ -148,7 +168,7 @@ export function HardwareOrderTab({
     </Section>
     <JobBottomBar
       add={{ label: "הוספת פרזול", onClick: () => setAdding(true) }}
-      facts={[{ label: "פריטים", value: String(costing.hardware.length) }]}
+      facts={[{ label: "פריטים", value: String(costing.hardware.length) }, { label: "יחידות", value: num2.format(pieces(costing.hardware)) }]}
       total={{ label: "סה״כ לפני מע״מ", value: ils.format(total), note: unpriced ? `בלי ${unpriced} פריטים שחסר להם מחיר` : undefined }}
     />
     {adding && (

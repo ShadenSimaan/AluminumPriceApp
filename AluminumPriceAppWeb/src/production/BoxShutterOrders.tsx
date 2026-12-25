@@ -8,6 +8,7 @@ import { ils, num1 } from "./format";
 import { AddSizeDialog } from "./JobAddDialogs";
 import { JobWindow } from "./JobWindow";
 import { JobBottomBar } from "./JobBottomBar";
+import { JobTotals, m2Text, metersText, totalM2 } from "./JobTotals";
 import { OrderActionBar } from "./OrderActionBar";
 import type { ExtraSizeRow, ProjectRecord } from "./types";
 import { NumberField, Section } from "./ui";
@@ -65,6 +66,8 @@ export function BoxShutterOrders({
   const none = !rows.length;
   const patchExtra = (id: string, patch: Partial<ExtraSizeRow>) => updateProject((p) => ({ ...p, [field]: p[field]?.map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
   const one = isBoxes ? "ארגז" : "תריס";
+  const units = rows.reduce((s, r) => s + r.qty, 0);
+  const measure = rows.reduce((s, r) => s + measureOf(r) * r.qty, 0);
   return (
     <div className="flex flex-col gap-3 min-w-0">
       <OrderActionBar
@@ -86,6 +89,21 @@ export function BoxShutterOrders({
           )
         }
       >
+        {!none && (
+          <JobTotals
+            totals={[
+              { label: isBoxes ? "ארגזים" : "תריסים", value: String(units) },
+              { label: "סה״כ מ״ר", value: m2Text(isBoxes ? totalM2(rows) : measure), note: isBoxes ? "רוחב × גובה הארגז" : undefined },
+              ...(isBoxes
+                ? [
+                    { label: "סה״כ מטר לחיוב", value: metersText(measure), note: `מינימום ${num1.format(boxes.minM)} מ׳ לארגז` },
+                    { label: "סה״כ רוחב בפועל", value: metersText(rows.reduce((s, r) => s + (r.widthCm / 100) * r.qty, 0)) },
+                  ]
+                : []),
+              { label: "סה״כ לפני מע״מ", value: ils.format(orderTotal(rows)), tone: "price" },
+            ]}
+          />
+        )}
         {none ? (
           <div className="rounded-lg border border-dashed border-slate-300 p-3 text-sm text-slate-600">
             {blindRows.length ? "אין משקופי עיוור עם ארגז. מסמנים ״ארגז״ במשקוף העיוור של חלון עם תריס" : "המידות נלקחות ממשקופי העיוור של העבודה, ועדיין אין כאלה"}, או מוסיפים {one} לפי מידה בכפתור ״הוספת {one}״ למטה.
@@ -100,7 +118,7 @@ export function BoxShutterOrders({
                   <th>משקוף עיוור (ס״מ)</th>
                   <th>רוחב × גובה (ס״מ)</th>
                   <th className="num">כמות</th>
-                  <th className="num">{isBoxes ? "מ׳ לחיוב" : "שטח"}</th>
+                  <th className="num">{isBoxes ? "מ׳ לחיוב" : "סה״כ שטח"}</th>
                   <th className="num">מחיר ליח׳</th>
                   <th className="num">סה״כ</th>
                   <th />
@@ -135,7 +153,10 @@ export function BoxShutterOrders({
                     <td data-label="כמות" className="num">
                       {r.extra ? <NumberField className="w-14" value={r.qty} allowEmpty={false} ariaLabel="כמות" onCommit={(v) => patchExtra(r.id, { qty: Math.max(1, Math.round(v ?? 1)) })} /> : r.qty}
                     </td>
-                    <td data-label={isBoxes ? "מ׳ לחיוב" : "שטח"} className="num">{fmt2(measureOf(r))} {measureUnit}</td>
+                    <td data-label={isBoxes ? "מ׳ לחיוב" : "סה״כ שטח"} className="num">
+                      {fmt2(measureOf(r) * r.qty)} {measureUnit}
+                      {r.qty > 1 && <div className="text-xs text-slate-500">{fmt2(measureOf(r))} ליח׳</div>}
+                    </td>
                     <td data-label="מחיר ליח׳" className="num">{ils.format(r.unitPrice)}</td>
                     <td data-label="סה״כ" className="price">{ils.format(r.total)}</td>
                     <td>
@@ -156,8 +177,8 @@ export function BoxShutterOrders({
       <JobBottomBar
         add={{ label: `הוספת ${one}`, onClick: () => setAdding(true) }}
         facts={[
-          { label: isBoxes ? "ארגזים" : "תריסים", value: String(rows.reduce((s, r) => s + r.qty, 0)) },
-          { label: isBoxes ? "מטר לחיוב" : "מ״ר", value: fmt2(rows.reduce((s, r) => s + measureOf(r) * r.qty, 0)) },
+          { label: isBoxes ? "ארגזים" : "תריסים", value: String(units) },
+          { label: isBoxes ? "מטר לחיוב" : "מ״ר", value: fmt2(measure) },
         ]}
         total={{ label: "סה״כ לפני מע״מ", value: ils.format(orderTotal(rows)) }}
       />

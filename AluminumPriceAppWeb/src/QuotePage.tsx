@@ -15,6 +15,7 @@ import { isOpenAreaRate, lineSubAddons, lineTotal, lineUnitPrice, parseMoneyInpu
 const SUB_ADDON_PROFILE_LABEL = `↳ ${ADDITION_PROFILE_LABEL}`;
 import {
   applyProfileToLineItem,
+  withoutOtherMakersEklien,
   cloneConfiguration,
   collectQuoteProfileSources,
   withSubtotal,
@@ -682,7 +683,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
       id: prev?.id ?? uuid(),
       openingType: type,
       unit: dimensionUnit,
-      reference: sameKind ? prevRef : nextWindowReference(type, otherWindowReferences()),
+      reference: sameKind ? prevRef : nextWindowReference(type, otherWindowReferences(), prevRef),
       withDefaultSize: true,
     });
     if (hasWidth) cfg = { ...cfg, widthCm: parseLooseNumber(editor.widthCm) };
@@ -881,7 +882,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
       const p = state.profiles.find((p) => p.id === editActiveProfileId);
       if (p) {
         setEditDraft((d) => ({
-          ...d!,
+          ...withoutOtherMakersEklien(d!, p),
           profileId: p.id,
           profileName: p.name,
           unitPrice: String(p.unitPrice),
@@ -1490,7 +1491,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                 defaults={state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS}
                 onApply={(items) => updateCurrent("items", items)}
               />
-              <SupplierGapCard items={state.current.items} onApply={(items) => updateCurrent("items", items)} />
+              <SupplierGapCard key={state.current.quoteId ?? "new"} items={state.current.items} onApply={(items) => updateCurrent("items", items)} />
               {usedManufacturers.length > 0 && (
                 <div className="flex flex-wrap items-center gap-4 mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
                   <span className="text-sm text-slate-600">
@@ -3264,6 +3265,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                   }
                 />
               </div>
+              {(editDraft.eklien || state.profiles.find((p) => p.id === editActiveProfileId)?.manufacturerId === EKLEIN_ID) && (
               <EklienPricingPanel
                 line={editDraft}
                 onChange={(next) => {
@@ -3273,6 +3275,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                 defaults={state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS}
                 onOpenSettings={openProfilesSettings}
               />
+              )}
               <LabeledInput
                 label="מחיר ליח׳ ידני (אופציונלי)"
                 placeholder="השאר ריק לחישוב מנוסחה"

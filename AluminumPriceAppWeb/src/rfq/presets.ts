@@ -155,16 +155,21 @@ export function referencePrefix(category: RfqCategory): "W" | "D" {
   return category === "door" ? "D" : "W";
 }
 
-/** Next free reference (W-01, W-02 …) that does not collide with `taken` (case-insensitive). */
+/** The number of an automatic name: 5 for W-05, D-05 or W5; null for a name typed by hand ("כניסה"). */
+export function referenceNumber(reference: string): number | null {
+  const m = /^[WD][-\s]?(\d{1,4})$/i.exec(reference.trim());
+  return m ? Number(m[1]) : null;
+}
+
+export const formatReference = (prefix: "W" | "D", n: number) => `${prefix}-${String(n).padStart(2, "0")}`;
+
+/** Next free reference. Windows and doors share one running number: W-01, W-02, D-03, W-04. */
 export function nextReference(category: RfqCategory, taken: Iterable<string>): string {
-  const used = new Set<string>();
-  for (const r of taken) used.add(r.trim().toUpperCase());
-  const prefix = referencePrefix(category);
-  for (let n = 1; n < 10000; n++) {
-    const candidate = `${prefix}-${String(n).padStart(2, "0")}`;
-    if (!used.has(candidate)) return candidate;
-  }
-  return `${prefix}-${Date.now()}`;
+  const used = new Set<number | null>();
+  for (const r of taken) used.add(referenceNumber(r));
+  let n = 1;
+  while (used.has(n)) n += 1;
+  return formatReference(referencePrefix(category), n);
 }
 
 /** A new panel for this type: operable unless the type's operable-leaf count is already reached. */

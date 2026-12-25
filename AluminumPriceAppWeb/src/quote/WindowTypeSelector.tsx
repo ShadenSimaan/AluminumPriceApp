@@ -1,7 +1,7 @@
 import { buildDiagram } from "../rfq/diagram";
 import { DiagramSvg } from "../rfq/RfqDiagram";
 import { dict } from "../rfq/i18n";
-import { createRfqItem, OPENING_TYPE_DEFS } from "../rfq/presets";
+import { createRfqItem, formatReference, nextReference, OPENING_TYPE_DEFS, referenceNumber, referencePrefix } from "../rfq/presets";
 import type { RfqOpeningType } from "../rfq/types";
 
 /** Opening types arranged the way an estimator thinks about them: windows, doors, then anything else. */
@@ -22,13 +22,15 @@ function thumbFor(type: RfqOpeningType) {
   return spec;
 }
 
-/** Next free reference such as W-03 or D-01. */
-export function nextWindowReference(type: RfqOpeningType, usedReferences: string[]): string {
-  const prefix = type.includes("door") ? "D" : "W";
-  const used = new Set(usedReferences);
-  let n = 1;
-  while (used.has(`${prefix}-${String(n).padStart(2, "0")}`)) n += 1;
-  return `${prefix}-${String(n).padStart(2, "0")}`;
+/**
+ * Next free reference; windows and doors share one running number (W-01, W-02, D-03). An item that changes from
+ * window to door keeps its number (`current` W-03 → D-03).
+ */
+export function nextWindowReference(type: RfqOpeningType, usedReferences: string[], current = ""): string {
+  const category = type.includes("door") ? "door" : "window";
+  const own = referenceNumber(current);
+  if (own != null && !usedReferences.some((r) => referenceNumber(r) === own)) return formatReference(referencePrefix(category), own);
+  return nextReference(category, usedReferences);
 }
 
 /** Grouped picker of window / door types with a drawing for each, plus a "no drawing" option. */

@@ -42,7 +42,8 @@ function unpricedRequests(line: LineItem, cfg: EklienLineConfig): string[] {
 export function supplierGap(line: LineItem): SupplierGap | null {
   const cfg = line.eklien;
   const s = line.supplierCost;
-  if (!cfg || !s || (s.currency || "USD").toUpperCase() !== "USD") return null;
+  // A line with a catalog profile is priced by that profile, not by the EKLIEN calculator.
+  if (!cfg || !s || line.profileId || (s.currency || "USD").toUpperCase() !== "USD") return null;
   const base = { lineId: line.id, reference: line.configuration?.reference || s.reference || line.profileName || "" };
   const w = parseLooseNumber(line.widthCm);
   const h = parseLooseNumber(line.heightCm);
@@ -71,6 +72,18 @@ export function completeSupplierGaps(items: LineItem[]): LineItem[] {
     const extraNote = g.missing.length ? `${SUPPLIER_GAP_NOTE}: ${g.missing.join(", ")}` : `${SUPPLIER_GAP_NOTE}: הפרש שהספק לא פירט`;
     return withSubtotal(applyEklienToLine(line, { ...line.eklien, extraUsd: g.usd, extraNote }, parseLooseNumber));
   });
+}
+
+/** The differences the estimator has not been told about yet: each is shown once, and again only if its amount changes. */
+export function newSupplierGaps(items: LineItem[]): SupplierGap[] {
+  const seen = new Map(items.map((l) => [l.id, l.supplierCost?.gapSeenUsd]));
+  return supplierGaps(items).filter((g) => g.status === "missing" && seen.get(g.lineId) !== g.usd);
+}
+
+/** The estimator closed the notice: these differences are not shown again. */
+export function markSupplierGapsSeen(items: LineItem[]): LineItem[] {
+  const gaps = new Map(newSupplierGaps(items).map((g) => [g.lineId, g.usd]));
+  return items.map((l) => (l.supplierCost && gaps.has(l.id) ? { ...l, supplierCost: { ...l.supplierCost, gapSeenUsd: gaps.get(l.id) } } : l));
 }
 
 /** Back to the price-list price. */

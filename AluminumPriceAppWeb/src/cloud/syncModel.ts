@@ -7,7 +7,7 @@
 import type { AppState } from "../types";
 
 /** Never leaves the device. */
-export const DEVICE_ONLY_KEYS = new Set<string>(["current", "ui", "pdfSaveFolder", "rfqDraft", "marketSettings", "marketCache", "savedAt"]);
+export const DEVICE_ONLY_KEYS = new Set<string>(["current", "ui", "pdfSaveFolder", "rfqDraft", "marketSettings", "marketCache", "savedAt", "numberingVersion"]);
 
 /** Lists stored one record per item (each item has a string id). */
 export const RECORD_LISTS = ["customers", "quotes", "supplierRequests", "profiles", "addons", "manufacturers"] as const;

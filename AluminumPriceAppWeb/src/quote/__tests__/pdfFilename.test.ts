@@ -25,8 +25,9 @@ describe("PDF file name", () => {
 });
 
 describe("window references", () => {
-  it("numbers windows and doors separately", () => {
-    expect(nextWindowReference("sliding_window", ["W-01", "D-01"])).toBe("W-02");
-    expect(nextWindowReference("hinged_door_single", ["W-01", "D-01"])).toBe("D-02");
+  it("counts windows and doors with one running number", () => {
+    expect(nextWindowReference("sliding_window", ["W-01", "D-02"])).toBe("W-03");
+    expect(nextWindowReference("hinged_door_single", ["W-01", "D-02", "W-03"])).toBe("D-04");
+    expect(nextWindowReference("sliding_door", ["W-01", "W-02", "W-04"], "W-03")).toBe("D-03");
   });
 });

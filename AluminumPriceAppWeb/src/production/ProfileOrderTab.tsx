@@ -3,6 +3,7 @@
 import { OrderActionBar } from "./OrderActionBar";
 import { JobWindowList } from "./JobWindow";
 import { JobBottomBar } from "./JobBottomBar";
+import { JobTotals, metersText } from "./JobTotals";
 import { useMemo, useState } from "react";
 import { Pencil, RotateCcw, Trash2 } from "lucide-react";
 import type { ProjectCosting, ProfilePiece } from "./compute";
@@ -99,6 +100,15 @@ export function ProfileOrderTab({
         </div>
       ) : (
         <>
+          <JobTotals
+            totals={[
+              { label: "מק״טים", value: String(rows.length) },
+              { label: "סה״כ מוטות", value: String(totalBars) },
+              { label: "סה״כ מטרים", value: metersText(rows.reduce((s, r) => s + (r.bars * r.stockMm) / 1000, 0)), note: "אורך המוטות המלא" },
+              { label: "סה״כ משקל", value: `${num1.format(totalKg)} ק״ג` },
+              { label: "סה״כ לפני מע״מ", value: ils.format(totalCost), note: unpriced ? `בלי ${unpriced} מק״טים שחסר להם מחיר` : undefined, tone: "price" },
+            ]}
+          />
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <label className="flex items-center gap-2">
               גוון / צבע

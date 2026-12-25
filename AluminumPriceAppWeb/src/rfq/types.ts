@@ -301,7 +301,7 @@ export type RfqItem = {
   /** Derived from the insect-screen accessory when present (kept for import/compatibility) */
   insectScreen: Requirement;
   /** How the screen is drawn; absent = by the opening type (sliding panel, or fixed over the sash). */
-  screenStyle?: "sliding" | "fixed" | "folding" | "roller";
+  screenStyle?: "sliding" | "fixed" | "folding" | "roller" | "side_roller";
   /** Sliding screens beside each other (default 1). */
   screenCount?: number;
   /** General shutter requirement (legacy field; blinds/shading entries are separate) */
@@ -392,6 +392,8 @@ export type SupplierLineCost = {
   importedAt?: number;
   /** This unit's share (₪) of the supplier's packaging and inland transport, split by product cost. */
   shippingShareIls?: number;
+  /** The difference to the price list (supplier currency, per unit) the estimator already saw and closed. */
+  gapSeenUsd?: number;
   /** Filled later from the supplier request (the quote was converted before prices were kept). */
   backfilled?: boolean;
 };

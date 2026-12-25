@@ -2,6 +2,8 @@ import type { Addon, LineItem, Profile } from "../types";
 import type { RfqItem } from "../rfq/types";
 import { reassignIds } from "../rfq/layout";
 import { normalizeItemConfig } from "../rfq/presets";
+import { eklienSeriesForProfile } from "./eklienCatalog";
+import { EKLEIN_ID } from "./manufacturers";
 import { lineQuantity, lineTotal, parseLooseNumber, type PriceBasis } from "./pricing";
 
 function newId(): string {
@@ -135,10 +137,17 @@ export function collectQuoteProfileSources(items: LineItem[]): ProfileRemapSourc
   return [...map.values()];
 }
 
+/** Another company's profile was put on an EKLIEN line: its calculator selections, and the text they wrote, go with it. */
+export function withoutOtherMakersEklien(item: LineItem, profile: Profile | undefined): LineItem {
+  if (!item.eklien || !profile || profile.manufacturerId === EKLEIN_ID || eklienSeriesForProfile(profile)) return item;
+  const { eklien, ...rest } = item;
+  return rest.details && rest.details === eklien.autoDetails ? { ...rest, details: "" } : rest;
+}
+
 /** Apply a catalog profile to a line: name, m² rate, and clear manual unit price so totals follow the new rate. */
 export function applyProfileToLineItem(item: LineItem, profile: Profile): LineItem {
   return withSubtotal({
-    ...item,
+    ...withoutOtherMakersEklien(item, profile),
     profileId: profile.id,
     profileName: profile.name,
     unitPrice: String(profile.unitPrice),
@@ -158,7 +167,7 @@ export function lineAfterProfileSync(item: LineItem, profile: Profile | undefine
     if (!profile) return { ...item, profileId: undefined, profileName: undefined };
     const manual = (item.manualUnitPrice ?? "").trim();
     return withSubtotal({
-      ...item,
+      ...withoutOtherMakersEklien(item, profile),
       profileId: profile.id,
       profileName: profile.name,
       priceBasis: manual ? item.priceBasis : "per_m2",

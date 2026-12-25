@@ -194,13 +194,13 @@ export type EklienExtraId = "blindsMotor" | "extBlind" | "extBlindMotor" | "fold
 /** Other priced additions from the KLEIN configuration list (USD). */
 export const EKLIEN_EXTRAS: { id: EklienExtraId; name: string; unit: string; usd: number }[] = [
   { id: "blindsMotor", name: "מנוע לצילון בין הזכוכיות", unit: "יח׳", usd: 75 },
-  { id: "extBlind", name: "מסך גלילה חיצוני עמיד ברוח (בד פוליאסטר)", unit: "מ״ר", usd: 65 },
+  { id: "extBlind", name: "מסך הצללה חיצוני עמיד ברוח (בד פוליאסטר)", unit: "מ״ר", usd: 65 },
   { id: "extBlindMotor", name: "הפעלה חשמלית למסך החיצוני", unit: "יח׳", usd: 90 },
   { id: "foldingMesh", name: "רשת מתקפלת (פליסה)", unit: "מ״ר", usd: 70 },
   { id: "cmechWindow", name: "שדרוג פרזול CMECH לחלון", unit: "כנף", usd: 50 },
   { id: "cmechSlidingDoor", name: "שדרוג פרזול CMECH לדלת הזזה", unit: "דלת", usd: 100 },
-  { id: "retractM2", name: "רשת נגללת (דגם לפי מ״ר)", unit: "מ״ר", usd: 80 },
-  { id: "retractUnit", name: "רשת נגללת (דגם ליחידה)", unit: "יח׳", usd: 30 },
+  { id: "retractM2", name: "רשת נגללת לצד (מחיר לפי מ״ר)", unit: "מ״ר", usd: 80 },
+  { id: "retractUnit", name: "רשת נגללת לצד (מחיר קבוע ליחידה)", unit: "יח׳", usd: 30 },
 ];
 
 /**
@@ -705,7 +705,7 @@ export function computeEklienQuote(cfg: EklienLineConfig, widthCm: number, heigh
   }
   if (cfg.extBlind && areaM2 > 0) {
     const each = eklienExtraUsd("extBlind");
-    parts.push({ label: `מסך גלילה חיצוני — ${r2(areaM2)} מ״ר × $${each}`, usd: areaM2 * each, name: "מסך גלילה חיצוני", count: r2(areaM2), unit: "מ״ר", unitUsd: each });
+    parts.push({ label: `מסך הצללה חיצוני — ${r2(areaM2)} מ״ר × $${each}`, usd: areaM2 * each, name: "מסך הצללה חיצוני", count: r2(areaM2), unit: "מ״ר", unitUsd: each });
     if (cfg.extBlindMotor) {
       const m = eklienExtraUsd("extBlindMotor");
       parts.push({ label: `הפעלה חשמלית למסך — $${m}`, usd: m, name: "הפעלה חשמלית למסך החיצוני", count: 1, unitUsd: m });
@@ -719,7 +719,7 @@ export function computeEklienQuote(cfg: EklienLineConfig, widthCm: number, heigh
     const perM2 = cfg.retractableScreen === "m2";
     const each = eklienExtraUsd(perM2 ? "retractM2" : "retractUnit");
     const count = perM2 ? r2(areaM2) : 1;
-    parts.push({ label: `רשת נגללת — ${count}${perM2 ? " מ״ר" : ""} × $${each}`, usd: count * each, name: "רשת נגללת", count, ...(perM2 ? { unit: "מ״ר" } : {}), unitUsd: each });
+    parts.push({ label: `רשת נגללת לצד — ${count}${perM2 ? " מ״ר" : ""} × $${each}`, usd: count * each, name: "רשת נגללת לצד", count, ...(perM2 ? { unit: "מ״ר" } : {}), unitUsd: each });
     review(perM2 ? "extra:retractM2" : "extra:retractUnit");
   }
   const sashCount = series.kind === "casement" ? Math.max(0, Math.floor(cfg.operableSashes)) : Math.max(1, Math.floor(cfg.panels) || 1);
@@ -806,9 +806,9 @@ export function eklienDetails(cfg: EklienLineConfig): string {
     parts.push(cfg.screens > 1 ? `${cfg.screens} × ${kind}` : kind);
   }
   if (cfg.blinds) parts.push(`צילון בין הזכוכיות${cfg.blindsColor ? ` בגוון ${cfg.blindsColor}` : ""}${(cfg.blindsMotors ?? 0) > 0 ? " עם מנוע" : ""}`);
-  if (cfg.extBlind) parts.push(cfg.extBlindMotor ? "מסך גלילה חיצוני חשמלי" : "מסך גלילה חיצוני");
+  if (cfg.extBlind) parts.push(cfg.extBlindMotor ? "מסך הצללה חיצוני חשמלי" : "מסך הצללה חיצוני");
   if (cfg.foldingMesh) parts.push("רשת מתקפלת");
-  if (cfg.retractableScreen) parts.push("רשת נגללת");
+  if (cfg.retractableScreen) parts.push("רשת נגללת לצד");
   if (cfg.cmech) parts.push("פרזול CMECH");
   for (const id of [...(cfg.handleId ? [cfg.handleId] : []), ...Object.keys(cfg.custom ?? {}).filter((k) => k !== cfg.handleId && (cfg.custom?.[k] ?? 0) > 0)]) {
     const opt = EKLIEN_CUSTOM_OPTIONS.find((o) => o.id === id);

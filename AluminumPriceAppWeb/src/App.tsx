@@ -43,6 +43,7 @@ import { buildCustomerQuoteFromRfq, type ConvertToQuoteOptions } from "./rfq/toC
 import { dict, fmt } from "./rfq/i18n";
 import { ProfileMarketToolbar, useProfileMarket } from "./market/ProfileMarket";
 import { useCloudSync } from "./cloud/useCloudSync";
+import { renumberState } from "./quote/renumber";
 import CloudDialog from "./cloud/CloudDialog";
 import { EklienPriceListCard } from "./quote/EklienPriceListCard";
 import { repriceEklienProfiles } from "./quote/eklienCatalog";
@@ -670,7 +671,7 @@ export default function App() {
       });
   }, []);
 
-  const cloud = useCloudSync({ state, setState, ready: localReady, afterRemote: refreshOpenQuoteFromRemote });
+  const cloud = useCloudSync({ state, setState, ready: localReady, afterRemote: refreshOpenQuoteFromRemote, upgrade: renumberState });
   const [cloudOpen, setCloudOpen] = useState(false);
 
   /** When loading a line into the item calculator for edit, skip one sync so מחיר למ״ר stays as on the line. */

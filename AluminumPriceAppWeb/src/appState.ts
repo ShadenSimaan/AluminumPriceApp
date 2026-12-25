@@ -276,6 +276,7 @@ export function normalizeState(obj: unknown): AppState {
     eklienDefaults,
     eklienCatalogVersion,
     profileLinkVersion,
+    numberingVersion: Number((o as any).numberingVersion) || undefined,
     profilesOrganizedAt,
   });
 }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { OrderActionBar } from "./OrderActionBar";
 import { JobWindow } from "./JobWindow";
 import { JobBottomBar } from "./JobBottomBar";
+import { JobTotals, m2Text, totalM2 } from "./JobTotals";
 import { AddSizeDialog } from "./JobAddDialogs";
 import { RotateCcw, Trash2 } from "lucide-react";
 import type { Quote } from "../types";
@@ -107,6 +108,16 @@ export function MotorOrderTab({
         </div>
       ) : (
         <>
+          {rows.length > 0 && (
+            <JobTotals
+              totals={[
+                { label: "מנועים", value: String(qty) },
+                { label: "סה״כ מ״ר תריסים", value: m2Text(totalM2(rows)) },
+                { label: "סה״כ משקל", value: `${num1.format(rows.reduce((s, r) => s + r.weightKg * r.qty, 0))} ק״ג` },
+                { label: "סה״כ לפני מע״מ", value: ils.format(total), note: over.length ? `בלי ${over.length} לתמחור ידני` : undefined, tone: "price" },
+              ]}
+            />
+          )}
           <div className="flex flex-wrap gap-2 text-sm">
             {motorsByCapacity(rows).map((s) => (
               <span key={String(s.maxKg)} className={`rounded-full border px-3 py-1 tabular-nums ${isFinite(s.maxKg) ? "border-sky-200 bg-sky-50 text-sky-800" : "border-amber-300 bg-amber-50 text-amber-800"}`}>

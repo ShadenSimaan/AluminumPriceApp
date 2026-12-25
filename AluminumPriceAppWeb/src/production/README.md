@@ -319,7 +319,7 @@ glass split), the line is built from the drawing instead of only from the templa
 
 ## Site measurement (jobItems.ts, siteMeasure.ts, SiteMeasurePage.tsx) — מדידה בשטח
 - `jobItems(quote.items, project)` gives the windows as measured, plus windows added on site, each with its `jobName`
-  (W-01 / D-01). Read the items of a job only through it: cutting, glass, hardware, motors, PDFs and the EKLIEN request.
+  (W-01 / D-02, one running number). Read the items of a job only through it: cutting, glass, hardware, motors, PDFs and the EKLIEN request.
 - The income always comes from `quote.items`: a measurement never changes the customer's price.
 - `setMeasurement` also moves untouched rows of draft glass orders and frames equal to the window. Typed values and sent
   orders are left alone and listed by `measurementNotices`.

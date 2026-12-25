@@ -70,6 +70,7 @@ export function useCloudSync({
   setState,
   ready,
   afterRemote,
+  upgrade,
 }: {
   state: AppState;
   setState: React.Dispatch<React.SetStateAction<AppState>>;
@@ -77,6 +78,11 @@ export function useCloudSync({
   ready: boolean;
   /** Adjust the state after cloud changes were applied (e.g. reload the open quotation). */
   afterRemote?: (prev: AppState, next: AppState, changedQuoteIds: Set<string>) => AppState;
+  /**
+   * Bring old data to a newer form (same object when nothing is left to do). Runs only on the server's latest data:
+   * on an older copy the result would count as an edit made here and replace newer changes from another device.
+   */
+  upgrade?: (state: AppState) => AppState;
 }): CloudSync {
   const configured = cloudConfigured();
   const [user, setUser] = React.useState<{ uid: string; email: string } | null>(null);
@@ -96,6 +102,8 @@ export function useCloudSync({
   const uidRef = React.useRef<string | null>(null);
   const afterRemoteRef = React.useRef(afterRemote);
   afterRemoteRef.current = afterRemote;
+  const upgradeRef = React.useRef(upgrade);
+  upgradeRef.current = upgrade;
   const device = React.useMemo(deviceId, []);
 
   const refreshStatus = React.useCallback(() => {
@@ -237,6 +245,7 @@ export function useCloudSync({
         initializedRef.current = true;
         applyRemote([...seen].filter(([, value]) => value !== undefined).map(([path, value]) => ({ path, value })));
         seen.clear();
+        setState((s) => upgradeRef.current?.(s) ?? s);
         refreshStatus();
         setTimeout(push, 0);
         return;
@@ -266,12 +275,13 @@ export function useCloudSync({
         accepted.push(change);
       }
       applyRemote(accepted);
+      if (!snap.fromCache) setState((s) => upgradeRef.current?.(s) ?? s);
       if (!pendingRef.current) {
         setStatus("synced");
         setLastSyncedAt(Date.now());
       }
     },
-    [applyRemote, push, refreshStatus]
+    [applyRemote, push, refreshStatus, setState]
   );
 
   React.useEffect(() => {

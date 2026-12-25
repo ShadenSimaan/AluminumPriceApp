@@ -330,6 +330,8 @@ export type AppState = {
   shutterMotors: ShutterMotorSettings;
   /** Version of the profile → template linking rules last applied (see quote/profileSpec.ts). */
   profileLinkVersion?: number;
+  /** Version of the window / door numbering this device's data was brought to (see quote/renumber.ts). Device only. */
+  numberingVersion?: number;
   /** When the price list was first organized into structured profiles (epoch ms). Unset = not yet. */
   profilesOrganizedAt?: number;
   /** Default USD rate and internal markup for the EKLIEN price-list calculator. */

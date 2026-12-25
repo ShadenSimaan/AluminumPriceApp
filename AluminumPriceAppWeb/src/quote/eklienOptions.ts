@@ -211,6 +211,19 @@ export function glassSectionDiagram(composition: string, opts: { lowE?: boolean;
   return svgUrl(body);
 }
 
+/** Insect screen that rolls sideways: the box stands on the left and the mesh is pulled to the right. */
+function sideRoller(priceMark: string): string {
+  const mesh = [
+    ...Array.from({ length: 7 }, (_, i) => `<line x1="${29 + i * 6}" y1="8" x2="${29 + i * 6}" y2="82" stroke="#64748b" stroke-width="0.6"/>`),
+    ...Array.from({ length: 11 }, (_, i) => `<line x1="23" y1="${14 + i * 6}" x2="69" y2="${14 + i * 6}" stroke="#64748b" stroke-width="0.6"/>`),
+  ].join("");
+  return svgUrl(
+    `<rect x="14" y="8" width="92" height="74" fill="#eef6fb" stroke="#334155" stroke-width="3"/>${mesh}<rect x="11" y="5" width="12" height="80" rx="3" fill="#94a3b8" stroke="#334155" stroke-width="2"/><rect x="68" y="8" width="5" height="74" fill="#475569"/>` +
+      `<line x1="77" y1="45" x2="92" y2="45" stroke="#0f172a" stroke-width="3"/><polygon points="101,45 91,39 91,51" fill="#0f172a"/>` +
+      `<rect x="76" y="62" width="27" height="16" rx="4" fill="#0369a1"/><text x="89.5" y="74" font-size="11" font-weight="bold" text-anchor="middle" fill="#ffffff" font-family="Arial">${priceMark}</text>`
+  );
+}
+
 const ICONS = {
   screen: svgUrl(
     `${FRAME()}${Array.from({ length: 9 }, (_, i) => `<line x1="${25 + (i + 1) * 7}" y1="8" x2="${25 + (i + 1) * 7}" y2="82" stroke="#64748b" stroke-width="0.6"/>`).join("")}${Array.from({ length: 9 }, (_, i) => `<line x1="25" y1="${8 + (i + 1) * 7.4}" x2="95" y2="${8 + (i + 1) * 7.4}" stroke="#64748b" stroke-width="0.6"/>`).join("")}`
@@ -221,7 +234,16 @@ const ICONS = {
   folding: svgUrl(`${FRAME()}<polyline points="${Array.from({ length: 11 }, (_, i) => `${27 + i * 6.6},${i % 2 ? 10 : 80}`).join(" ")}" stroke="#64748b" stroke-width="1.2" fill="none"/>`),
   roller: svgUrl(`<rect x="25" y="4" width="70" height="12" rx="3" fill="#94a3b8" stroke="#334155" stroke-width="2"/>${FRAME(25, 16, 70, 66)}${Array.from({ length: 6 }, (_, i) => `<line x1="25" y1="${22 + i * 6}" x2="95" y2="${22 + i * 6}" stroke="#64748b" stroke-width="0.7"/>`).join("")}`),
   blinds: svgUrl(`${FRAME()}${Array.from({ length: 10 }, (_, i) => `<line x1="30" y1="${14 + i * 7}" x2="90" y2="${14 + i * 7}" stroke="#a16207" stroke-width="3" stroke-linecap="round"/>`).join("")}`),
-  extBlind: svgUrl(`<rect x="22" y="4" width="76" height="12" rx="3" fill="#475569"/><rect x="24" y="16" width="4" height="66" fill="#475569"/><rect x="92" y="16" width="4" height="66" fill="#475569"/><rect x="28" y="16" width="64" height="52" fill="#d6d3d1"/>${Array.from({ length: 12 }, (_, i) => `<line x1="28" y1="${20 + i * 4}" x2="92" y2="${20 + i * 4}" stroke="#a8a29e" stroke-width="0.6"/>`).join("")}<rect x="27" y="67" width="66" height="4" rx="2" fill="#475569"/>`),
+  sideRollerM2: sideRoller("m²"),
+  sideRollerUnit: sideRoller("× 1"),
+  // The window with the sun outside: the fabric comes down in front of the glass, between two side rails.
+  extBlind: svgUrl(
+    `<rect width="120" height="90" fill="#f5efe6"/><rect x="36" y="16" width="70" height="66" fill="#dbeefa" stroke="#334155" stroke-width="2.5"/><line x1="71" y1="16" x2="71" y2="82" stroke="#334155" stroke-width="2.5"/>` +
+      `<rect x="36" y="15" width="70" height="38" fill="#b8ab98"/>${Array.from({ length: 8 }, (_, i) => `<line x1="36" y1="${19 + i * 4.4}" x2="106" y2="${19 + i * 4.4}" stroke="#94866f" stroke-width="0.6"/>`).join("")}<rect x="35" y="52" width="72" height="4" rx="2" fill="#475569"/>` +
+      `<rect x="32" y="5" width="78" height="11" rx="3" fill="#475569"/><rect x="32" y="16" width="4" height="67" fill="#475569"/><rect x="106" y="16" width="4" height="67" fill="#475569"/>` +
+      `<line x1="71" y1="59" x2="71" y2="70" stroke="#0f172a" stroke-width="3"/><polygon points="71,78 65,69 77,69" fill="#0f172a"/>` +
+      `<circle cx="13" cy="17" r="7" fill="#f59e0b"/><line x1="20" y1="22" x2="30" y2="29" stroke="#f59e0b" stroke-width="2.2"/><line x1="16" y1="26" x2="29" y2="40" stroke="#f59e0b" stroke-width="2.2"/><line x1="12" y1="27" x2="20" y2="43" stroke="#f59e0b" stroke-width="2.2"/>`
+  ),
   motor: svgUrl(`<rect x="18" y="32" width="76" height="26" rx="13" fill="#e2e8f0" stroke="#334155" stroke-width="2.5"/><rect x="94" y="40" width="10" height="10" fill="#334155"/><polygon points="54,26 42,46 52,46 46,64 66,40 56,40 62,26" fill="#f59e0b" stroke="#92400e" stroke-width="1"/>`),
   handle: svgUrl(`<rect x="52" y="16" width="16" height="30" rx="4" fill="#cbd5e1" stroke="#334155" stroke-width="2"/><rect x="56" y="40" width="8" height="40" rx="4" fill="#475569"/>`),
   extra: svgUrl(`<circle cx="60" cy="45" r="28" fill="#f1f5f9" stroke="#334155" stroke-width="2.5"/><line x1="60" y1="31" x2="60" y2="59" stroke="#334155" stroke-width="4"/><line x1="46" y1="45" x2="74" y2="45" stroke="#334155" stroke-width="4"/>`),
@@ -536,29 +558,29 @@ export function eklienOptions(defaults?: Pick<EklienDefaults, "images">): Eklien
   add({
     id: "screen:retract-m2",
     category: "screen",
-    nameHe: "רשת נגללת — דגם לפי מ״ר",
-    descriptionHe: "רשת נגללת לקופסה בראש הפתח.",
-    benefitHe: "רשת שנעלמת כשאינה בשימוש",
+    nameHe: "רשת נגללת לצד — מחיר לפי גודל",
+    descriptionHe: "רשת נגד יתושים שנמשכת משמאל לימין ונאספת לקופסה בצד. המחיר לפי שטח החלון.",
+    benefitHe: "רשת שנעלמת לצד כשאינה בשימוש",
     usd: eklienExtraUsd("retractM2"),
     unit: "m2",
     series: ALL,
     status: "optional",
     ...review("extra:retractM2", "unconfirmed"),
-    image: ICONS.roller,
+    image: ICONS.sideRollerM2,
     imageKind: "diagram",
   });
   add({
     id: "screen:retract-unit",
     category: "screen",
-    nameHe: "רשת נגללת — דגם ליחידה",
-    descriptionHe: "רשת נגללת לקופסה בראש הפתח.",
-    benefitHe: "רשת שנעלמת כשאינה בשימוש",
+    nameHe: "רשת נגללת לצד — מחיר קבוע",
+    descriptionHe: "רשת נגד יתושים שנמשכת משמאל לימין ונאספת לקופסה בצד. מחיר אחד לחלון, בכל גודל.",
+    benefitHe: "רשת שנעלמת לצד כשאינה בשימוש",
     usd: eklienExtraUsd("retractUnit"),
     unit: "unit",
     series: ALL,
     status: "optional",
     ...review("extra:retractUnit", "unconfirmed"),
-    image: ICONS.roller,
+    image: ICONS.sideRollerUnit,
     imageKind: "diagram",
   });
 
@@ -594,8 +616,8 @@ export function eklienOptions(defaults?: Pick<EklienDefaults, "images">): Eklien
   add({
     id: "shade:ext-blind",
     category: "shading",
-    nameHe: "מסך גלילה חיצוני עמיד ברוח",
-    descriptionHe: "מסך מבד פוליאסטר בצד החיצוני של החלון, מוחזק במסילות צד ועומד ברוח.",
+    nameHe: "מסך הצללה חיצוני מבד",
+    descriptionHe: "בד פוליאסטר שיורד מלמעלה בצד החיצוני של הזכוכית, בין שתי מסילות, ועמיד ברוח. מיועד לשמש ולחום, ואינו רשת נגד יתושים או תריס.",
     benefitHe: "חוסם את השמש לפני שהיא מגיעה לזכוכית",
     usd: eklienExtraUsd("extBlind"),
     unit: "m2",
@@ -609,7 +631,7 @@ export function eklienOptions(defaults?: Pick<EklienDefaults, "images">): Eklien
     id: "motor:ext-blind",
     category: "motor",
     nameHe: "הפעלה חשמלית למסך החיצוני",
-    descriptionHe: "מנוע חשמלי למסך הגלילה החיצוני.",
+    descriptionHe: "מנוע חשמלי למסך ההצללה החיצוני.",
     benefitHe: "המסך נפתח ונסגר בלחיצת כפתור",
     usd: eklienExtraUsd("extBlindMotor"),
     unit: "unit",
@@ -895,7 +917,7 @@ export function eklienCustomerGuide(items: Pick<LineItem, "eklien" | "configurat
       facts: [{ label: "גוון הרפפות", value: colors.length ? colors.join(", ") : `לבחירה: ${EKLIEN_BLIND_COLORS.join(", ")}` }],
     });
   }
-  if (cfgs.some((c) => c.cfg.extBlind)) out.push({ title: "מסך גלילה חיצוני", text: "המסך עשוי בד פוליאסטר עמיד לרוח ומותקן מחוץ לזכוכית. אפשר להוסיף לו הפעלה חשמלית.", facts: [] });
+  if (cfgs.some((c) => c.cfg.extBlind)) out.push({ title: "מסך הצללה חיצוני", text: "המסך עשוי בד פוליאסטר עמיד לרוח, יורד מלמעלה מחוץ לזכוכית וחוסם את השמש. אפשר להוסיף לו הפעלה חשמלית.", facts: [] });
   return out;
 }
 

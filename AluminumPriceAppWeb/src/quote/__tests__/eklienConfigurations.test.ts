@@ -3,13 +3,14 @@ import type { LineItem } from "../../types";
 import { buildDiagram } from "../../rfq/diagram";
 import { createRfqItem, setPanelCount } from "../../rfq/presets";
 import { lineSupplierCost } from "../supplierCost";
+import { applyProfileToLineItem, lineAfterProfileSync } from "../windowLine";
 import { eklienConfigForSeries, missingEklienProfiles } from "../eklienCatalog";
 import {
   applyEklienSettings, applyEklienToLine, computeEklienQuote, DEFAULT_EKLIEN_DEFAULTS as D, defaultEklienConfig, eklienDetails, EKLIEN_SERIES, findEklienSeries,
   glassTracksOf, hasIncludedScreen, screenNeedsSolution, type EklienLineConfig,
 } from "../eklienPricing";
 import { drawnConfiguration, eklienConfigFromShape, withEklienDrawing } from "../eklienShape";
-import { completeSupplierGaps, removeSupplierGaps, supplierGaps } from "../supplierGap";
+import { completeSupplierGaps, markSupplierGapsSeen, newSupplierGaps, removeSupplierGaps, supplierGaps } from "../supplierGap";
 
 const cfg = (patch: Partial<EklienLineConfig>): EklienLineConfig => ({ ...defaultEklienConfig("sliding_window", D), ...patch });
 const usd = (c: EklienLineConfig, w: number, h: number) => computeEklienQuote(c, w, h)!.unitUsd;
@@ -122,6 +123,28 @@ describe("the supplier's price against the calculated one", () => {
     expect(done.details).not.toMatch(/השלמה/);
     expect(supplierGaps([done])[0].status).toBe("done");
     expect(removeSupplierGaps([done])[0].manualUnitPrice).toBe(l.manualUnitPrice);
+  });
+
+  it("tells about a difference once, and again only when it is another one", () => {
+    const l = quoted("SLM3-182", list + 500);
+    expect(newSupplierGaps([l])).toHaveLength(1);
+    expect(newSupplierGaps(completeSupplierGaps([l]))).toHaveLength(0);
+    const [seen] = markSupplierGapsSeen([l]);
+    expect(newSupplierGaps([seen])).toHaveLength(0);
+    expect(seen.manualUnitPrice).toBe(l.manualUnitPrice);
+    expect(newSupplierGaps([{ ...seen, supplierCost: { ...seen.supplierCost!, unitPriceOriginal: list + 700 } }])).toHaveLength(1);
+    expect(newSupplierGaps([{ ...l, profileId: "alumil" }])).toHaveLength(0);
+  });
+
+  it("drops the EKLIEN options when another company's profile is chosen, and keeps them on an EKLIEN one", () => {
+    const l = applyEklienToLine(quoted("SLM3-182", list), cfg({ seriesId: "AWR75" }), Number);
+    const other = applyProfileToLineItem(l, { id: "a", name: "M9660", unitPrice: 2000, manufacturerId: "mfr-alumil" });
+    expect(other.eklien).toBeUndefined();
+    expect(other.details).toBe("");
+    const opened = lineAfterProfileSync({ ...l, unitPrice: "1900", manualUnitPrice: undefined }, { id: "a", name: "M9660", unitPrice: 2000, manufacturerId: "mfr-alumil" }, true);
+    expect(opened.eklien).toBeUndefined();
+    expect(opened.unitPrice).toBe("1900");
+    expect(applyProfileToLineItem(l, { id: "e", name: "EKLIEN AWR75", unitPrice: 1, manufacturerId: "mfr-eklein" }).eklien).toBeDefined();
   });
 
   it("leaves a window alone that changed after the quote, and costs it by the list", () => {

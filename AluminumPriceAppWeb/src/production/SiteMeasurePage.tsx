@@ -11,6 +11,7 @@ import { ils, num1 } from "./format";
 import { itemShapes } from "./itemShapes";
 import { jobItems, windowSections } from "./jobItems";
 import { JobBottomBar } from "./JobBottomBar";
+import { JobTotals, m2Text } from "./JobTotals";
 import { JobWindow, JobWindowsProvider } from "./JobWindow";
 import { OrderActionBar } from "./OrderActionBar";
 import { addWindow, measurementNotices, measureProgress, projectOf, recalcGlass, removeWindow, setMeasurement, type MeasureContext } from "./siteMeasure";
@@ -100,6 +101,12 @@ export default function SiteMeasurePage({ state, quote, onUpdateProduction, show
         )}
 
         <Section title="מידות החלונות" subtitle="המידות מההצעה מופיעות באפור. מקלידים את המידה שנמדדה, או מסמנים ״נכון״ כשהמידה מההצעה מתאימה. הזכוכית, החומר, הפרזול, המנועים והחיתוך מתעדכנים מיד; המחיר ללקוח לא משתנה.">
+          <JobTotals
+            totals={[
+              { label: "חלונות ודלתות", value: String(items.reduce((s, it) => s + lineQuantity(it), 0)), note: `${items.length} שורות` },
+              { label: "סה״כ מ״ר", value: m2Text(area) },
+            ]}
+          />
           <div className="job-list">
             <table className="job-table">
               <thead>

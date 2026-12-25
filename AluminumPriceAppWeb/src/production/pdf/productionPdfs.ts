@@ -1425,12 +1425,14 @@ export async function buildBoxShutterOrderPdf(
   const kit = await createDoc({ title, subtitle: `${ctx.customerName} · ${ctx.quoteLabel}`, internal: opts.withPrices });
   const qty = rows.reduce((s, r) => s + r.qty, 0);
   const total = rows.reduce((s, r) => s + r.total, 0);
+  const measure = rows.reduce((s, r) => s + ("meters" in r ? r.meters : r.areaM2) * r.qty, 0);
   kit.meta([
     ["לכבוד", ctx.supplierName || ""],
     ["תאריך", fmtDate(ctx.dateMs)],
     ["פרויקט", ctx.customerName],
     ["אסמכתא", ctx.quoteLabel],
     [boxes ? "סה״כ ארגזים" : "סה״כ תריסים", String(qty)],
+    [boxes ? "סה״כ מ׳ לחיוב" : "סה״כ מ״ר", fmtNum(measure, 2)],
   ]);
   kit.gap(4);
   const shapes = rows.map((r) => windowShapeCell(ctx.shapes?.get(r.lineId ?? "") ?? ctx.shapes?.get(r.reference)));

@@ -74,7 +74,7 @@ export function shutterOrderRows(rows: BlindFrameRow[], s: RollerShutterSettings
 export const orderTotal = (rows: { total: number }[]) => r2(rows.reduce((s, r) => s + r.total, 0));
 
 /** Whether a quote line has a roller shutter (its blind frame then gets a shutter box). */
-function lineHasShutter(item: LineItem): boolean {
+export function lineHasShutter(item: LineItem): boolean {
   if (item.configuration?.shading?.some((x) => x.type === "roller_shutter")) return true;
   return /תריס|ארגז/.test(`${item.profileName ?? ""} ${item.details ?? ""}`) || (item.addons ?? []).some((a) => a.checked && /מנוע/.test(a.name));
 }

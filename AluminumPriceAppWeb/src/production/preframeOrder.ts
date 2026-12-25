@@ -139,12 +139,13 @@ export function preframeOrderSummary(order: PreframeOrder): { text: string; piec
   return { text: parts.join(" · "), pieces: p.pieces + b.pieces };
 }
 
-/** One row per quote line with a size (area-rate lines have none), using the line's size as a starting point. */
-export function rowsFromItems(items: LineItem[]): PreframeRow[] {
+/** One row per quote line with a size (area-rate lines have none), using the line's size as a starting point; lines already copied are left out. */
+export function rowsFromItems(items: LineItem[], existing: Pick<PreframeRow, "lineId">[] = []): PreframeRow[] {
+  const taken = new Set(existing.map((r) => r.lineId).filter(Boolean));
   return items.flatMap((it, i) => {
     const w = parseLooseNumber(it.widthCm);
     const h = parseLooseNumber(it.heightCm);
-    if (isOpenAreaRate(it) || w <= 0 || h <= 0) return [];
+    if (taken.has(it.id) || isOpenAreaRate(it) || w <= 0 || h <= 0) return [];
     return [newPreframeRow({ lineId: it.id, reference: lineRef(it, i), location: it.location ?? "", widthCm: w, heightCm: h, qty: Math.max(1, lineQuantity(it)) })];
   });
 }

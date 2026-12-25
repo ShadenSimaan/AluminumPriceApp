@@ -55,6 +55,7 @@ function OptionTile({
   price,
   onClick,
   badge,
+  explain,
 }: {
   option: Pick<EklienOption, "id" | "nameHe" | "model" | "image" | "descriptionHe" | "review">;
   selected: boolean;
@@ -62,6 +63,8 @@ function OptionTile({
   onClick?: () => void;
   /** Small note under the price ("נכלל אוטומטית"). */
   badge?: string;
+  /** Shows the description on the tile, for options a name and a picture do not explain. */
+  explain?: boolean;
 }) {
   return (
     <button
@@ -71,7 +74,7 @@ function OptionTile({
       title={option.descriptionHe}
       aria-pressed={selected}
       data-option={option.id}
-      className={`relative shrink-0 w-[8.25rem] sm:w-auto rounded-xl border bg-white p-1.5 text-start transition ${
+      className={`relative flex flex-col shrink-0 w-[8.25rem] sm:w-auto rounded-xl border bg-white p-1.5 text-start transition ${
         selected ? "border-sky-600 ring-2 ring-sky-600/30" : "border-slate-200 hover:border-slate-400"
       } ${onClick ? "cursor-pointer" : "cursor-default"}`}
     >
@@ -85,6 +88,7 @@ function OptionTile({
       </div>
       <div className="mt-1 text-[12px] font-semibold leading-tight line-clamp-2">{withLtrCodes(option.nameHe)}</div>
       {option.model && <div className="text-[10px] text-slate-500 leading-tight" dir="ltr">{option.model}</div>}
+      {explain && <div className="mt-0.5 text-[11px] leading-snug text-slate-600">{option.descriptionHe}</div>}
       <div className={`mt-0.5 text-[11px] ${price === "כלול" || price === "ללא תוספת" ? "text-emerald-700" : "text-slate-700"}`}>{price}</div>
       {badge && <div className="text-[10px] text-slate-500">{badge}</div>}
       {option.review && (
@@ -207,6 +211,9 @@ export function EklienPricingPanel({
   const sell = (usd: number) => eklienSellIls(usd, defaults);
   const priceText = (usd: number | null, unit: EklienOption["unit"], included = "כלול") =>
     usd == null ? "מחיר לא אושר" : usd === 0 ? included : `+₪${sell(usd).toLocaleString("he-IL")} ${EKLIEN_UNIT_LABELS[unit]}`;
+  /** What an option costs for the size of this window, so options priced per m² and per unit can be compared. */
+  const thisWindow = (usd: number | null, unit: EklienOption["unit"]) =>
+    usd && quote && quote.areaM2 > 0 ? `לחלון הזה: ₪${sell(unit === "m2" ? usd * quote.areaM2 : usd).toLocaleString("he-IL")}` : undefined;
   /** Unit price as the line gets it (cost in ₪ rounded, then the markup, whole shekels — as applyEklienToLine). */
   const unitSell = (unitUsd: number) => Math.round((Math.round(unitUsd * defaults.usdToIls * 100) / 100) * (1 + defaults.markupPercent / 100));
 
@@ -455,18 +462,23 @@ export function EklienPricingPanel({
           if (o.id === "screen:retract-m2" || o.id === "screen:retract-unit") {
             const kind = o.id.endsWith("m2") ? "m2" : "unit";
             return (
-              <OptionTile key={o.id} option={o} selected={cfg.retractableScreen === kind} price={priceText(o.usd, o.unit)} onClick={() => update({ retractableScreen: cfg.retractableScreen === kind ? undefined : kind })} />
+              <OptionTile key={o.id} option={o} explain badge={thisWindow(o.usd, o.unit)} selected={cfg.retractableScreen === kind} price={priceText(o.usd, o.unit)} onClick={() => update({ retractableScreen: cfg.retractableScreen === kind ? undefined : kind })} />
             );
           }
           return null;
         })}
       </Row>
+      {screenOptions.some((o) => o.id === "screen:retract-m2") && screenOptions.some((o) => o.id === "screen:retract-unit") && (
+        <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-700" data-testid="eklien-side-screens-note">
+          <b>שתי הרשתות הנגללות לצד:</b> שתיהן נמשכות משמאל לימין. אלה שני דגמים של הספק: באחד משלמים לפי גודל החלון, ובשני מחיר אחד לכל חלון. את הדגם המתאים מאשרים מול הספק לפני ההזמנה.
+        </p>
+      )}
       {screenNeedsSolution(series, cfg) && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-sm text-amber-950" role="alert" data-testid="eklien-screen-solution">
           <p className="font-semibold">הזכוכית תופסת את המסילה השלישית, ולכן אין מקום לרשת הנגררת.</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" className="btn btn-secondary" onClick={() => update({ foldingMesh: true })}>רשת מתקפלת</button>
-            <button type="button" className="btn btn-secondary" onClick={() => update({ retractableScreen: "m2" })}>רשת נגללת</button>
+            <button type="button" className="btn btn-secondary" onClick={() => update({ retractableScreen: "m2" })}>רשת נגללת לצד</button>
             <button type="button" className="btn btn-secondary" onClick={() => update({ noScreen: true })}>בלי רשת</button>
           </div>
         </div>
@@ -497,7 +509,7 @@ export function EklienPricingPanel({
           />
         )}
         {opt("shade:ext-blind") && (
-          <OptionTile option={opt("shade:ext-blind")!} selected={Boolean(cfg.extBlind)} price={priceText(opt("shade:ext-blind")!.usd, "m2")} onClick={() => update({ extBlind: !cfg.extBlind, extBlindMotor: cfg.extBlind ? false : cfg.extBlindMotor })} />
+          <OptionTile option={opt("shade:ext-blind")!} explain badge={thisWindow(opt("shade:ext-blind")!.usd, "m2")} selected={Boolean(cfg.extBlind)} price={priceText(opt("shade:ext-blind")!.usd, "m2")} onClick={() => update({ extBlind: !cfg.extBlind, extBlindMotor: cfg.extBlind ? false : cfg.extBlindMotor })} />
         )}
         {cfg.extBlind && opt("motor:ext-blind") && (
           <OptionTile option={opt("motor:ext-blind")!} selected={Boolean(cfg.extBlindMotor)} price={priceText(opt("motor:ext-blind")!.usd, "unit")} onClick={() => update({ extBlindMotor: !cfg.extBlindMotor })} />

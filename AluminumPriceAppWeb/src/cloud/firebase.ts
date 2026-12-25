@@ -87,11 +87,13 @@ export type RecordsSnapshot = {
 export async function watchRecords(uid: string, cb: (snap: RecordsSnapshot) => void, onError: (e: unknown) => void): Promise<Unsubscribe> {
   const { db, fs } = await loadSdk();
   let first = true;
+  let lastFromCache: boolean | null = null;
   // Snapshots are handled one after another, even while the parts of a long record are being fetched.
   let chain: Promise<void> = Promise.resolve();
   return fs.onSnapshot(
     fs.collection(db, "users", uid, "records"),
-    { includeMetadataChanges: false },
+    // Also told when the server confirmed that the offline copy is up to date (no record changed).
+    { includeMetadataChanges: true },
     (snap) => {
       chain = chain.then(async () => {
       const changes: RecordsSnapshot["changes"] = [];
@@ -116,9 +118,12 @@ export async function watchRecords(uid: string, cb: (snap: RecordsSnapshot) => v
         }
         changes.push({ type: "upsert", record });
       }
+      const fromCache = snap.metadata.fromCache;
+      if (!changes.length && fromCache === lastFromCache) return;
+      lastFromCache = fromCache;
       const wasFirst = first;
       first = false;
-      cb({ changes, first: wasFirst, fromCache: snap.metadata.fromCache });
+      cb({ changes, first: wasFirst, fromCache });
       });
     },
     onError

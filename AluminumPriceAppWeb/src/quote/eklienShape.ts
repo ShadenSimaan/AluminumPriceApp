@@ -102,7 +102,7 @@ export function drawnConfiguration(line: Pick<LineItem, "configuration" | "eklie
   const style: RfqItem["screenStyle"] = cfg.foldingMesh
     ? "folding"
     : cfg.retractableScreen
-      ? "roller"
+      ? "side_roller"
       : own
         ? series.kind === "casement"
           ? cfg.product === "door"

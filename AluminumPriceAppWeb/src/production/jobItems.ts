@@ -80,8 +80,12 @@ function measured(item: LineItem, m: SiteMeasure | undefined): LineItem {
   };
 }
 
+/** An item with a drawing or a size is a window (or door) and gets a number. */
+export const isWindowLine = (it: LineItem) =>
+  Boolean(it.configuration) || (parseLooseNumber(it.widthCm) > 0 && parseLooseNumber(it.heightCm) > 0);
+
 /**
- * The name of every window, always in the drawings' format (W-01, D-01): the name given on site, else the drawing's
+ * The name of every window, always in the drawings' format (W-01, D-02): the name given on site, else the drawing's
  * reference, else the next free number. An item without a drawing or a size is not a window and keeps "פריט N".
  */
 function withNames(items: LineItem[], measurements: ProjectRecord["measurements"]): LineItem[] {
@@ -89,7 +93,7 @@ function withNames(items: LineItem[], measurements: ProjectRecord["measurements"
   const taken = own.filter(Boolean);
   return items.map((it, i) => {
     let name = own[i];
-    if (!name && (it.configuration || (parseLooseNumber(it.widthCm) > 0 && parseLooseNumber(it.heightCm) > 0))) {
+    if (!name && isWindowLine(it)) {
       name = nextReference(it.configuration?.category ?? (/דלת/.test(`${it.profileName ?? ""} ${it.details ?? ""}`) ? "door" : "window"), taken);
       taken.push(name);
     }

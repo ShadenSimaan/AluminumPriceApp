@@ -30,6 +30,7 @@ import {
 import { printProductionPdf, productionFilename, saveProductionPdf } from "./exports";
 import { JobWindowsProvider, useJobWindow, WINDOW_NAMES, WindowNamesList, WindowThumb } from "./JobWindow";
 import { JobBottomBar } from "./JobBottomBar";
+import { JobTotals, m2Text } from "./JobTotals";
 import { OrderActionBar, scrollToLast, useHeightVar } from "./OrderActionBar";
 import { ils, num2 } from "./format";
 import type { CostingSettings, GlassOrder, GlassOrderLine, GlassOrderStatus, GlassSupplierContact, ProductionState } from "./types";
@@ -617,6 +618,16 @@ function OrderEditor({ state, order: saved, onBack, onUpdateProduction, onSettin
           </>
         }
       >
+        {order.lines.length > 0 && (
+          <JobTotals
+            totals={[
+              { label: "יחידות זכוכית", value: String(totals.units) },
+              { label: "סה״כ מ״ר", value: m2Text(totals.area), note: totals.review ? totals.review === 1 ? "שורה אחת לאימות" : `${totals.review} שורות לאימות` : undefined },
+              { label: "סה״כ לפני מע״מ", value: ils.format(totals.cost), tone: "price" },
+            ]}
+            parts={byBuild.map((b) => ({ label: `${b.short} (${num2.format(b.thickness)} מ״מ)`, value: `${b.units} יח׳ · ${m2Text(b.area)}` }))}
+          />
+        )}
         {bulk && (
           <div className="rounded-lg border border-sky-200 bg-sky-50/50 p-3 grid gap-2">
             <GlassBuildEditor value={bulk} types={settings.glassTypes} onChange={setBulk} />

@@ -318,6 +318,13 @@ function drawScreens(shapes: DiagramShape[], item: RfqItem, panels: { operation:
       m.y += box;
       m.h -= box;
     }
+    if (style === "side_roller") {
+      // Pulled from the left to the right: the box stands on the left.
+      const box = Math.min(m.w * 0.12, Math.max(2.5, t));
+      shapes.push({ kind: "rect", x: m.x, y: m.y, w: box, h: m.h, fill: C.muted, stroke: C.sash, strokeWidth: 0.5 });
+      m.x += box;
+      m.w -= box;
+    }
     const step = Math.max(2.6, Math.min(m.w, m.h) / 13);
     const nx = Math.max(2, Math.round(m.w / step));
     const ny = Math.max(2, Math.round(m.h / step));

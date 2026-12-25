@@ -5,11 +5,12 @@ import type { LineItem } from "../types";
 import type { RfqItem } from "../rfq/types";
 import { buildDiagram } from "../rfq/diagram";
 import { DiagramSvg } from "../rfq/RfqDiagram";
-import { parseLooseNumber } from "../quote/pricing";
+import { lineQuantity, parseLooseNumber } from "../quote/pricing";
+import { freeWindows } from "./frameWindows";
 import { itemShapes } from "./itemShapes";
 import { jobItems, type JobSource } from "./jobItems";
 
-export type JobWindowInfo = { id: string; name: string; location: string; widthCm: number; heightCm: number; shape?: RfqItem };
+export type JobWindowInfo = { id: string; name: string; location: string; widthCm: number; heightCm: number; qty: number; shape?: RfqItem };
 type Lookup = { list: JobWindowInfo[]; byId: Map<string, JobWindowInfo>; byName: Map<string, JobWindowInfo> };
 
 const Ctx = createContext<Lookup>({ list: [], byId: new Map(), byName: new Map() });
@@ -18,7 +19,7 @@ export function JobWindowsProvider({ items, project, children }: { items: LineIt
   const all = jobItems(items, project);
   const value = useMemo<Lookup>(() => {
     const shapes = itemShapes(all);
-    const list = all.map((it) => ({ id: it.id, name: it.jobName ?? "", location: it.location?.trim() ?? "", widthCm: parseLooseNumber(it.widthCm), heightCm: parseLooseNumber(it.heightCm), shape: shapes.get(it.id) }));
+    const list = all.map((it) => ({ id: it.id, name: it.jobName ?? "", location: it.location?.trim() ?? "", widthCm: parseLooseNumber(it.widthCm), heightCm: parseLooseNumber(it.heightCm), qty: lineQuantity(it), shape: shapes.get(it.id) }));
     const byName = new Map<string, JobWindowInfo>();
     for (const w of list) if (!byName.has(w.name)) byName.set(w.name, w);
     return { list, byId: new Map(list.map((w) => [w.id, w])), byName };
@@ -37,6 +38,13 @@ const cache = new WeakMap<RfqItem, ReturnType<typeof buildDiagram>>();
 function diagram(cfg: RfqItem) {
   let d = cache.get(cfg);
   if (!d) cache.set(cfg, (d = buildDiagram(cfg, { width: 120, height: 96, customPlaceholder: "?", showDimensions: false, showReference: false })));
+  return d;
+}
+
+const largeCache = new WeakMap<RfqItem, ReturnType<typeof buildDiagram>>();
+function largeDiagram(cfg: RfqItem) {
+  let d = largeCache.get(cfg);
+  if (!d) largeCache.set(cfg, (d = buildDiagram(cfg, { width: 320, height: 256, customPlaceholder: "?", showDimensions: true, showReference: false })));
   return d;
 }
 
@@ -112,17 +120,78 @@ function Chip({ lineId, reference, note }: { lineId?: string; reference: string;
   );
 }
 
-/** Choosing which window a frame belongs to. */
-export function WindowSelect({ value, onChange, className = "" }: { value: string | undefined; onChange: (id: string | undefined) => void; className?: string }) {
+type Frames = { id: string; lineId?: string; qty: number }[];
+const sizeText = (w: JobWindowInfo, unit: "cm" | "mm") => [w.widthCm, w.heightCm].map((v) => (unit === "mm" ? Math.round(v * 10) : Math.round(v * 10) / 10)).join(" × ");
+
+/** The window a new frame is for: a card with the drawing of every window that has no frame yet, and the chosen one in large. */
+export function WindowPicker({ value, frames, unit, sizeCm, onChange }: { value: string | undefined; unit: "cm" | "mm"; frames: Frames; /** The size typed so far: the closest windows come first. */ sizeCm?: { width: number; height: number }; onChange: (w: (JobWindowInfo & { left: number }) | undefined) => void }) {
   const list = useJobWindows();
+  const [all, setAll] = useState(false);
+  if (!list.some((w) => w.widthCm > 0 && w.heightCm > 0)) return null;
+  const free = freeWindows(list, frames, { sizeCm });
+  const shown = all ? freeWindows(list, [], { sizeCm }) : free;
+  const hidden = freeWindows(list, []).length - free.length;
+  const chosen = list.find((w) => w.id === value);
   return (
-    <select className={`rounded-md border bg-white px-2 py-1.5 text-sm ${value ? "border-slate-300" : "border-amber-400"} ${className}`} value={value ?? ""} aria-label="שיוך לחלון" onChange={(e) => onChange(e.target.value || undefined)}>
+    <fieldset className="grid gap-2 rounded-lg border border-violet-200 bg-violet-50/40 p-2" data-testid="window-picker">
+      <legend className="px-1 text-sm font-medium text-violet-900">לאיזה חלון?</legend>
+      {chosen ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-violet-300 bg-white p-2" data-testid="picked-window">
+          {chosen.shape ? <DiagramSvg spec={largeDiagram(chosen.shape)} className="h-32 w-40 shrink-0" title={chosen.name} /> : <WindowThumb window={chosen} />}
+          <span className="min-w-0 flex-1 text-sm">
+            <span className="block text-lg font-bold"><bdi>{chosen.name}</bdi></span>
+            {chosen.location && <span className="block text-slate-600">{chosen.location}</span>}
+            <span className="block text-slate-600">
+              <bdi dir="ltr" className="tabular-nums">{sizeText(chosen, unit)}</bdi> {unit === "mm" ? "מ״מ" : "ס״מ"} · כמות {chosen.qty}
+            </span>
+          </span>
+          <button type="button" className="btn btn-secondary" onClick={() => onChange(undefined)}>
+            בחירת חלון אחר
+          </button>
+        </div>
+      ) : shown.length ? (
+        <ul className="grid max-h-56 grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-1.5 overflow-y-auto overscroll-contain">
+          {shown.map((w) => (
+            <li key={w.id}>
+              <button type="button" className="flex h-full w-full items-center gap-1.5 rounded-lg border border-slate-200 bg-white p-1.5 text-start text-xs hover:border-violet-400 hover:bg-violet-50" onClick={() => onChange(w)} data-window={w.name}>
+                <WindowThumb window={w} />
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold"><bdi>{w.name}</bdi></span>
+                  <span className="block whitespace-nowrap tabular-nums text-slate-600"><bdi dir="ltr">{sizeText(w, unit)}</bdi></span>
+                  {w.location && <span className="block truncate text-slate-500">{w.location}</span>}
+                  {w.left < w.qty ? <span className="block text-violet-800">נשארו {w.left} מתוך {w.qty}</span> : w.qty > 1 && <span className="block text-slate-500">כמות {w.qty}</span>}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-slate-600">כל החלונות כבר משויכים למשקוף.</p>
+      )}
+      {!chosen && hidden > 0 && (
+        <button type="button" className="justify-self-start text-xs text-sky-700 hover:underline" onClick={() => setAll((v) => !v)}>
+          {all ? "רק חלונות שעוד לא שויכו" : hidden === 1 ? "הצגת גם חלון אחד שכבר שויך" : `הצגת גם ${hidden} חלונות שכבר שויכו`}
+        </button>
+      )}
+    </fieldset>
+  );
+}
+
+/** Choosing which window a frame belongs to: only the windows that no frame has yet (all of them on request). */
+export function WindowSelect({ value, frameId, frames, onChange, className = "" }: { value: string | undefined; frameId: string; frames: Frames; onChange: (id: string | undefined) => void; className?: string }) {
+  const windows = useJobWindows();
+  const [all, setAll] = useState(false);
+  const free = new Set(freeWindows(windows, frames, { except: frameId }).map((w) => w.id));
+  const list = windows.filter((w) => all || w.id === value || free.has(w.id));
+  return (
+    <select className={`rounded-md border bg-white px-2 py-1.5 text-sm ${value ? "border-slate-300" : "border-amber-400"} ${className}`} value={value ?? ""} aria-label="שיוך לחלון" onChange={(e) => (e.target.value === "all" ? setAll(true) : onChange(e.target.value || undefined))}>
       <option value="">— לא משויך לחלון —</option>
       {list.map((w) => (
         <option key={w.id} value={w.id}>
           {[w.name, w.widthCm > 0 ? `${w.widthCm} × ${w.heightCm}` : "", w.location].filter(Boolean).join(" · ")}
         </option>
       ))}
+      {list.length < windows.length && <option value="all">הצגת כל החלונות, גם משויכים…</option>}
     </select>
   );
 }

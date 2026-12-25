@@ -4,14 +4,14 @@
 import { useState, useEffect } from "react";
 import { ClipboardCopy, FileUp, Plus, Ruler, Trash2 } from "lucide-react";
 import type { LineItem } from "../types";
-import { blindRowsFromItems } from "./boxShutterOrder";
+import { blindRowsFromItems, lineHasShutter } from "./boxShutterOrder";
 import { PreframeImportDialog } from "./PreframeImportDialog";
 import { RfqModal } from "../rfq/ui";
 import { ANCHOR_LABELS, effectiveSpec, PROFILE_KEYS, PROFILE_LABELS, profileOverrideText, type ProfileKey, blindFrameMeters, blindSectionScene, isBlindRowComplete, newBlindFrameRow, sillSectionScene, type BlindAnchor, type BlindFrameRow, type BlindFrameSpec } from "./blindFrame";
 import type { PreframeOrder } from "./preframeOrder";
 import { BlindFrameDrawing, SceneSvg } from "./BlindFrameDrawing";
 import { num1 } from "./format";
-import { useJobWindows, WindowSelect, WindowThumb } from "./JobWindow";
+import { useJobWindows, WindowPicker, WindowSelect, WindowThumb, type JobWindowInfo } from "./JobWindow";
 import { linkFrame, suggestFrameWindows } from "./siteMeasure";
 import { RowPrice } from "./RowPrice";
 import { NumberField, TextField } from "./ui";
@@ -80,6 +80,8 @@ export function BlindFramesSection({
   const spec = order.blindSpec;
   const rows = order.blindRows;
   const windows = useJobWindows();
+  /** A window that has a pre-frame or a blind frame is taken. */
+  const frames = [...rows, ...order.rows];
   const suggested = suggestFrameWindows(rows, items);
   const unlinked = items.length ? rows.filter((r) => !r.lineId).length : 0;
   /** Links frames to windows (frame id → window id); a frame takes the window's name. */
@@ -123,6 +125,23 @@ export function BlindFramesSection({
     const last = rows[rows.length - 1];
     return last ? { connected: last.connected, sill: last.sill, box: last.box, anchor: last.anchor, boxAnchor: last.boxAnchor } : { connected: true, sill: true, box: false, anchor: "regular", boxAnchor: "regular" };
   });
+  /** The window the new frame is for; its size, place and quantity fill what was not typed. */
+  const [target, setTarget] = useState<JobWindowInfo | undefined>();
+  const pick = (w: (JobWindowInfo & { left: number }) | undefined) => {
+    const old = target;
+    setTarget(w);
+    const text = (cm: number) => String(fromCm(cm, unit));
+    const next = (now: string, was: string | undefined, to: string | undefined) => (now === "" || now === was ? to ?? "" : now);
+    setDraft((d) => ({
+      ...d,
+      w: next(d.w, old && text(old.widthCm), w && text(w.widthCm)),
+      h: next(d.h, old && text(old.heightCm), w && text(w.heightCm)),
+      location: next(d.location, old?.location, w?.location),
+      qty: w ? String(w.left) : "1",
+    }));
+    const item = w && items.find((it) => it.id === w.id);
+    if (item) setChoice((c) => ({ ...c, box: lineHasShutter(item), sill: item.configuration?.category !== "door" }));
+  };
   const numOf = (v: string) => Math.max(0, Number(v.replace(",", ".")) || 0);
   const draftRow = newBlindFrameRow({
     ...choice,
@@ -138,11 +157,14 @@ export function BlindFramesSection({
   const [importOpen, setImportOpen] = useState(false);
   useEffect(() => {
     if (adding) setAdded(0);
+    setTarget(undefined);
   }, [adding]);
   const add = () => {
     if (!canAdd) return false;
-    const row = { ...draftRow, id: crypto.randomUUID(), qty: Math.max(1, Math.round(Number(draft.qty) || 1)), location: draft.location.trim(), reference: `משקוף ${rows.length + 1}` };
-    set((o) => ({ ...o, blindRows: [...o.blindRows, row] }));
+    const row = { ...draftRow, id: crypto.randomUUID(), qty: Math.max(1, Math.round(Number(draft.qty) || 1)), location: draft.location.trim(), reference: target ? "" : `משקוף ${rows.length + 1}` };
+    const linked = target ? linkFrame(row, items.find((it) => it.id === target.id)) : row;
+    set((o) => ({ ...o, blindRows: [...o.blindRows, linked] }));
+    setTarget(undefined);
     setDraft((d) => ({ ...d, w: "", h: "", qty: "1", location: "" }));
     setAdded((n) => n + 1);
     return true;
@@ -242,6 +264,7 @@ export function BlindFramesSection({
       <div className="grid gap-3">
         <div className="flex flex-col xl:flex-row gap-3 items-stretch">
           <div className="flex-1 min-w-0 grid gap-2 content-start">
+            <WindowPicker unit={unit} value={target?.id} frames={frames} sizeCm={{ width: draftRow.widthCm, height: draftRow.heightCm }} onChange={pick} />
             <Choices value={choice} onChange={(p) => setChoice((c) => ({ ...c, ...p }))} />
             <div className={`grid grid-cols-1 gap-2 ${choice.box ? "sm:grid-cols-2" : ""}`}>
               {choice.box && (
@@ -384,7 +407,7 @@ export function BlindFramesSection({
                 <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-100 text-sm font-semibold tabular-nums shrink-0">{i + 1}</span>
                 <WindowThumb window={windows.find((w) => w.id === r.lineId)} />
                 <TextField value={r.reference} onCommit={(v) => patchRow(r.id, { reference: v })} placeholder="שם / מספר פריט" className="w-24 min-w-0 rounded-md border border-transparent hover:border-slate-200 focus:border-slate-300 px-2 py-1 font-semibold" ariaLabel="שם המשקוף" />
-                <WindowSelect className="min-w-0 flex-1 sm:max-w-xs" value={r.lineId} onChange={(id) => link(new Map([[r.id, id]]))} />
+                <WindowSelect className="min-w-0 flex-1 sm:max-w-xs" value={r.lineId} frameId={r.id} frames={frames} onChange={(id) => link(new Map([[r.id, id]]))} />
                 {!r.lineId && suggested.has(r.id) && (
                   <button type="button" className="btn btn-secondary py-1 text-xs" title="הצעה לפי המידות בלבד" onClick={() => link(new Map([[r.id, suggested.get(r.id)]]))}>
                     אישור: {windows.find((w) => w.id === suggested.get(r.id))?.name}

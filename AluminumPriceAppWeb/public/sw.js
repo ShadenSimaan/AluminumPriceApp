@@ -1,7 +1,7 @@
 // Offline support for the installed phone app (not used by the desktop app).
 // Pages: network first, the last copy when offline. Files of this site: served from the cache and refreshed in the
 // background. Requests to other sites (Firebase) are not touched: Firestore keeps its own offline copy.
-const CACHE = "aluprice-v1";
+const CACHE = "aluprice-v2";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => {
@@ -32,7 +32,9 @@ self.addEventListener("fetch", (event) => {
       const cached = await cache.match(req);
       const fresh = fetch(req)
         .then((res) => {
-          if (res.ok) cache.put(req, res.clone());
+          // A code file that is gone comes back as the home page: never keep that under the file's name.
+          const page = (res.headers.get("content-type") || "").includes("text/html");
+          if (res.ok && !page) cache.put(req, res.clone());
           return res;
         })
         .catch(() => cached);
