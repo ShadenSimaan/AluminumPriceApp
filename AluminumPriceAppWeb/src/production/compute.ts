@@ -3,6 +3,7 @@
 import { needId, type MissingNeed, type NeedData } from "./missingNeeds";
 import type { FreeFormAddition, LineItem, Profile, Quote } from "../types";
 import type { SupplierLineCost } from "../rfq/types";
+import { buildFromSpec } from "../quote/glassChange";
 import { lineSupplierCost } from "../quote/supplierCost";
 import { isWindowProduct, type ProfileSpec } from "../quote/profileSpec";
 import { jobItemName, jobItems } from "./jobItems";
@@ -450,10 +451,12 @@ export function computeProject(
     const areaM2 = (widthMm * heightMm) / 1e6;
     const series = chosenTemplate?.series ?? lineProductionSeries(item, catalog.series, spec);
     const kind = lineKind(item, chosenTemplate) ?? specKind(spec);
-    const glassType = (pl?.glassTypeId && glassTypeById.get(pl.glassTypeId)) || defaultGlass;
+    // The glass written in the quotation (all its panes known) is what is made, unless production chose otherwise.
+    const quoted = item.eklien ? undefined : buildFromSpec(item.configuration?.glassSpec, settings.glassTypes);
+    const glassType = (pl?.glassTypeId && glassTypeById.get(pl.glassTypeId)) || (quoted && glassTypeById.get(quoted.outer.typeId)) || defaultGlass;
     const cfg = series ? glassConfigFor(settings, series) : undefined;
     // The line's own choice, then the glass the price profile names ("בטחון 4+4"), then the series build-up.
-    const lineBuild = normalizeBuild(pl?.glassBuild) ?? buildFromGlazing(spec?.glazing, glassType.id) ?? defaultBuild(cfg, glassType.id);
+    const lineBuild = normalizeBuild(pl?.glassBuild) ?? (quoted && { ...quoted, outer: { ...quoted.outer, typeId: glassType.id } }) ?? buildFromGlazing(spec?.glazing, glassType.id) ?? defaultBuild(cfg, glassType.id);
 
     // A drawing with divisions (mullions, transoms, glazing bars) is built from the drawing itself, so every division
     // is cut, glazed and costed; the template still gives the frame and whatever the drawing does not describe.

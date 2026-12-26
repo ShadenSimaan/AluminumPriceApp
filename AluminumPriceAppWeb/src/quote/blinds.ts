@@ -37,11 +37,11 @@ export function withBlinds<T extends Pick<LineItem, "addons" | "widthCm" | "heig
   };
 }
 
-/** The blind's price for the line's present size (a price typed by hand stays). Same line when nothing changes. */
+/** Prices per m² (the blind, a glass upgrade) for the line's present size (a price typed by hand stays). Same line when nothing changes. */
 export function withBlindsPriced<T extends Partial<Pick<LineItem, "addons" | "widthCm" | "heightCm">>>(line: T): T {
   let changed = false;
   const addons = (line.addons ?? []).map((a) => {
-    if (!a.blinds || a.ratePerM2 == null || a.priceManual) return a;
+    if (a.ratePerM2 == null || a.priceManual) return a;
     const price = String(blindsPrice(a.ratePerM2, line.widthCm, line.heightCm));
     if (price === a.price) return a;
     changed = true;

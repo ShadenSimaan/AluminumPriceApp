@@ -126,6 +126,8 @@ export type Addon = {
   /** צילון of a Klil / Alumil window (quote/blinds): `price` = ratePerM2 × the window's area. */
   blinds?: "manual" | "electric";
   ratePerM2?: number;
+  /** Addition for the glass chosen for all the windows (quote/glassChange), priced per m² like the blinds. */
+  glassUpgrade?: boolean;
   /** Unticked by hand on this line: the configuration rule does not tick it again. */
   manualOff?: boolean;
 };

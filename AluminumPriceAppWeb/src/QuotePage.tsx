@@ -14,13 +14,15 @@ import { isOpenAreaRate, lineSubAddons, lineTotal, lineUnitPrice, parseMoneyInpu
 
 const SUB_ADDON_PROFILE_LABEL = `↳ ${ADDITION_PROFILE_LABEL}`;
 import {
-  applyProfileToLineItem,
   withoutOtherMakersEklien,
   cloneConfiguration,
   collectQuoteProfileSources,
   withSubtotal,
   withSyncedConfiguration,
 } from "./quote/windowLine";
+import { afterGlassEdit } from "./quote/glassChange";
+import GlassChangeDialog from "./quote/GlassChangeDialog";
+import { swapLineProfile } from "./quote/remapQuote";
 import { nextWindowReference } from "./quote/WindowTypeSelector";
 import ProfilePicker from "./quote/ProfilePicker";
 import ProductWizard, { type WizardShape } from "./quote/ProductWizard";
@@ -175,6 +177,8 @@ type QuotePageProps = {
   onDuplicateItem?: (id: string) => void;
   /** Map source profile keys → target catalog profile ids for the whole quotation. */
   onRemapQuoteProfiles?: (mapping: Record<string, string>, opts?: { asCopy?: boolean }) => void;
+  /** The lines after one glass was chosen for many windows, and which ones changed. */
+  onChangeGlass?: (items: LineItem[], ids: string[]) => void;
   /** Saved copy of the open document (for its status). */
   savedQuote?: Quote;
   onRenameQuote?: (quoteId: string, name: string) => void;
@@ -440,6 +444,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
   onAddConfiguredLines,
   onDuplicateItem,
   onRemapQuoteProfiles,
+  onChangeGlass,
   savedQuote,
   onSetQuoteStatus,
   onRenameQuote,
@@ -507,6 +512,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
   };
   const customerDisplayName = state.current.customerName.replace(/^לכבוד\s+/, "").trim();
   const [section, setSection] = React.useState<QuoteSection>(() => (customerDisplayName ? "items" : "customer"));
+  const [showGlassChange, setShowGlassChange] = React.useState(false);
   const [drawingEditId, setDrawingEditId] = React.useState<string | null>(null);
   const windowFileRef = React.useRef<HTMLInputElement>(null);
   const [windowImportNote, setWindowImportNote] = React.useState<{ text: string; tone: "ok" | "warn" | "error" } | null>(null);
@@ -1506,6 +1512,16 @@ const QuotePage: React.FC<QuotePageProps> = ({
                       החלף פרופיל בהצעה
                     </button>
                   )}
+                  {onChangeGlass && state.current.items.length > 0 && (
+                    <button
+                      type="button"
+                      className="px-4 py-2 rounded-lg bg-white border border-slate-300 text-slate-800 text-sm hover:bg-slate-50"
+                      onClick={() => setShowGlassChange(true)}
+                      title="בחירת זכוכית אחת לכל החלונות בהצעה, או לחלונות שיסומנו"
+                    >
+                      החלף זכוכית בהצעה
+                    </button>
+                  )}
                 </div>
               </div>
               <WindowImportNote
@@ -1655,7 +1671,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                                   onValueChange={(id) => {
                                     const profile = state.profiles.find((p) => p.id === id);
                                     if (!profile) return;
-                                    onUpdateItem(it.id, applyProfileToLineItem(it, profile));
+                                    onUpdateItem(it.id, swapLineProfile(it, profile, { eklien: state.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS, blinds: state.shutterMotors.blinds, newId: uuid }));
                                   }}
                                 >
                                   <SelectTrigger
@@ -2238,6 +2254,18 @@ const QuotePage: React.FC<QuotePageProps> = ({
         )}
       </div>
 
+      {showGlassChange && onChangeGlass && (
+        <GlassChangeDialog
+          state={state}
+          newId={uuid}
+          onClose={() => setShowGlassChange(false)}
+          onApply={(items, ids) => {
+            onChangeGlass(items, ids);
+            setShowGlassChange(false);
+          }}
+        />
+      )}
+
       {/* Remap profiles for the whole quotation */}
       {showRemapProfilesModal && onRemapQuoteProfiles && (
         <div
@@ -2653,7 +2681,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                   onChooseType={chooseEditorOpeningType}
                   onChange={(cfg) => {
                     setShapeAuto(false);
-                    setItemEditor(withEklienShape({ ...itemEditor, configuration: cfg }));
+                    setItemEditor(withEklienShape(afterGlassEdit(itemEditor.configuration, { ...itemEditor, configuration: cfg })));
                   }}
                   onOpenDetailed={() => setCalcDrawingOpen(true)}
                 />
@@ -3083,7 +3111,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
             onSave={(configuration) => {
               const current = state.current.items.find((item) => item.id === drawingEditId);
               if (current) {
-                onUpdateItem(current.id, withSubtotal({
+                onUpdateItem(current.id, withSubtotal(afterGlassEdit(current.configuration, {
                   ...current,
                   configuration: cloneConfiguration(configuration),
                   widthCm: configuration.widthCm != null ? String(configuration.widthCm) : current.widthCm,
@@ -3093,7 +3121,7 @@ const QuotePage: React.FC<QuotePageProps> = ({
                   customerDescription: configuration.customDescription || current.customerDescription,
                   profileName: current.profileName || configuration.frameFinish,
                   configurationNeedsReview: configuration.openingType === "custom" && Boolean(configuration.referenceImage),
-                }));
+                })));
               }
               setDrawingEditId(null);
             }}

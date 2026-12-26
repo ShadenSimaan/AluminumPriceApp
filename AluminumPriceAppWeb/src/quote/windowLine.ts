@@ -1,9 +1,11 @@
 import { withBlindsPriced } from "./blinds";
 import type { Addon, LineItem, Profile } from "../types";
-import type { RfqItem } from "../rfq/types";
-import { reassignIds } from "../rfq/layout";
+import type { GlassSpec, RfqItem } from "../rfq/types";
+import { emptyPerformance, isGlassSpecBlank, setConstruction } from "../rfq/glass";
+import { numberedGlass, reassignIds, setGlassOverride } from "../rfq/layout";
 import { normalizeItemConfig } from "../rfq/presets";
 import { eklienSeriesForProfile } from "./eklienCatalog";
+import { withoutEklienText } from "./eklienText";
 import { EKLEIN_ID } from "./manufacturers";
 import { lineQuantity, lineTotal, parseLooseNumber, type PriceBasis } from "./pricing";
 
@@ -140,9 +142,28 @@ export function collectQuoteProfileSources(items: LineItem[]): ProfileRemapSourc
 
 /** Another company's profile was put on an EKLIEN line: its calculator selections, and the text they wrote, go with it. */
 export function withoutOtherMakersEklien(item: LineItem, profile: Profile | undefined): LineItem {
-  if (!item.eklien || !profile || profile.manufacturerId === EKLEIN_ID || eklienSeriesForProfile(profile)) return item;
-  const { eklien, ...rest } = item;
-  return rest.details && rest.details === eklien.autoDetails ? { ...rest, details: "" } : rest;
+  if (!profile || profile.manufacturerId === EKLEIN_ID || eklienSeriesForProfile(profile)) return item;
+  const details = withoutEklienText(item.details, item.eklien);
+  if (!item.eklien && details === (item.details ?? "")) return item;
+  // The windows are no longer bought from EKLIEN: its quoted price is not their cost.
+  const { eklien: _calculator, supplierCost: _bought, ...rest } = item;
+  return { ...rest, details, ...(item.configuration ? { configuration: withoutEklienOptions(item.configuration) } : {}) };
+}
+
+/**
+ * The window without what was asked of EKLIEN only: Low-E and UV coatings, its glass build-up and the blinds between
+ * the panes. What any maker supplies (tempered, frosted, a shutter) stays.
+ */
+function withoutEklienOptions(cfg: RfqItem): RfqItem {
+  const plain = (s: GlassSpec): GlassSpec => {
+    if (isGlassSpecBlank(s)) return s;
+    const construction = s.construction === "triple" ? "double" : s.construction;
+    const next = { ...s, construction, coatings: s.coatings.filter((c) => c !== "low_e" && c !== "uv"), coatingProduct: "", coatingSurface: "", panes: [], cavities: [], required: emptyPerformance(), declared: emptyPerformance() };
+    return setConstruction(next, construction);
+  };
+  let layout = cfg.layout;
+  for (const { glass } of numberedGlass(layout)) if (glass.override) layout = setGlassOverride(layout, glass.id, plain(glass.override));
+  return { ...cfg, layout, glassSpec: plain(cfg.glassSpec), shading: cfg.shading.filter((s) => s.type === "roller_shutter") };
 }
 
 /** Apply a catalog profile to a line: name, m² rate, and clear manual unit price so totals follow the new rate. */
@@ -187,7 +208,8 @@ export function lineAfterProfileSync(item: LineItem, profile: Profile | undefine
 export function remapQuoteItems(
   items: LineItem[],
   mapping: Record<string, string>,
-  profiles: Profile[]
+  profiles: Profile[],
+  apply: (item: LineItem, profile: Profile) => LineItem = applyProfileToLineItem
 ): LineItem[] {
   const byId = new Map(profiles.map((p) => [p.id, p]));
   return items.map((it) => {
@@ -195,6 +217,6 @@ export function remapQuoteItems(
     if (!targetId) return it;
     const profile = byId.get(targetId);
     if (!profile) return it;
-    return applyProfileToLineItem(it, profile);
+    return apply(it, profile);
   });
 }

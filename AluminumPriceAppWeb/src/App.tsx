@@ -25,7 +25,7 @@ import { confirmDestructive } from "./confirmDialog";
 import { applyCustomerImport, type DraftRow } from "./customers/customerImport";
 import { normalizeDiscountMode, parseMoneyInput } from "./quote/pricing";
 import { finalMoney } from "./quote/agreedPrice";
-import { duplicateLineItem, lineAfterProfileSync, remapQuoteItems, withSubtotal } from "./quote/windowLine";
+import { duplicateLineItem, lineAfterProfileSync, withSubtotal } from "./quote/windowLine";
 import { withAutoMotor } from "./quote/shutterMotors";
 import { BLINDS_NAMES } from "./quote/blinds";
 import type { OrderKind } from "./production/ProductionPage";
@@ -46,6 +46,7 @@ import { dict, fmt } from "./rfq/i18n";
 import { ProfileMarketToolbar, useProfileMarket } from "./market/ProfileMarket";
 import { useCloudSync } from "./cloud/useCloudSync";
 import { renumberState } from "./quote/renumber";
+import { cleanSwappedLines, swapQuoteProfiles, type SwapContext } from "./quote/remapQuote";
 import CloudDialog from "./cloud/CloudDialog";
 import { EklienPriceListCard } from "./quote/EklienPriceListCard";
 import { repriceEklienProfiles } from "./quote/eklienCatalog";
@@ -675,7 +676,7 @@ export default function App() {
       });
   }, []);
 
-  const cloud = useCloudSync({ state, setState, ready: localReady, afterRemote: refreshOpenQuoteFromRemote, upgrade: renumberState });
+  const cloud = useCloudSync({ state, setState, ready: localReady, afterRemote: refreshOpenQuoteFromRemote, upgrade: (s) => cleanSwappedLines(renumberState(s)) });
   const [cloudOpen, setCloudOpen] = useState(false);
 
   /** When loading a line into the item calculator for edit, skip one sync so מחיר למ״ר stays as on the line. */
@@ -783,6 +784,28 @@ export default function App() {
     });
   }
 
+  const swapContext = (s: AppState): SwapContext => ({ eklien: s.eklienDefaults ?? DEFAULT_EKLIEN_DEFAULTS, blinds: s.shutterMotors.blinds, newId: uuid });
+
+  /**
+   * One glass for many windows. A glass chosen in production for these windows gives way to it, and a quotation that is
+   * already saved is saved again, so the job's pages show the new glass.
+   */
+  function changeQuoteGlass(items: LineItem[], ids: string[]) {
+    const changed = new Set(ids);
+    setState((s) => {
+      const quoteId = s.current.quoteId;
+      let next: AppState = { ...s, current: { ...s.current, items } };
+      const project = quoteId ? s.production.projects[quoteId] : undefined;
+      if (quoteId && project) {
+        const lines = Object.fromEntries(Object.entries(project.lines).map(([id, l]) => (changed.has(id) ? [id, { ...l, glassTypeId: undefined, glassBuild: undefined }] : [id, l])));
+        const glassEdits = Object.fromEntries(Object.entries(project.glassEdits).map(([key, e]) => (changed.has(key.split(":")[0]) ? [key, { ...e, glassTypeId: undefined, build: undefined, config: undefined }] : [key, e])));
+        next = { ...next, production: { ...next.production, projects: { ...next.production.projects, [quoteId]: { ...project, lines, glassEdits, updatedAt: Date.now() } } } };
+      }
+      return quoteId && s.quotes.some((q) => q.id === quoteId) ? saveQuoteToState(next).nextState : next;
+    });
+    showToast(`הזכוכית הוחלפה ב-${ids.length} חלונות.`, "success");
+  }
+
   /** Swap profiles across the whole quotation; prices recalculate from the target catalog rates. */
   function remapQuoteProfiles(mapping: Record<string, string>, opts?: { asCopy?: boolean }) {
     if (opts?.asCopy) {
@@ -792,7 +815,7 @@ export default function App() {
         return;
       }
       const original = saved.nextState;
-      const items = remapQuoteItems(original.current.items, mapping, original.profiles).map((it) => ({
+      const items = swapQuoteProfiles(original.current.items, mapping, original.profiles, swapContext(original)).map((it) => ({
         ...it,
         id: uuid(),
       }));
@@ -826,7 +849,7 @@ export default function App() {
       return;
     }
     setState((s) => {
-      const items = remapQuoteItems(s.current.items, mapping, s.profiles);
+      const items = swapQuoteProfiles(s.current.items, mapping, s.profiles, swapContext(s));
       return { ...s, current: { ...s.current, items } };
     });
     showToast("הפרופילים עודכנו בהצעה. המחירים חושבו מחדש.", "success");
@@ -2158,6 +2181,7 @@ export default function App() {
             onAddConfiguredLines={addConfiguredLines}
             onDuplicateItem={duplicateItem}
             onRemapQuoteProfiles={remapQuoteProfiles}
+            onChangeGlass={changeQuoteGlass}
             savedQuote={state.quotes.find((q) => q.id === state.current.quoteId)}
             onSetQuoteStatus={setQuoteStatus}
             onRenameQuote={renameQuote}

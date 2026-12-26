@@ -1,3 +1,4 @@
+import { makeupText, withoutGlassLine } from "./glassChange";
 import type { PdfLineItem } from "../pdfExporter";
 import { dict, describeConfigurationShort, describeGlass, type SpecRow } from "../rfq/i18n";
 import { isAccessoryUsed } from "../rfq/accessories";
@@ -47,7 +48,9 @@ export function essentialProductSpecRows(item: RfqItem): SpecRow[] {
     if (short.trim()) rows.push({ label: "תצורה", value: short });
   }
 
+  const makeup = makeupText(item.glassSpec);
   const glassParts = describeGlass("he", item.glassSpec)
+    .map((v) => (makeup && v.startsWith(`${d.glass.makeupLabel}:`) ? `${d.glass.makeupLabel} ${makeup}` : v))
     .map(stripAvailability)
     .filter((v) => v && v !== d.glass.supplierConfirm && !v.startsWith(supplierQuestion));
   if (item.glass.trim()) glassParts.push(item.glass.trim());
@@ -106,7 +109,8 @@ export function compactProductCardRows(item: PdfLineItem): { label: string; valu
 
   if (item.location?.trim()) rows.push({ label: "מיקום", value: item.location.trim() });
   // Customer-facing remarks only — skip empty and internal verification chatter.
-  const details = (item.details || "").trim();
+  // The glass has its own row here; the details line that repeats it is for the price table.
+  const details = (rows.some((r) => r.label === "זכוכית" && r.value.trim()) ? withoutGlassLine(item.details) : item.details || "").trim();
   if (details && !isInternalDetail(details)) rows.push({ label: "הערות", value: details });
 
   const rateOnly = isOpenAreaRate(item);
